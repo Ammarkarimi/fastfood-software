@@ -1,0 +1,11 @@
+{
+  "name": "fastfood-software",
+  "version": "1.0.0",
+  "description": "Easy billing software for fast food and farsan shops. Sell by kg, by 100 g or per piece; the price is calculated automatically.",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "node server.js",
+    "build": "node build.js"
+  }
+}

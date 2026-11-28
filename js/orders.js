@@ -1,0 +1,208 @@
+/*
+ * Orders / bill history: search, view, reprint, mark due bills as paid, cancel.
+ */
+(function () {
+  'use strict';
+  var esc = App.esc, $ = App.$;
+  var ui = { from: null, to: null, q: '', status: 'all', pay: 'all' };
+  var root = null, orders = [];
+
+  function render(el) {
+    root = el;
+    if (!ui.from) { ui.from = ui.to = App.dateKey(); }
+    el.innerHTML =
+      '<div class="page-head"><div><h1>Orders</h1><p class="muted">Every bill you saved. Tap a bill to view, reprint, collect a due payment or cancel it.</p></div>' +
+        '<div class="head-actions"><button class="btn" id="o-csv">⬇ Export CSV</button></div></div>' +
+      '<div class="toolbar wrap">' +
+        '<div class="chips" id="o-presets">' +
+          '<button class="chip" data-preset="today">Today</button>' +
+          '<button class="chip" data-preset="yesterday">Yesterday</button>' +
+          '<button class="chip" data-preset="7">Last 7 days</button>' +
+          '<button class="chip" data-preset="month">This month</button>' +
+          '<button class="chip" data-preset="due">All due bills</button>' +
+        '</div>' +
+        '<label class="field inline"><span>From</span><input type="date" class="input input-sm" id="o-from" value="' + ui.from + '"></label>' +
+        '<label class="field inline"><span>To</span><input type="date" class="input input-sm" id="o-to" value="' + ui.to + '"></label>' +
+        '<select class="input input-sm" id="o-status" aria-label="Status">' +
+          opt('all', 'All bills', ui.status) + opt('paid', 'Paid', ui.status) + opt('due', 'Due (pay later)', ui.status) + opt('cancelled', 'Cancelled', ui.status) +
+        '</select>' +
+        '<select class="input input-sm" id="o-pay" aria-label="Payment">' +
+          opt('all', 'Any payment', ui.pay) + opt('cash', 'Cash', ui.pay) + opt('upi', 'UPI', ui.pay) + opt('card', 'Card', ui.pay) +
+        '</select>' +
+        '<label class="search"><span aria-hidden="true">🔍</span><input id="o-q" type="search" placeholder="Bill no, customer, item" value="' + esc(ui.q) + '"></label>' +
+      '</div>' +
+      '<div id="o-summary" class="kpis small-kpis"></div>' +
+      '<div id="o-list"></div>';
+
+    el.addEventListener('click', function (e) {
+      var pr = e.target.closest('[data-preset]');
+      if (pr) return preset(pr.dataset.preset);
+      var row = e.target.closest('[data-oid]');
+      if (row) { var o = orders.find(function (x) { return x.id === row.dataset.oid; }); if (o) openOrder(o); }
+    });
+    $('#o-from', el).addEventListener('change', function (e) { ui.from = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.to = ui.from; load(); });
+    $('#o-to', el).addEventListener('change', function (e) { ui.to = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.from = ui.to; load(); });
+    $('#o-status', el).addEventListener('change', function (e) { ui.status = e.target.value; draw(); });
+    $('#o-pay', el).addEventListener('change', function (e) { ui.pay = e.target.value; draw(); });
+    $('#o-q', el).addEventListener('input', function (e) { ui.q = e.target.value; draw(); });
+    $('#o-csv', el).addEventListener('click', exportCsv);
+    load();
+  }
+
+  function opt(v, label, cur) { return '<option value="' + v + '" ' + (v === cur ? 'selected' : '') + '>' + esc(label) + '</option>'; }
+
+  function preset(p) {
+    var today = App.dateKey();
+    ui.status = 'all';
+    if (p === 'today') ui.from = ui.to = today;
+    else if (p === 'yesterday') ui.from = ui.to = App.addDays(today, -1);
+    else if (p === '7') { ui.from = App.addDays(today, -6); ui.to = today; }
+    else if (p === 'month') { ui.from = today.slice(0, 8) + '01'; ui.to = today; }
+    else if (p === 'due') { ui.from = '2000-01-01'; ui.to = today; ui.status = 'due'; }
+    $('#o-status', root).value = ui.status;
+    load();
+  }
+
+  function load() {
+    $('#o-from', root).value = ui.from;
+    $('#o-to', root).value = ui.to;
+    return DB.range('orders', 'createdAt', App.startOfDay(ui.from), App.endOfDay(ui.to)).then(function (list) {
+      orders = list.sort(function (a, b) { return b.createdAt - a.createdAt; });
+      draw();
+    });
+  }
+
+  function filtered() {
+    var q = ui.q.trim().toLowerCase();
+    return orders.filter(function (o) {
+      if (ui.status !== 'all' && o.status !== ui.status) return false;
+      if (ui.pay !== 'all' && o.payment !== ui.pay) return false;
+      if (!q) return true;
+      var hay = [o.billNo, o.serial, o.customerName, o.customerPhone, o.note, o.orderType].concat(o.items.map(function (i) { return i.name; })).join(' ').toLowerCase();
+      return hay.indexOf(q) >= 0;
+    });
+  }
+
+  function statusBadge(o) {
+    if (o.status === 'cancelled') return '<span class="badge bad">Cancelled</span>';
+    if (o.status === 'due') return '<span class="badge warn">Due</span>';
+    return '<span class="badge good">Paid</span>';
+  }
+
+  function draw() {
+    if (!root) return;
+    var list = filtered();
+    var valid = list.filter(function (o) { return o.status !== 'cancelled'; });
+    var sum = valid.reduce(function (a, o) { return a + o.total; }, 0);
+    var due = list.filter(function (o) { return o.status === 'due'; }).reduce(function (a, o) { return a + o.total; }, 0);
+    $('#o-summary', root).innerHTML =
+      kpi('Bills', valid.length) + kpi('Total', App.money(sum)) + kpi('Due to collect', App.money(due), due > 0 ? 'warn' : '');
+    var box = $('#o-list', root);
+    if (!list.length) { box.innerHTML = '<div class="empty"><div class="big-emoji">🧾</div><p>No bills for this period.</p></div>'; return; }
+    box.innerHTML = '<div class="table-wrap"><table class="table orders-table"><thead><tr>' +
+      '<th>Token</th><th>Time</th><th>Items</th><th>Customer</th><th>Payment</th><th class="num">Total</th><th>Status</th></tr></thead><tbody>' +
+      list.map(function (o) {
+        var items = o.items.map(function (i) { return i.name + ' ' + Pricing.formatQty(i.type, i.qty, i.unit); }).join(', ');
+        return '<tr class="clickable ' + (o.status === 'cancelled' ? 'inactive' : '') + '" data-oid="' + esc(o.id) + '" tabindex="0">' +
+          '<td><b>#' + esc(o.billNo) + '</b></td>' +
+          '<td class="nowrap">' + esc(ui.from === ui.to ? App.fmtTime(o.createdAt) : App.fmtDateTime(o.createdAt)) + '</td>' +
+          '<td class="ellipsis" title="' + esc(items) + '">' + esc(items) + '</td>' +
+          '<td>' + esc(o.customerName || '—') + '</td>' +
+          '<td>' + esc((o.payment || '').toUpperCase()) + '</td>' +
+          '<td class="num"><b>' + esc(App.money(o.total)) + '</b></td>' +
+          '<td>' + statusBadge(o) + '</td>' +
+        '</tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  function kpi(label, value, cls) {
+    return '<div class="kpi ' + (cls || '') + '"><span>' + esc(label) + '</span><b>' + esc(value) + '</b></div>';
+  }
+
+  function openOrder(o) {
+    App.modal({
+      title: 'Bill #' + o.billNo,
+      size: 'md',
+      body: '<div class="receipt-preview">' + Receipt.html(o) + '</div>',
+      footer:
+        (o.status !== 'cancelled' ? '<button class="btn btn-danger-ghost" data-cancel>Cancel bill</button>' : '') +
+        '<span class="spacer"></span>' +
+        (o.status === 'due' ? '<button class="btn" data-paid>✓ Mark as paid</button>' : '') +
+        '<button class="btn btn-primary" data-print>🖨️ Print</button>',
+      onOpen: function (el, h) {
+        el.addEventListener('click', function (e) {
+          if (e.target.closest('[data-print]')) Receipt.print(o, { copy: 'Duplicate' });
+          if (e.target.closest('[data-paid]')) markPaid(o, h);
+          if (e.target.closest('[data-cancel]')) cancelOrder(o, h);
+        });
+      }
+    });
+  }
+
+  function markPaid(o, h) {
+    App.modal({
+      title: 'Collect ' + App.money(o.total),
+      size: 'sm',
+      body: '<p>' + esc(o.customerName || 'Customer') + ' is paying bill #' + esc(o.billNo) + '. How?</p>' +
+        '<div class="pay-methods">' +
+          '<button class="pay-m" data-m="cash"><span>💵</span>Cash</button>' +
+          '<button class="pay-m" data-m="upi"><span>📱</span>UPI</button>' +
+          '<button class="pay-m" data-m="card"><span>💳</span>Card</button>' +
+        '</div>',
+      onOpen: function (el, h2) {
+        el.addEventListener('click', function (e) {
+          var m = e.target.closest('[data-m]');
+          if (!m) return;
+          o.status = 'paid'; o.payment = m.dataset.m; o.paidAt = Date.now();
+          DB.put('orders', o).then(function () {
+            h2.close(); h.close(); draw();
+            App.toast('Bill #' + o.billNo + ' marked paid (' + m.dataset.m.toUpperCase() + ')', 'ok');
+          });
+        });
+      }
+    });
+  }
+
+  function cancelOrder(o, h) {
+    App.requirePin('Cancelling a bill needs the owner PIN.').then(function (ok) {
+      if (!ok) return;
+      App.confirm('Cancel bill #' + o.billNo + ' for ' + App.money(o.total) + '? It will not count in sales and the stock goes back.', { ok: 'Cancel bill', danger: true, title: 'Cancel bill' }).then(function (yes) {
+        if (!yes) return;
+        o.status = 'cancelled'; o.cancelledAt = Date.now();
+        DB.put('orders', o).then(function () { return App.adjustStock(o.items, +1); }).then(function () {
+          h.close(); draw(); App.toast('Bill #' + o.billNo + ' cancelled');
+        });
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------ CSV
+  function csvCell(v) {
+    var s = String(v == null ? '' : v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  App.downloadFile = function (name, content, type) {
+    var blob = new Blob([content], { type: type || 'text/plain' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  };
+  App.toCsv = function (rows) { return '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n'); };
+
+  function exportCsv() {
+    var list = filtered();
+    if (!list.length) { App.toast('Nothing to export'); return; }
+    var rows = [['Date', 'Time', 'Token', 'Serial', 'Status', 'Payment', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Note']];
+    list.slice().reverse().forEach(function (o) {
+      rows.push([o.day || App.dateKey(o.createdAt), App.fmtTime(o.createdAt), o.billNo, o.serial || '', o.status, o.payment, o.orderType, o.customerName, o.customerPhone,
+        o.items.map(function (i) { return i.name + ' ' + Pricing.formatQty(i.type, i.qty, i.unit) + ' = ' + i.amount; }).join('; '),
+        o.subtotal, o.discount, o.tax, o.roundOff, o.total, o.note]);
+    });
+    App.downloadFile('bills_' + ui.from + '_to_' + ui.to + '.csv', App.toCsv(rows), 'text/csv;charset=utf-8');
+  }
+
+  App.pages.orders = { render: render, leave: function () { root = null; } };
+})();

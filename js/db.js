@@ -1,0 +1,139 @@
+/*
+ * Storage layer. Everything is kept on this device, in the browser's IndexedDB.
+ * If IndexedDB is unavailable (some browsers block it for files opened from disk),
+ * it falls back to localStorage with the same API.
+ *
+ * Stores: products, orders, expenses, kv (settings, counters, held bills ...)
+ */
+(function () {
+  'use strict';
+
+  var DB_NAME = 'fastfood-pos';
+  var DB_VERSION = 1;
+  var STORES = {
+    products: { keyPath: 'id' },
+    orders:   { keyPath: 'id', indexes: { createdAt: 'createdAt' } },
+    expenses: { keyPath: 'id', indexes: { date: 'date' } },
+    kv:       { keyPath: 'key' }
+  };
+
+  function promisify(req) {
+    return new Promise(function (resolve, reject) {
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+
+  // ---------- IndexedDB backend ----------
+  function IdbBackend(db) { this.db = db; this.kind = 'indexeddb'; }
+  IdbBackend.prototype.tx = function (store, mode) {
+    return this.db.transaction(store, mode || 'readonly').objectStore(store);
+  };
+  IdbBackend.prototype.getAll = function (store) { return promisify(this.tx(store).getAll()); };
+  IdbBackend.prototype.get = function (store, key) { return promisify(this.tx(store).get(key)); };
+  IdbBackend.prototype.put = function (store, value) { return promisify(this.tx(store, 'readwrite').put(value)).then(function () { return value; }); };
+  IdbBackend.prototype.delete = function (store, key) { return promisify(this.tx(store, 'readwrite').delete(key)); };
+  IdbBackend.prototype.clear = function (store) { return promisify(this.tx(store, 'readwrite').clear()); };
+  IdbBackend.prototype.range = function (store, index, lower, upper) {
+    return promisify(this.tx(store).index(index).getAll(IDBKeyRange.bound(lower, upper)));
+  };
+  IdbBackend.prototype.putMany = function (store, values) {
+    var db = this.db;
+    return new Promise(function (resolve, reject) {
+      var tx = db.transaction(store, 'readwrite');
+      var os = tx.objectStore(store);
+      values.forEach(function (v) { os.put(v); });
+      tx.oncomplete = function () { resolve(); };
+      tx.onerror = function () { reject(tx.error); };
+      tx.onabort = function () { reject(tx.error); };
+    });
+  };
+
+  // ---------- localStorage backend ----------
+  function LsBackend() { this.kind = 'localstorage'; this.cache = {}; }
+  LsBackend.prototype.load = function (store) {
+    if (!this.cache[store]) {
+      try { this.cache[store] = JSON.parse(localStorage.getItem('ffpos:' + store) || '{}'); }
+      catch (e) { this.cache[store] = {}; }
+    }
+    return this.cache[store];
+  };
+  LsBackend.prototype.save = function (store) {
+    localStorage.setItem('ffpos:' + store, JSON.stringify(this.cache[store] || {}));
+  };
+  LsBackend.prototype.keyOf = function (store, v) { return v[STORES[store].keyPath]; };
+  LsBackend.prototype.getAll = function (store) {
+    var m = this.load(store);
+    return Promise.resolve(Object.keys(m).map(function (k) { return m[k]; }));
+  };
+  LsBackend.prototype.get = function (store, key) { return Promise.resolve(this.load(store)[key]); };
+  LsBackend.prototype.put = function (store, value) {
+    try {
+      this.load(store)[this.keyOf(store, value)] = value; this.save(store);
+      return Promise.resolve(value);
+    } catch (e) { return Promise.reject(e); }
+  };
+  LsBackend.prototype.putMany = function (store, values) {
+    try {
+      var m = this.load(store), self = this;
+      values.forEach(function (v) { m[self.keyOf(store, v)] = v; });
+      this.save(store);
+      return Promise.resolve();
+    } catch (e) { return Promise.reject(e); }
+  };
+  LsBackend.prototype.delete = function (store, key) { delete this.load(store)[key]; this.save(store); return Promise.resolve(); };
+  LsBackend.prototype.clear = function (store) { this.cache[store] = {}; this.save(store); return Promise.resolve(); };
+  LsBackend.prototype.range = function (store, index, lower, upper) {
+    return this.getAll(store).then(function (all) {
+      return all.filter(function (v) { return v[index] >= lower && v[index] <= upper; });
+    });
+  };
+
+  function openIdb() {
+    return new Promise(function (resolve, reject) {
+      if (!('indexedDB' in window) || !window.indexedDB) return reject(new Error('no indexedDB'));
+      var req;
+      try { req = indexedDB.open(DB_NAME, DB_VERSION); } catch (e) { return reject(e); }
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        Object.keys(STORES).forEach(function (name) {
+          if (db.objectStoreNames.contains(name)) return;
+          var os = db.createObjectStore(name, { keyPath: STORES[name].keyPath });
+          var idx = STORES[name].indexes || {};
+          Object.keys(idx).forEach(function (i) { os.createIndex(i, idx[i]); });
+        });
+      };
+      req.onsuccess = function () { resolve(new IdbBackend(req.result)); };
+      req.onerror = function () { reject(req.error); };
+      req.onblocked = function () { reject(new Error('indexedDB blocked')); };
+    });
+  }
+
+  var backend = null;
+
+  var DB = {
+    STORES: Object.keys(STORES),
+    open: function () {
+      return openIdb().catch(function () { return new LsBackend(); }).then(function (b) {
+        backend = b;
+        // Ask the browser not to clear our data when disk is low.
+        try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ignore */ }
+        return b;
+      });
+    },
+    kind: function () { return backend ? backend.kind : 'none'; },
+    getAll: function (s) { return backend.getAll(s); },
+    get: function (s, k) { return backend.get(s, k); },
+    put: function (s, v) { return backend.put(s, v); },
+    putMany: function (s, vs) { return backend.putMany(s, vs); },
+    delete: function (s, k) { return backend.delete(s, k); },
+    clear: function (s) { return backend.clear(s); },
+    range: function (s, i, lo, hi) { return backend.range(s, i, lo, hi); },
+    getKV: function (key, fallback) {
+      return backend.get('kv', key).then(function (r) { return r ? r.value : fallback; });
+    },
+    setKV: function (key, value) { return backend.put('kv', { key: key, value: value }); }
+  };
+
+  window.DB = DB;
+})();

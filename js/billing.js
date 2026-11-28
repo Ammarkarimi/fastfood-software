@@ -1,0 +1,794 @@
+/*
+ * Billing (point of sale) screen.
+ *  - tap an item: weight items ask "how many grams?" (or "how many ₹?"), piece items add 1
+ *  - the price is worked out automatically from the per-kg / per-100 g / per-piece price
+ *  - discount, tax, round-off, hold bills, cash change, UPI QR, receipt printing
+ */
+(function () {
+  'use strict';
+  var esc = App.esc, $ = App.$, $$ = App.$$;
+
+  var cart = emptyCart();
+  var ui = { cat: 'All', q: '', lastOrder: null };
+  var root = null;
+  var saveTimer = null;
+
+  function emptyCart() {
+    return {
+      items: [], discountType: 'flat', discountValue: 0,
+      customerName: '', customerPhone: '', note: '',
+      orderType: App.settings.defaultOrderType || 'Takeaway', heldId: null
+    };
+  }
+
+  function persist() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () { DB.setKV('cart', cart); }, 250);
+  }
+
+  function totals() {
+    var s = App.settings;
+    return Pricing.calcTotals(cart.items, {
+      discountType: cart.discountType, discountValue: cart.discountValue,
+      taxEnabled: s.taxEnabled, taxRate: s.taxRate, taxInclusive: s.taxInclusive,
+      rounding: s.rounding
+    });
+  }
+
+  function qtyInCart(pid) {
+    return cart.items.reduce(function (a, it) { return a + (it.productId === pid ? it.qty : 0); }, 0);
+  }
+
+  // ------------------------------------------------------------------ cart ops
+  function makeLine(p, qty, amount, byAmount, note) {
+    return {
+      lineId: App.uid(), productId: p.id, name: p.name, type: p.type,
+      per: Pricing.baseOf(p), unit: p.unit || 'piece', price: Number(p.price) || 0,
+      qty: qty, amount: amount != null ? Pricing.round2(amount) : Pricing.amountFor(p, qty),
+      byAmount: !!byAmount, note: note || ''
+    };
+  }
+
+  function addToCart(p, qty, amount, byAmount, note) {
+    if (!(qty > 0)) return;
+    var ex = cart.items.find(function (it) { return it.productId === p.id && (it.note || '') === (note || '') && it.price === Number(p.price); });
+    if (ex) {
+      ex.qty = Pricing.round2(ex.qty + qty);
+      if (ex.byAmount || byAmount) {
+        ex.amount = Pricing.round2(ex.amount + (amount != null ? amount : Pricing.amountFor(p, qty)));
+        ex.byAmount = true;
+      } else ex.amount = Pricing.amountFor(ex, ex.qty);
+      flashLine(ex.lineId);
+    } else {
+      var line = makeLine(p, qty, amount, byAmount, note);
+      cart.items.push(line);
+      flashLine(line.lineId);
+    }
+    stockWarning(p);
+    changed();
+  }
+
+  function stockWarning(p) {
+    if (!p.trackStock) return;
+    var left = (Number(p.stock) || 0) - qtyInCart(p.id);
+    if (left < 0) App.toast(p.name + ': only ' + Pricing.formatQty(p.type, Math.max(0, p.stock), p.unit) + ' in stock', 'warn');
+  }
+
+  var flashId = null;
+  function flashLine(id) { flashId = id; }
+
+  function changed() {
+    persist();
+    renderCart();
+    renderGridBadges();
+  }
+
+  function clearCart() {
+    cart = emptyCart();
+    changed();
+  }
+
+  // ------------------------------------------------------------------ render
+  function render(el) {
+    root = el;
+    el.innerHTML =
+      '<div class="billing">' +
+        '<section class="menu">' +
+          '<div class="menu-top">' +
+            '<label class="search"><span aria-hidden="true">🔍</span><input id="b-search" type="search" placeholder="Search item…  ( / )" autocomplete="off" value="' + esc(ui.q) + '"></label>' +
+            '<button class="btn btn-ghost" id="b-held" title="Held bills (F4 to hold)">⏸️ Held <span class="pill" id="b-held-n">' + App.held.length + '</span></button>' +
+            '<button class="btn btn-ghost" id="b-last" title="Reprint the last bill">🖨️ Last bill</button>' +
+          '</div>' +
+          '<div class="cats" id="b-cats"></div>' +
+          '<div class="grid" id="b-grid"></div>' +
+        '</section>' +
+        '<aside class="cart" id="b-cart" aria-label="Current bill"></aside>' +
+        '<button class="cart-fab" id="b-fab"></button>' +
+      '</div>';
+
+    $('#b-search', el).addEventListener('input', function (e) { ui.q = e.target.value; renderGrid(); });
+    $('#b-search', el).addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        var first = $('#b-grid .tile[data-id]', el);
+        if (first) pick(first.dataset.id);
+      } else if (e.key === 'Escape') { e.target.value = ''; ui.q = ''; renderGrid(); e.target.blur(); }
+    });
+    $('#b-held', el).addEventListener('click', openHeld);
+    $('#b-last', el).addEventListener('click', reprintLast);
+    $('#b-fab', el).addEventListener('click', function () { $('.billing', el).classList.add('show-cart'); });
+
+    $('#b-grid', el).addEventListener('click', function (e) {
+      var t = e.target.closest('.tile');
+      if (!t) return;
+      if (t.dataset.custom) return customItem();
+      if (t.dataset.addProduct) return App.go('products');
+      pick(t.dataset.id);
+    });
+    $('#b-cats', el).addEventListener('click', function (e) {
+      var c = e.target.closest('[data-cat]');
+      if (!c) return;
+      ui.cat = c.dataset.cat;
+      renderCats(); renderGrid();
+    });
+
+    renderCats();
+    renderGrid();
+    renderCart();
+  }
+
+  function visibleProducts() {
+    var q = ui.q.trim().toLowerCase();
+    return App.sortedProducts().filter(function (p) {
+      if (p.active === false) return false;
+      if (q) return (p.name + ' ' + (p.category || '') + ' ' + (p.code || '')).toLowerCase().indexOf(q) >= 0;
+      return ui.cat === 'All' || p.category === ui.cat;
+    });
+  }
+
+  function renderCats() {
+    var cats = App.categories();
+    if (ui.cat !== 'All' && cats.indexOf(ui.cat) < 0) ui.cat = 'All';
+    $('#b-cats', root).innerHTML = ['All'].concat(cats).map(function (c) {
+      return '<button class="chip ' + (c === ui.cat ? 'on' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
+    }).join('');
+  }
+
+  function tileHtml(p) {
+    var badge = '';
+    if (p.trackStock) {
+      var st = Number(p.stock) || 0;
+      if (st <= 0) badge = '<span class="stock-badge out">Out of stock</span>';
+      else if (p.lowStock && st <= p.lowStock) badge = '<span class="stock-badge low">' + esc(Pricing.formatQty(p.type, st, p.unit)) + ' left</span>';
+    }
+    var kind = p.type === 'count' ? 'per ' + Pricing.perLabel(p) : (p.type === 'weight' ? 'by weight' : 'by volume');
+    return '<button class="tile" data-id="' + esc(p.id) + '" style="--tile:' + esc(p.color || '#f2c14e') + '">' +
+      '<span class="tile-emoji" aria-hidden="true">' + esc(p.emoji || '🍽️') + '</span>' +
+      '<span class="tile-name">' + esc(p.name) + '</span>' +
+      '<span class="tile-price">' + esc(App.money(p.price, { auto: true })) + '<small>/' + esc(Pricing.perLabel(p)) + '</small></span>' +
+      '<span class="tile-kind">' + esc(kind) + '</span>' +
+      '<span class="tile-count" data-count hidden></span>' + badge +
+    '</button>';
+  }
+
+  function renderGrid() {
+    var list = visibleProducts();
+    var html = list.map(tileHtml).join('');
+    if (!App.products.length) {
+      html = '<button class="tile tile-add" data-add-product="1"><span class="tile-emoji">➕</span><span class="tile-name">Add your first item</span><span class="tile-kind">Products screen</span></button>';
+    } else if (!list.length) {
+      html = '<div class="empty small">No item matches “' + esc(ui.q || ui.cat) + '”.</div>';
+    }
+    html += '<button class="tile tile-custom" data-custom="1"><span class="tile-emoji" aria-hidden="true">✏️</span><span class="tile-name">Custom item</span><span class="tile-kind">any name &amp; price</span></button>';
+    $('#b-grid', root).innerHTML = html;
+    renderGridBadges();
+  }
+
+  function renderGridBadges() {
+    if (!root) return;
+    $$('#b-grid .tile[data-id]', root).forEach(function (t) {
+      var p = App.productById(t.dataset.id);
+      var q = qtyInCart(t.dataset.id);
+      var b = t.querySelector('[data-count]');
+      t.classList.toggle('in-cart', q > 0);
+      if (q > 0 && p) { b.hidden = false; b.textContent = p.type === 'count' ? Pricing.trimNum(q, 2) : Pricing.formatQty(p.type, q, p.unit); }
+      else b.hidden = true;
+    });
+  }
+
+  function renderCart() {
+    if (!root) return;
+    var t = totals();
+    var el = $('#b-cart', root);
+    var n = cart.items.length;
+    var types = App.list(App.settings.orderTypes);
+    if (types.indexOf(cart.orderType) < 0 && cart.orderType) types.unshift(cart.orderType);
+
+    var lines = cart.items.map(function (it) {
+      var qtyCtl = it.type === 'count'
+        ? '<div class="stepper sm"><button data-dec aria-label="Less">−</button><span>' + esc(Pricing.trimNum(it.qty, 2)) + '</span><button data-inc aria-label="More">+</button></div>'
+        : '<button class="qty-chip" data-edit title="Change weight">' + esc(Pricing.formatQty(it.type, it.qty, it.unit)) + ' ✎</button>';
+      return '<div class="line ' + (it.lineId === flashId ? 'flash' : '') + '" data-line="' + esc(it.lineId) + '">' +
+        '<button class="line-main" data-edit>' +
+          '<span class="line-name">' + esc(it.name) + '</span>' +
+          '<span class="line-meta">' + esc(App.money(it.price, { auto: true })) + ' / ' + esc(Pricing.perLabel(it)) +
+            (it.note ? ' · ' + esc(it.note) : '') + '</span>' +
+        '</button>' +
+        qtyCtl +
+        '<span class="line-amt">' + esc(App.money(it.amount)) + '</span>' +
+        '<button class="icon-btn line-x" data-remove aria-label="Remove ' + esc(it.name) + '">✕</button>' +
+      '</div>';
+    }).join('');
+    flashId = null;
+
+    var sumRows = '<div class="sum-row"><span>Subtotal</span><span>' + esc(App.money(t.subtotal)) + '</span></div>';
+    if (t.discount > 0) sumRows += '<div class="sum-row disc"><button class="link" data-discount>Discount' + (cart.discountType === 'percent' ? ' ' + Pricing.trimNum(cart.discountValue, 2) + '%' : '') + ' ✎</button><span>−' + esc(App.money(t.discount)) + '</span></div>';
+    if (t.tax > 0) sumRows += '<div class="sum-row muted"><span>' + esc(App.settings.taxLabel || 'Tax') + ' ' + Pricing.trimNum(App.settings.taxRate, 2) + '%' + (App.settings.taxInclusive ? ' (included)' : '') + '</span><span>' + esc(App.money(t.tax)) + '</span></div>';
+    if (t.roundOff) sumRows += '<div class="sum-row muted"><span>Round off</span><span>' + (t.roundOff > 0 ? '+' : '−') + esc(App.money(Math.abs(t.roundOff))) + '</span></div>';
+
+    el.innerHTML =
+      '<div class="cart-head">' +
+        '<div><h2>Current bill</h2><div class="muted small" id="b-token">' + (cart.heldId ? 'Resumed from held · ' : '') + 'Token —</div></div>' +
+        '<select class="input input-sm" id="b-otype" aria-label="Order type">' + types.map(function (x) {
+          return '<option ' + (x === cart.orderType ? 'selected' : '') + '>' + esc(x) + '</option>';
+        }).join('') + '</select>' +
+        '<button class="icon-btn cart-close" id="b-close" aria-label="Back to menu">✕</button>' +
+      '</div>' +
+      '<div class="cart-lines" id="b-lines">' + (n ? lines : '<div class="empty cart-empty"><div class="big-emoji">🛒</div><p>Tap an item to add it.</p><p class="muted small">Weight items ask for grams or ₹ amount.<br>Price is calculated automatically.</p></div>') + '</div>' +
+      '<div class="cart-sum">' + sumRows +
+        '<div class="sum-row total"><span>Total</span><span>' + esc(App.money(t.total)) + '</span></div>' +
+      '</div>' +
+      '<div class="cart-actions">' +
+        '<button class="btn" data-clear ' + (n ? '' : 'disabled') + ' title="Clear bill">🗑 Clear</button>' +
+        '<button class="btn" data-hold ' + (n ? '' : 'disabled') + ' title="Hold this bill (F4)">⏸️ Hold</button>' +
+        '<button class="btn" data-discount ' + (n ? '' : 'disabled') + ' title="Discount">％ Disc.</button>' +
+        '<button class="btn btn-primary btn-pay" data-pay ' + (n ? '' : 'disabled') + ' title="Take payment (F2)">Pay ' + esc(App.money(t.total)) + '</button>' +
+      '</div>';
+
+    App.peekBillNo().then(function (no) { var tk = $('#b-token', root); if (tk) tk.textContent = (cart.heldId ? 'Resumed from held · ' : '') + 'Token #' + no; });
+
+    $('#b-otype', el).addEventListener('change', function (e) { cart.orderType = e.target.value; persist(); });
+    $('#b-close', el).addEventListener('click', function () { $('.billing', root).classList.remove('show-cart'); });
+    el.onclick = function (e) {
+      var lineEl = e.target.closest('[data-line]');
+      var it = lineEl && cart.items.find(function (x) { return x.lineId === lineEl.dataset.line; });
+      if (e.target.closest('[data-remove]') && it) { cart.items.splice(cart.items.indexOf(it), 1); changed(); return; }
+      if (e.target.closest('[data-inc]') && it) { it.qty = Pricing.round2(it.qty + 1); it.amount = Pricing.amountFor(it, it.qty); it.byAmount = false; changed(); return; }
+      if (e.target.closest('[data-dec]') && it) {
+        it.qty = Pricing.round2(it.qty - 1);
+        if (it.qty <= 0) cart.items.splice(cart.items.indexOf(it), 1);
+        else { it.amount = Pricing.amountFor(it, it.qty); it.byAmount = false; }
+        changed(); return;
+      }
+      if (e.target.closest('[data-edit]') && it) { editLine(it); return; }
+      if (e.target.closest('[data-clear]')) {
+        App.confirm('Remove all items from this bill?', { ok: 'Clear bill', danger: true }).then(function (ok) { if (ok) clearCart(); });
+        return;
+      }
+      if (e.target.closest('[data-hold]')) return holdCart();
+      if (e.target.closest('[data-discount]')) return openDiscount();
+      if (e.target.closest('[data-pay]')) return openPay();
+    };
+
+    var fab = $('#b-fab', root);
+    var count = cart.items.length;
+    fab.hidden = count === 0;
+    fab.innerHTML = '<span>🧾 ' + count + ' item' + (count === 1 ? '' : 's') + '</span><b>' + esc(App.money(t.total)) + ' ›</b>';
+    $('#b-held-n', root).textContent = App.held.length;
+
+    var linesEl = $('#b-lines', el);
+    var fl = linesEl.querySelector('.flash');
+    if (fl) fl.scrollIntoView({ block: 'nearest' });
+  }
+
+  // ------------------------------------------------------------------ picking items
+  function pick(id) {
+    var p = App.productById(id);
+    if (!p) return;
+    if (p.type === 'count' && App.settings.quickAddCount) {
+      addToCart(p, 1);
+      var tile = $('#b-grid .tile[data-id="' + id + '"]', root);
+      if (tile) { tile.classList.remove('pop'); void tile.offsetWidth; tile.classList.add('pop'); }
+    } else qtyModal(p);
+  }
+
+  function editLine(it) {
+    var p = App.productById(it.productId) || { id: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price, emoji: '✏️' };
+    // keep the price the line was added with
+    p = Object.assign({}, p, { price: it.price, per: it.per, unit: it.unit, type: it.type });
+    qtyModal(p, it);
+  }
+
+  /**
+   * The "how much?" popup.
+   * Weight / volume: pick grams (chips, typing in g or kg, ± buttons) or type the ₹ amount the customer wants.
+   * Piece items: quantity with big ± buttons.
+   */
+  function qtyModal(p, line) {
+    var measured = Pricing.isMeasured(p.type);
+    var small = p.type === 'weight' ? 'g' : 'ml';
+    var big = p.type === 'weight' ? 'kg' : 'L';
+    var st = {
+      mode: line && line.byAmount ? 'amount' : 'qty',
+      qty: line ? line.qty : (measured ? 0 : 1),
+      amount: line && line.byAmount ? line.amount : 0,
+      bigUnit: false,
+      note: line ? line.note : ''
+    };
+    if (measured && line && !line.byAmount && line.qty >= 1000) st.bigUnit = true;
+    var quick = measured ? App.numList(App.settings.quickWeights) : [1, 2, 3, 4, 5, 6, 10, 12];
+    var amounts = App.numList(App.settings.quickAmounts);
+
+    var body =
+      '<div class="qm">' +
+        '<div class="qm-head" style="--tile:' + esc(p.color || '#f2c14e') + '">' +
+          '<span class="tile-emoji">' + esc(p.emoji || '🍽️') + '</span>' +
+          '<div><div class="qm-name">' + esc(p.name) + '</div><div class="muted">' + esc(App.priceTag(p)) +
+            (measured ? ' · ' + esc(App.money(Pricing.amountFor(p, 100))) + ' per 100 ' + small : '') + '</div></div>' +
+        '</div>' +
+        (measured ?
+          '<div class="seg" role="tablist">' +
+            '<button class="seg-btn" data-mode="qty" role="tab">⚖️ By ' + (p.type === 'weight' ? 'weight' : 'volume') + '</button>' +
+            '<button class="seg-btn" data-mode="amount" role="tab">' + esc(App.settings.currency) + ' By amount</button>' +
+          '</div>' : '') +
+
+        '<div class="qm-pane" data-pane="qty">' +
+          (measured ?
+            '<div class="qm-input-row">' +
+              '<button class="step-btn" data-step="-1" aria-label="Less">−</button>' +
+              '<div class="qm-input"><input id="qm-qty" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" placeholder="0" autocomplete="off">' +
+                '<div class="unit-toggle"><button data-unit="small">' + small + '</button><button data-unit="big">' + big + '</button></div></div>' +
+              '<button class="step-btn" data-step="1" aria-label="More">+</button>' +
+            '</div>' +
+            '<div class="chips" id="qm-chips">' + quick.map(function (g) {
+              return '<button class="chip chip-lg" data-q="' + g + '">' + esc(Pricing.formatQty(p.type, g)) + '</button>';
+            }).join('') + '</div>'
+          :
+            '<div class="qm-input-row">' +
+              '<button class="step-btn" data-step="-1" aria-label="Less">−</button>' +
+              '<div class="qm-input"><input id="qm-qty" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"><div class="unit-label">' + esc(Pricing.perLabel(p)) + '</div></div>' +
+              '<button class="step-btn" data-step="1" aria-label="More">+</button>' +
+            '</div>' +
+            '<div class="chips">' + quick.map(function (q) { return '<button class="chip chip-lg" data-q="' + q + '">' + q + '</button>'; }).join('') + '</div>'
+          ) +
+        '</div>' +
+
+        (measured ?
+        '<div class="qm-pane" data-pane="amount" hidden>' +
+          '<div class="qm-input-row">' +
+            '<div class="qm-input"><span class="cur">' + esc(App.settings.currency) + '</span><input id="qm-amt" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" placeholder="0" autocomplete="off"></div>' +
+          '</div>' +
+          '<div class="chips">' + amounts.map(function (a) { return '<button class="chip chip-lg" data-a="' + a + '">' + esc(App.money(a, { auto: true })) + '</button>'; }).join('') + '</div>' +
+        '</div>' : '') +
+
+        '<div class="qm-result" id="qm-result"></div>' +
+        '<details class="qm-note" ' + (st.note ? 'open' : '') + '><summary>Add note (e.g. extra chutney)</summary><input id="qm-note" class="input" maxlength="60" value="' + esc(st.note) + '"></details>' +
+      '</div>';
+
+    App.modal({
+      title: line ? 'Change quantity' : 'Add to bill',
+      size: 'md',
+      body: body,
+      footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary btn-lg" id="qm-ok">' + (line ? 'Update' : 'Add to bill') + '</button>',
+      onOpen: function (el, h) {
+        var qIn = $('#qm-qty', el), aIn = $('#qm-amt', el);
+
+        function qtyFromInput() {
+          var v = App.num(qIn.value);
+          return measured && st.bigUnit ? Pricing.round2(v * 1000) : v;
+        }
+        function setQtyInput() {
+          if (!st.qty) { qIn.value = ''; return; }
+          qIn.value = measured && st.bigUnit ? Pricing.trimNum(st.qty / 1000, 3) : Pricing.trimNum(st.qty, 2);
+        }
+        function current() {
+          if (st.mode === 'amount') {
+            var a = Pricing.round2(st.amount);
+            return { qty: Pricing.qtyForAmount(p, a), amount: a, byAmount: true };
+          }
+          return { qty: st.qty, amount: Pricing.amountFor(p, st.qty), byAmount: false };
+        }
+        function update() {
+          $$('.seg-btn', el).forEach(function (b) { b.classList.toggle('on', b.dataset.mode === st.mode); });
+          $$('.qm-pane', el).forEach(function (pn) { pn.hidden = pn.dataset.pane !== st.mode; });
+          $$('[data-unit]', el).forEach(function (b) { b.classList.toggle('on', (b.dataset.unit === 'big') === st.bigUnit); });
+          $$('[data-q]', el).forEach(function (b) { b.classList.toggle('on', st.mode === 'qty' && Number(b.dataset.q) === st.qty); });
+          $$('[data-a]', el).forEach(function (b) { b.classList.toggle('on', st.mode === 'amount' && Number(b.dataset.a) === st.amount); });
+          var c = current();
+          var ok = c.qty > 0 && c.amount > 0;
+          $('#qm-result', el).innerHTML = ok
+            ? '<span class="qm-r-qty">' + esc(Pricing.formatQty(p.type, c.qty, p.unit)) + '</span><span class="qm-r-eq">=</span><span class="qm-r-amt">' + esc(App.money(c.amount)) + '</span>'
+            : '<span class="muted">' + (st.mode === 'amount' ? 'Type the amount the customer wants' : (measured ? 'Choose or type the weight' : 'Choose the quantity')) + '</span>';
+          $('#qm-ok', el).disabled = !ok;
+        }
+
+        $$('.seg-btn', el).forEach(function (b) {
+          b.addEventListener('click', function () {
+            st.mode = b.dataset.mode;
+            update();
+            var f = st.mode === 'amount' ? aIn : qIn;
+            setTimeout(function () { f.focus(); f.select(); }, 0);
+          });
+        });
+        $$('[data-unit]', el).forEach(function (b) {
+          b.addEventListener('click', function () { st.bigUnit = b.dataset.unit === 'big'; setQtyInput(); update(); qIn.focus(); });
+        });
+        $$('[data-q]', el).forEach(function (b) {
+          b.addEventListener('click', function () {
+            st.mode = 'qty'; st.qty = Number(b.dataset.q);
+            if (measured) st.bigUnit = st.qty >= 1000;
+            setQtyInput(); update();
+          });
+          b.addEventListener('dblclick', function () { submit(); });
+        });
+        $$('[data-a]', el).forEach(function (b) {
+          b.addEventListener('click', function () { st.mode = 'amount'; st.amount = Number(b.dataset.a); aIn.value = st.amount; update(); });
+          b.addEventListener('dblclick', function () { submit(); });
+        });
+        $$('[data-step]', el).forEach(function (b) {
+          b.addEventListener('click', function () {
+            var dir = Number(b.dataset.step);
+            var step = measured ? (st.qty < 100 && dir < 0 ? 10 : 50) : 1;
+            if (measured && st.qty < 100 && dir > 0) step = st.qty < 50 ? 10 : 50;
+            st.qty = Math.max(0, Pricing.round2(st.qty + dir * step));
+            st.mode = 'qty';
+            setQtyInput(); update();
+          });
+        });
+        qIn.addEventListener('input', function () { st.qty = Math.max(0, qtyFromInput()); update(); });
+        if (aIn) aIn.addEventListener('input', function () { st.amount = Math.max(0, App.num(aIn.value)); update(); });
+        $('#qm-note', el).addEventListener('input', function (e) { st.note = e.target.value.trim(); });
+
+        function submit() {
+          var c = current();
+          if (!(c.qty > 0 && c.amount > 0)) return;
+          if (line) {
+            line.qty = c.qty; line.amount = c.amount; line.byAmount = c.byAmount; line.note = st.note;
+            flashLine(line.lineId);
+            changed();
+          } else {
+            addToCart(p, c.qty, c.amount, c.byAmount, st.note);
+          }
+          h.close();
+          var s = $('#b-search', root);
+          if (s && ui.q) { s.value = ''; ui.q = ''; renderGrid(); }
+        }
+        $('#qm-ok', el).addEventListener('click', submit);
+        el.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); submit(); }
+        });
+
+        setQtyInput();
+        if (aIn && st.amount) aIn.value = st.amount;
+        update();
+        setTimeout(function () { var f = st.mode === 'amount' ? aIn : qIn; f.focus(); f.select(); }, 30);
+      }
+    });
+  }
+
+  function customItem() {
+    App.modal({
+      title: 'Custom item',
+      size: 'sm',
+      body: '<form id="ci" class="form-grid">' +
+        '<label class="field span-2"><span>Item name</span><input class="input" name="name" placeholder="e.g. Extra chutney" required autofocus></label>' +
+        '<label class="field"><span>Price (' + esc(App.settings.currency) + ')</span><input class="input" name="price" type="number" inputmode="decimal" min="0" step="any" required></label>' +
+        '<label class="field"><span>Quantity</span><input class="input" name="qty" type="number" inputmode="decimal" min="0" step="any" value="1" required></label>' +
+      '</form>',
+      footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" form="ci">Add to bill</button>',
+      onOpen: function (el, h) {
+        $('#ci', el).addEventListener('submit', function (e) {
+          e.preventDefault();
+          var f = new FormData(e.target);
+          var price = App.num(f.get('price')), qty = App.num(f.get('qty'), 1);
+          var name = String(f.get('name') || '').trim();
+          if (!name || !(price > 0) || !(qty > 0)) return;
+          addToCart({ id: 'custom:' + name.toLowerCase(), name: name, type: 'count', unit: 'piece', price: price }, qty);
+          h.close();
+        });
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------ discount
+  function openDiscount() {
+    if (!cart.items.length) return;
+    var t = totals();
+    App.modal({
+      title: 'Discount',
+      size: 'sm',
+      body:
+        '<div class="seg"><button class="seg-btn" data-dt="flat">' + esc(App.settings.currency) + ' Amount</button><button class="seg-btn" data-dt="percent">% Percent</button></div>' +
+        '<input id="d-v" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" value="' + (cart.discountValue || '') + '" placeholder="0" autofocus>' +
+        '<div class="chips" id="d-chips"></div>' +
+        '<p class="muted small">Bill subtotal: ' + esc(App.money(t.subtotal)) + '</p>',
+      footer: '<button class="btn" data-remove-d>Remove</button><button class="btn btn-primary" data-ok>Apply</button>',
+      onOpen: function (el, h) {
+        var type = cart.discountType || 'flat';
+        var input = $('#d-v', el);
+        function draw() {
+          $$('[data-dt]', el).forEach(function (b) { b.classList.toggle('on', b.dataset.dt === type); });
+          var vals = type === 'percent' ? [5, 10, 15, 20, 25, 50] : [5, 10, 20, 50, 100];
+          $('#d-chips', el).innerHTML = vals.map(function (v) {
+            return '<button class="chip" data-dv="' + v + '">' + (type === 'percent' ? v + '%' : esc(App.money(v, { auto: true }))) + '</button>';
+          }).join('');
+        }
+        function apply() {
+          cart.discountType = type;
+          cart.discountValue = Math.max(0, App.num(input.value));
+          if (type === 'percent') cart.discountValue = Math.min(100, cart.discountValue);
+          h.close(); changed();
+        }
+        el.addEventListener('click', function (e) {
+          var b = e.target.closest('[data-dt]');
+          if (b) { type = b.dataset.dt; draw(); input.focus(); }
+          var c = e.target.closest('[data-dv]');
+          if (c) { input.value = c.dataset.dv; apply(); }
+        });
+        $('[data-ok]', el).addEventListener('click', apply);
+        $('[data-remove-d]', el).addEventListener('click', function () { cart.discountValue = 0; h.close(); changed(); });
+        input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+        draw();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------ hold / resume
+  function holdCart() {
+    if (!cart.items.length) return;
+    App.prompt('Name this bill so you can find it later', {
+      title: 'Hold bill',
+      value: cart.customerName || '',
+      placeholder: 'e.g. Table 2, Rameshbhai, Red shirt',
+      ok: 'Hold'
+    }).then(function (label) {
+      if (label === null) return;
+      var t = totals();
+      var entry = {
+        id: cart.heldId || App.uid(),
+        label: label.trim() || ('Bill ' + (App.held.length + 1)),
+        createdAt: Date.now(), total: t.total, cart: JSON.parse(JSON.stringify(cart))
+      };
+      App.held = App.held.filter(function (x) { return x.id !== entry.id; });
+      App.held.push(entry);
+      App.saveHeld();
+      clearCart();
+      App.toast('Bill held: ' + entry.label);
+    });
+  }
+
+  function openHeld() {
+    if (!App.held.length) { App.toast('No held bills. Use “Hold” to park a bill while serving someone else.'); return; }
+    var m = App.modal({
+      title: 'Held bills',
+      size: 'md',
+      body: '<div class="held-list" id="held-list"></div>',
+      onOpen: function (el, h) {
+        function draw() {
+          if (!App.held.length) { h.close(); return; }
+          $('#held-list', el).innerHTML = App.held.slice().reverse().map(function (x) {
+            var items = x.cart.items.map(function (i) { return i.name; }).join(', ');
+            return '<div class="held-row" data-id="' + esc(x.id) + '">' +
+              '<div class="held-info"><b>' + esc(x.label) + '</b><span class="muted small">' + esc(App.fmtTime(x.createdAt)) + ' · ' + esc(items) + '</span></div>' +
+              '<b class="held-total">' + esc(App.money(x.total)) + '</b>' +
+              '<button class="btn btn-primary btn-sm" data-resume>Resume</button>' +
+              '<button class="icon-btn" data-del aria-label="Delete">🗑</button>' +
+            '</div>';
+          }).join('');
+        }
+        el.addEventListener('click', function (e) {
+          var row = e.target.closest('[data-id]');
+          if (!row) return;
+          var x = App.held.find(function (k) { return k.id === row.dataset.id; });
+          if (!x) return;
+          if (e.target.closest('[data-resume]')) {
+            if (cart.items.length && cart.heldId !== x.id) {
+              // park the current bill so nothing is lost
+              var t = totals();
+              App.held.push({ id: cart.heldId || App.uid(), label: cart.customerName || 'Parked ' + App.fmtTime(Date.now()), createdAt: Date.now(), total: t.total, cart: JSON.parse(JSON.stringify(cart)) });
+              App.toast('Current bill was held so you can come back to it.');
+            }
+            App.held = App.held.filter(function (k) { return k.id !== x.id; });
+            cart = x.cart; cart.heldId = x.id;
+            App.saveHeld(); changed(); h.close();
+          } else if (e.target.closest('[data-del]')) {
+            App.confirm('Delete held bill “' + x.label + '”?', { ok: 'Delete', danger: true }).then(function (ok) {
+              if (!ok) return;
+              App.held = App.held.filter(function (k) { return k.id !== x.id; });
+              App.saveHeld(); draw(); renderCart();
+            });
+          }
+        });
+        draw();
+      }
+    });
+    return m;
+  }
+
+  // ------------------------------------------------------------------ payment
+  var PAY_METHODS = [
+    { id: 'cash', label: 'Cash', icon: '💵' },
+    { id: 'upi',  label: 'UPI',  icon: '📱' },
+    { id: 'card', label: 'Card', icon: '💳' },
+    { id: 'due',  label: 'Pay later', icon: '📒' }
+  ];
+
+  function openPay() {
+    if (!cart.items.length) return;
+    var t = totals();
+    var s = App.settings;
+    var st = { method: 'cash', received: 0 };
+    var types = App.list(s.orderTypes);
+
+    App.modal({
+      title: 'Payment',
+      size: 'md',
+      body:
+        '<div class="pay-total"><span>Amount to pay</span><b>' + esc(App.money(t.total)) + '</b></div>' +
+        '<div class="pay-methods">' + PAY_METHODS.map(function (m) {
+          return '<button class="pay-m" data-m="' + m.id + '"><span>' + m.icon + '</span>' + m.label + '</button>';
+        }).join('') + '</div>' +
+        '<div class="pay-pane" data-p="cash">' +
+          '<label class="field"><span>Cash received</span><input id="p-recv" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" placeholder="' + esc(Pricing.trimNum(t.total, 2)) + '"></label>' +
+          '<div class="chips">' + Pricing.cashSuggestions(t.total).map(function (v, i) {
+            return '<button class="chip chip-lg" data-recv="' + v + '">' + (i === 0 ? 'Exact ' : '') + esc(App.money(v, { auto: true })) + '</button>';
+          }).join('') + '</div>' +
+          '<div class="change" id="p-change"></div>' +
+        '</div>' +
+        '<div class="pay-pane" data-p="upi" hidden><div id="p-qr" class="pay-qr"></div></div>' +
+        '<div class="pay-pane" data-p="card" hidden><p class="muted">Swipe / tap the card on your card machine for <b>' + esc(App.money(t.total)) + '</b>, then save the bill.</p></div>' +
+        '<div class="pay-pane" data-p="due" hidden><p class="muted">The bill is saved as <b>due</b>. Mark it paid later from the Orders screen. Customer name is required.</p></div>' +
+        '<details class="pay-more" ' + (cart.customerName || cart.customerPhone || cart.note ? 'open' : '') + '><summary>Customer &amp; order details (optional)</summary>' +
+          '<div class="form-grid">' +
+            '<label class="field"><span>Customer name</span><input id="p-name" class="input" value="' + esc(cart.customerName) + '" autocomplete="off"></label>' +
+            '<label class="field"><span>Phone</span><input id="p-phone" class="input" inputmode="tel" value="' + esc(cart.customerPhone) + '" autocomplete="off"></label>' +
+            '<label class="field"><span>Order type</span><select id="p-type" class="input">' + types.map(function (x) { return '<option ' + (x === cart.orderType ? 'selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></label>' +
+            '<label class="field"><span>Note</span><input id="p-note" class="input" value="' + esc(cart.note) + '" autocomplete="off"></label>' +
+          '</div>' +
+        '</details>' +
+        '<p class="field-error" id="p-err" hidden></p>',
+      footer: s.autoPrint
+        ? '<button class="btn" data-close>Back</button><button class="btn" id="p-save">Save only</button><button class="btn btn-primary btn-lg" id="p-print">🖨️ Save &amp; Print</button>'
+        : '<button class="btn" data-close>Back</button><button class="btn" id="p-print">🖨️ Save &amp; Print</button><button class="btn btn-primary btn-lg" id="p-save">✓ Save bill</button>',
+      onOpen: function (el, h) {
+        var recv = $('#p-recv', el);
+        function draw() {
+          $$('.pay-m', el).forEach(function (b) { b.classList.toggle('on', b.dataset.m === st.method); });
+          $$('.pay-pane', el).forEach(function (pn) { pn.hidden = pn.dataset.p !== st.method; });
+          $$('[data-recv]', el).forEach(function (b) { b.classList.toggle('on', Number(b.dataset.recv) === st.received); });
+          var ch = $('#p-change', el);
+          if (st.received > 0) {
+            var diff = Pricing.round2(st.received - t.total);
+            ch.className = 'change ' + (diff < 0 ? 'short' : '');
+            ch.innerHTML = diff >= 0
+              ? '<span>Return change</span><b>' + esc(App.money(diff)) + '</b>'
+              : '<span>Still to collect</span><b>' + esc(App.money(-diff)) + '</b>';
+          } else ch.innerHTML = '';
+          if (st.method === 'upi') {
+            var q = $('#p-qr', el);
+            if (!s.upiId) q.innerHTML = '<p class="muted">Add your UPI ID in <b>Settings → Payments</b> to show a scan-to-pay QR code here with the amount filled in.</p>';
+            else if (!q.dataset.done) {
+              q.dataset.done = '1';
+              q.innerHTML = '<div class="qr-box">' + Receipt.qrSvg(Receipt.upiLink(t.total, 'Bill')) + '</div><p>Scan with any UPI app to pay <b>' + esc(App.money(t.total)) + '</b><br><span class="muted small">' + esc(s.upiId) + '</span></p>';
+            }
+          }
+        }
+        el.addEventListener('click', function (e) {
+          var m = e.target.closest('[data-m]');
+          if (m) { st.method = m.dataset.m; draw(); if (st.method === 'cash') recv.focus(); if (st.method === 'due') { el.querySelector('.pay-more').open = true; $('#p-name', el).focus(); } }
+          var r = e.target.closest('[data-recv]');
+          if (r) { st.received = Number(r.dataset.recv); recv.value = st.received; draw(); }
+        });
+        recv.addEventListener('input', function () { st.received = Math.max(0, App.num(recv.value)); draw(); });
+
+        function finish(print) {
+          var err = $('#p-err', el);
+          var name = $('#p-name', el).value.trim();
+          if (st.method === 'due' && !name) {
+            err.textContent = 'Enter the customer name for a pay-later bill.'; err.hidden = false;
+            el.querySelector('.pay-more').open = true; $('#p-name', el).focus(); return;
+          }
+          if (st.method === 'cash' && st.received > 0 && st.received < t.total) {
+            err.textContent = 'Cash received is less than the bill. Collect ' + App.money(t.total - st.received) + ' more, or change the amount.'; err.hidden = false; return;
+          }
+          cart.customerName = name;
+          cart.customerPhone = $('#p-phone', el).value.trim();
+          cart.orderType = $('#p-type', el).value;
+          cart.note = $('#p-note', el).value.trim();
+          $('#p-save', el).disabled = $('#p-print', el).disabled = true;
+          saveOrder(st, t).then(function (order) {
+            h.close();
+            if (print) Receipt.print(order);
+            var msg = 'Bill #' + order.billNo + ' saved';
+            if (order.payment === 'cash' && order.change > 0) msg += ' · Return ' + App.money(order.change);
+            App.toast(msg, 'ok');
+          }).catch(function (e2) {
+            console.error(e2);
+            err.textContent = 'Could not save the bill: ' + (e2 && e2.message); err.hidden = false;
+            $('#p-save', el).disabled = $('#p-print', el).disabled = false;
+          });
+        }
+        $('#p-save', el).addEventListener('click', function () { finish(false); });
+        $('#p-print', el).addEventListener('click', function () { finish(true); });
+        el.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SUMMARY') { e.preventDefault(); finish(!!s.autoPrint); }
+        });
+        draw();
+        setTimeout(function () { recv.focus(); }, 30);
+      }
+    });
+  }
+
+  function saveOrder(st, t) {
+    var s = App.settings;
+    return App.nextBillNo().then(function (counter) {
+      var now = Date.now();
+      var cash = st.method === 'cash';
+      var received = cash ? (st.received > 0 ? st.received : t.total) : 0;
+      var order = {
+        id: App.uid(),
+        billNo: counter.n,
+        serial: counter.total,
+        createdAt: now,
+        day: App.dateKey(now),
+        items: cart.items.map(function (it) {
+          return { productId: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price, qty: it.qty, amount: it.amount, note: it.note || '' };
+        }),
+        subtotal: t.subtotal,
+        discountType: cart.discountType, discountValue: cart.discountValue, discount: t.discount,
+        taxRate: s.taxEnabled ? s.taxRate : 0, taxInclusive: !!s.taxInclusive, taxLabel: s.taxLabel, tax: t.tax,
+        roundOff: t.roundOff,
+        total: t.total,
+        payment: st.method === 'due' ? 'due' : st.method,
+        status: st.method === 'due' ? 'due' : 'paid',
+        cashReceived: cash ? Pricing.round2(received) : 0,
+        change: cash ? Pricing.round2(received - t.total) : 0,
+        customerName: cart.customerName, customerPhone: cart.customerPhone,
+        orderType: cart.orderType, note: cart.note
+      };
+      return DB.put('orders', order).then(function () {
+        return App.adjustStock(order.items, -1);
+      }).then(function () {
+        ui.lastOrder = order;
+        DB.setKV('lastOrderId', order.id);
+        clearCart();
+        if (root) { $('.billing', root).classList.remove('show-cart'); renderGrid(); }
+        return order;
+      });
+    });
+  }
+
+  function reprintLast() {
+    var p = ui.lastOrder ? Promise.resolve(ui.lastOrder)
+      : DB.getKV('lastOrderId', null).then(function (id) { return id ? DB.get('orders', id) : null; });
+    p.then(function (o) {
+      if (!o) { App.toast('No bill yet today.'); return; }
+      ui.lastOrder = o;
+      Receipt.print(o, { copy: 'Reprint' });
+    });
+  }
+
+  // ------------------------------------------------------------------ keyboard
+  function onKey(e) {
+    var inField = /INPUT|SELECT|TEXTAREA/.test(document.activeElement && document.activeElement.tagName);
+    if (e.key === 'F2' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); openPay(); return; }
+    if (e.key === 'F4') { e.preventDefault(); holdCart(); return; }
+    if (!inField && (e.key === '/' || (e.key.length === 1 && /[a-z]/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey))) {
+      var s = $('#b-search', root);
+      if (s) { s.focus(); if (e.key === '/') e.preventDefault(); }
+    }
+  }
+
+  App.pages.billing = {
+    render: render,
+    onKey: onKey,
+    leave: function () { root = null; }
+  };
+
+  // restore an unfinished bill after a refresh
+  App.restoreCart = function () {
+    return DB.getKV('cart', null).then(function (c) {
+      if (c && c.items) { cart = Object.assign(emptyCart(), c); if (root) changed(); }
+    });
+  };
+})();

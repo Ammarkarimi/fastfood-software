@@ -1,0 +1,14 @@
+{
+  "name": "Fast Food POS",
+  "short_name": "FastFood POS",
+  "description": "Easy billing for fast food and farsan shops. Sell by kg, 100 g or per piece.",
+  "start_url": "./index.html#billing",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f6f2ec",
+  "theme_color": "#c2410c",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
