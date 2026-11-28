@@ -1,135 +1,110 @@
-# 🍽️ Fast Food POS — easy billing for fast food & farsan shops
+# FastFood POS
 
-Billing software for shops that sell **khaman, dhokla, fafda, jalebi, samosa, vada pav, chai** or any other fast food.
-Set a price **per kg, per 100 g, per piece (or plate, glass, dozen…)**. When a customer asks for any amount, tap the item, choose the grams, and **the price is worked out for you**.
+Billing software for fast food and farsan shops (khaman, dhokla, fafda, jalebi, samosa, vada pav, tea and so on).
 
-- Works **offline**. No internet, no account, no monthly fee.
-- Runs in **Chrome or Edge** on a Windows PC, laptop, Android tablet or phone.
-- Your data stays **on your device**.
+Each item has a rate per kg, per 500 g, 250 g or 100 g, per litre, or per piece / plate / dozen / glass. When a customer asks for any quantity, enter the grams (or the amount in rupees) and the bill amount is calculated from the rate.
 
----
+- Windows desktop application. Works without internet.
+- All data is stored on the shop computer.
+- Prints on 58 mm and 80 mm thermal printers and on A4 printers.
 
-## ▶️ How to start
+## Installation (Windows)
 
-**Easiest: one file.**
-1. Download [`dist/FastFood-POS.html`](dist/FastFood-POS.html).
-2. Double-click it to open it in Chrome or Edge. That's it.
-3. Bookmark it, or drag it to the desktop / taskbar.
+1. Open the **Releases** page of this repository (or **Actions > Windows build > latest run > Artifacts**) and download one of:
+   - `FastFood-POS-Setup-<version>.exe`: installer. Creates a desktop and Start menu shortcut.
+   - `FastFood-POS-<version>-portable.exe`: runs without installing, for example from a pen drive.
+2. Run the file. The app is not code-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info > Run anyway**.
+3. On first start, enter the shop details and choose either the sample farsan menu or an empty menu.
 
-**Or run the full folder:**
-- Double-click `index.html`, or
-- Run `npm start` (needs [Node.js](https://nodejs.org)) and open <http://localhost:8080>. When it is served like this, Chrome shows an **Install** button in the address bar, so you can install it as an app.
+Without installing anything, the same software also runs in Chrome or Edge: open `dist/FastFood-POS.html`. In this mode the data is stored in that browser.
 
-On the first start, type your shop name. Then either **load the sample menu** (khaman, dhokla, samosa, chai…) and change the prices, or **start empty** and add your own items.
+## Rates and quantities
 
----
+| Rate set in Products       | Customer asks for | Amount on the bill |
+|----------------------------|-------------------|--------------------|
+| Khaman, 240 per kg         | 250 g             | 60.00              |
+| Khaman, 240 per kg         | 50 rupees worth   | 208 g = 50.00      |
+| Sev Khamani, 30 per 100 g  | 350 g             | 105.00             |
+| Dhokla, 200 per 500 g      | 1.5 kg            | 600.00             |
+| Samosa, 15 per piece       | 6 pieces          | 90.00              |
+| Chaas, 60 per litre        | 250 ml            | 15.00              |
 
-## 💰 How the pricing works
+## Billing
 
-| You set in Products            | Customer asks for     | Bill shows              |
-|--------------------------------|-----------------------|-------------------------|
-| Khaman **₹240 per kg**         | 250 g                 | 250 g = **₹60.00**      |
-| Khaman **₹240 per kg**         | “₹50 worth”           | 208 g = **₹50.00**      |
-| Sev Khamani **₹30 per 100 g**  | 350 g                 | 350 g = **₹105.00**     |
-| Dhokla **₹200 per 500 g**      | 1.5 kg                | 1.5 kg = **₹600.00**    |
-| Samosa **₹15 per piece**       | 6 pieces              | 6 pieces = **₹90.00**   |
-| Chaas **₹60 per litre**        | 250 ml                | 250 ml = **₹15.00**     |
-
-Items can be sold **by weight** (g / kg), **by piece** (piece, plate, half plate, dozen, packet, box, glass, cup, bowl, bottle) or **by volume** (ml / litre).
-
----
-
-## 🧾 Billing a customer (Billing screen)
-
-1. **Tap an item.**
-   - **Weight items** open a popup. Tap a quick button (50 g, 100 g, 250 g, 500 g, 1 kg…), type the grams (or switch to **kg**), or use **− / +**.
-     If the customer says *“give me ₹50 of khaman”*, open **By amount** and type 50. The software works out the grams.
-   - **Piece items** (samosa, chai…) are added straight away. Tap again for one more, or use **− / +** on the bill.
-2. To change a weight, tap it on the bill. To remove an item, tap **✕**.
-3. Optional: **％ Disc.** gives a discount in ₹ or %. You can also pick the order type (Takeaway, Dine-in, Parcel…).
-4. Tap **Pay**, then choose:
-   - **Cash**: tap the note the customer gave (₹100, ₹500…) and the **change to return** is shown in big text.
-   - **UPI**: shows a **scan-to-pay QR code with the exact amount** filled in. Add your UPI ID in Settings first.
+1. Click an item.
+   - Items sold by weight or volume open the quantity window: click a preset (50 g, 100 g, 250 g, 500 g, 1 kg and so on), type the grams or switch to kg, or use the - / + buttons. Use **By amount** when the customer asks for a fixed amount, for example 50 rupees of khaman.
+   - Items sold by count are added directly. Click again, or use - / + on the bill, to change the quantity.
+2. Click a quantity on the bill to change it, or X to remove the line.
+3. Optional: discount (amount or %), order type (Takeaway, Dine-in, Parcel, Delivery).
+4. **Pay** and choose the payment mode:
+   - **Cash**: enter or select the cash received; the change to return is shown.
+   - **UPI**: a QR code with the bill amount is shown (UPI ID must be set in Settings).
    - **Card**
-   - **Pay later** (udhaar): saved as *due*. Collect it later from Orders.
-5. **Save** or **Save & Print**. The token number goes up by one.
+   - **Credit (pay later)**: saved as due; record the payment later in Orders.
+5. **Save bill** or **Save and print**.
 
-**Hold** parks a bill (for example *“Table 2”*) so you can serve the next customer, then **Resume** it later.
-**Custom item** adds anything that is not on the menu.
-**🖨️ Last bill** reprints the last receipt.
+**Hold** keeps a bill aside (for example "Table 2") so the next customer can be billed. **Held bills** brings it back. **Other item** bills something that is not in the menu. **Reprint last** prints the last saved bill again.
 
-### Keyboard shortcuts (PC)
+### Keyboard
+
 | Key | Action |
 |---|---|
-| Start typing, or `/` | Search items. `Enter` adds the first match. |
-| `Enter` in the quantity popup | Add to bill |
-| `F2` or `Ctrl + Enter` | Pay |
-| `F4` | Hold bill |
-| `Esc` | Close the popup |
+| F9 | Search items (Enter adds the first match) |
+| F2 | Payment |
+| F4 | Hold bill |
+| F6 | Discount |
+| F8 | Held bills |
+| Enter | Confirm the open window |
+| Esc | Close the open window |
+| Ctrl+1 to Ctrl+6 | Billing, Orders, Products, Expenses, Reports, Settings |
 
----
+## Screens
 
-## 📋 All the features
-
-| Screen | What you can do |
+| Screen | Functions |
 |---|---|
-| **Billing** | Item tiles with category filters and search · weight / amount / piece entry · live price · discount · tax · round-off · hold & resume bills · cash change calculator · UPI QR · pay later · custom items · token numbers · reprint · the unfinished bill is kept if the page reloads |
-| **Orders** | Every bill by date (Today, Yesterday, 7 days, Month) · search by token, customer or item · filter by paid / due / cancelled and by cash / UPI / card · view & reprint · **mark due bills as paid** · cancel a bill (stock is returned) · export to CSV (Excel) |
-| **Products** | Add / edit / duplicate / delete · price per kg, 500 g, 250 g or 100 g, per litre, or per piece / plate / dozen… · shows what the customer pays for 100 g, 250 g, 500 g and 1 kg as you type · change a price right in the list · **raise or lower many prices by %** · categories, icons, colours · hide items from the menu · **stock tracking** with low-stock warning |
-| **Expenses** | Record daily spending (raw material, oil, gas, salary, rent…) · totals by type · export to CSV |
-| **Reports** | Sales, bills, average bill, expenses, **profit** · sales by hour (one day) or by day / month · payment split · sales by category & order type · **item-wise kg / pieces sold** · print the day-end summary on the receipt printer · export to CSV |
-| **Settings** | Shop name, address, phone, GSTIN, bill message · quick weight & amount buttons · rounding · GST (included in price or added on top) · UPI ID · paper size (58 mm / 80 mm / A4) · token resets daily · **owner PIN** · light / dark theme · **backup & restore** |
+| Billing | Item buttons by category, search by name or item code, quantity by weight / amount / count, discount, GST, round off, hold and resume, cash change, UPI QR, credit bills, bill numbers that restart daily, reprint. An unfinished bill is kept if the app is closed. |
+| Orders | Bills by date, search by bill number, customer or item, filter by status and payment mode, view and reprint, receive payment for credit bills, cancel a bill (stock is added back), export to CSV. |
+| Products | Add, edit, duplicate, delete. Rate per kg / 500 g / 250 g / 100 g, per litre / ml, or per piece / plate / half plate / dozen / packet / box / glass / cup / bowl / bottle. Item codes, categories, button colours. Edit rates directly in the list. Revise all rates (or one category) by a percentage. Stock with low-stock warning. |
+| Expenses | Daily expenses by type (raw material, oil, gas, salary, rent ...), export to CSV. |
+| Reports | Net sales, bills, average bill, expenses, profit, sales by hour / day / month, payment modes, categories, order types, item-wise quantity (kg / pieces) and sales. Print the summary on the receipt printer, export to CSV. |
+| Settings | Shop details for the bill, quantity and amount presets, round off, GST (inclusive or exclusive), UPI ID, paper size, printer, direct printing, owner PIN, theme, backup and restore. |
 
-### 🔒 Owner PIN
-Set a PIN in **Settings → Owner PIN**. Staff can then use only **Billing** and **Orders**. Products, Expenses, Reports, Settings and cancelling a bill need the PIN. To lock again, tap 🔒 in the top bar.
+### Owner PIN
 
----
+Settings > Owner PIN. With a PIN set, Products, Expenses, Reports, Settings and bill cancellation ask for the PIN; Billing and Orders stay open for staff. "Lock owner screens" at the bottom of the left menu locks them again.
 
-## 🖨️ Printer setup
+## Printing
 
-- Works with any printer Windows / Android can print to, including **58 mm and 80 mm thermal receipt printers** and normal A4 printers.
-- Choose the paper size in **Settings → Printing**, then tap **Print test bill**.
-- In Chrome's print dialog, choose your receipt printer and set **Margins: None**. Turn off **Headers and footers** once; Chrome remembers it.
-- **No print dialog (optional):** start Chrome with `--kiosk-printing` and it prints straight to the default printer.
+- Settings > Printing: choose the paper size (58 mm, 80 mm or A4) and click **Print test bill**.
+- In the desktop app, choose the receipt printer and turn on **Print bills directly, without the print dialog** so that bills print as soon as they are saved.
+- In the browser version, select the receipt printer in the print dialog, set Margins to None and turn off Headers and footers.
 
----
+## Backup
 
-## 💾 Your data & backups
+Settings > Backup and data > **Create backup** saves a `.json` file with all products, bills, expenses and settings. Keep a copy outside the computer (pen drive or cloud storage) and make a new one every week. **Restore backup** loads such a file, for example on a new computer.
 
-- Everything is saved **in this browser on this device**, in the browser's IndexedDB storage. It can hold years of bills.
-- Go to **Settings → Backup & data → Download backup** about once a week. Keep the file on a pen drive, Google Drive, or send it to yourself on WhatsApp.
-- To move to a new computer, open the software there, then use **Restore from backup** and pick the file.
-- ⚠️ Clearing the browser's *site data / cookies* deletes the shop data. Keep a backup.
+In the desktop app the data is in the Windows user profile (`%APPDATA%\FastFood POS`). Uninstalling the app does not delete it.
 
----
+## Development
 
-## 🛠️ For developers
-
-Plain HTML, CSS and JavaScript. There is no framework, no build step and nothing to install.
+Plain HTML, CSS and JavaScript (no framework). The desktop app is an Electron wrapper around the same files.
 
 ```
-index.html            app shell
-css/style.css         all styles (light/dark, desktop/tablet/phone, receipt print)
-js/pricing.js         pricing engine – pure functions, unit tested
-js/db.js              IndexedDB storage (falls back to localStorage)
-js/app.js             router, settings, modals, toasts, PIN, helpers
-js/billing.js         point-of-sale screen
-js/products.js        menu management
-js/orders.js          bill history
-js/expenses.js        expenses
-js/reports.js         reports & charts
-js/settings.js        settings, backup/restore
-js/receipt.js         receipt layout, printing, UPI QR
-js/sample-data.js     sample farsan menu
-js/vendor/qrcode.js   QR code generator (MIT, Kazuhiko Arase)
-sw.js, manifest.webmanifest   offline / installable app
-server.js             tiny local web server (npm start)
-build.js              makes dist/FastFood-POS.html (everything in one file)
-tests/                unit tests for the pricing engine
+index.html, css/, js/     the application
+electron/                 desktop window, menu, direct printing
+build/icon.png            application icon
+tests/                    unit tests for the rate calculations
+build.js                  creates dist/FastFood-POS.html (single file for browsers)
+server.js                 local web server for the browser version
 ```
 
 ```bash
-npm test        # run the pricing tests
-npm start       # http://localhost:8080
-npm run build   # rebuild dist/FastFood-POS.html after changing the code
+npm install
+npm start           # run the desktop app
+npm test            # unit tests
+npm run web         # browser version at http://localhost:8080
+npm run build       # rebuild dist/FastFood-POS.html
+npm run dist:win    # Windows installer and portable exe in release/
 ```
+
+The **Windows build** workflow in GitHub Actions builds the installer on a Windows machine. Run it from the Actions tab, or push a tag such as `v1.1.0` to attach the files to a GitHub release.

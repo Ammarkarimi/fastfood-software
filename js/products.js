@@ -7,22 +7,20 @@
   var ui = { q: '', cat: 'All' };
   var root = null;
 
-  var EMOJIS = ['🟨', '🧽', '⬜', '🥨', '🌀', '🍃', '🍥', '〰️', '🥣', '🌶️', '🥟', '🟤', '🍔', '🥯', '🍽️', '🥛', '☕', '🫗', '🟩', '🍟',
-    '🍕', '🌯', '🌮', '🥪', '🍞', '🧁', '🍩', '🍪', '🍰', '🍦', '🍨', '🥤', '🧃', '🍋', '🥭', '🍌', '🥜', '🍿', '🧀', '🥔', '🍳', '🍜', '🍛', '🍚', '🫓', '🥗'];
-  var COLORS = ['#f2c14e', '#f4a259', '#e76f51', '#d62828', '#bc6c25', '#c08552', '#e9c46a', '#8cb369', '#2a9d8f', '#90be6d', '#cfe8ef', '#a5a6f6', '#f7a1c4', '#e9e4d4'];
+  var COLORS = ['#c9a227', '#d4802a', '#c0502f', '#a83a3a', '#8a5a33', '#6f7d32', '#3f8a4f', '#2f8a83', '#3a78a8', '#4b5fb0', '#7653a6', '#a04a7d', '#6b7480'];
 
   function render(el) {
     root = el;
     el.innerHTML =
       '<div class="page-head">' +
-        '<div><h1>Products</h1><p class="muted">Set a price per kg, per 100 g or per piece. The billing screen works out the price for any quantity.</p></div>' +
+        '<div><h1>Products</h1></div>' +
         '<div class="head-actions">' +
-          '<button class="btn" id="p-bulk">📈 Change prices</button>' +
-          '<button class="btn btn-primary" id="p-add">＋ Add item</button>' +
+          '<button class="btn" id="p-bulk">' + Icons.svg('trend') + 'Revise prices</button>' +
+          '<button class="btn btn-primary" id="p-add">' + Icons.svg('plus') + 'New item</button>' +
         '</div>' +
       '</div>' +
       '<div class="toolbar">' +
-        '<label class="search"><span aria-hidden="true">🔍</span><input id="p-q" type="search" placeholder="Search products" value="' + esc(ui.q) + '"></label>' +
+        '<label class="search">' + Icons.svg('search') + '<input id="p-q" type="search" placeholder="Search by name, category or code" value="' + esc(ui.q) + '"></label>' +
         '<select id="p-cat" class="input input-sm" aria-label="Category"></select>' +
       '</div>' +
       '<div id="p-list"></div>';
@@ -60,26 +58,27 @@
     });
     var box = $('#p-list', root);
     if (!App.products.length) {
-      box.innerHTML = '<div class="empty"><div class="big-emoji">🍽️</div><h2>No items yet</h2><p>Add the things you sell — for example “Khaman, ₹240 per kg” or “Samosa, ₹15 per piece”.</p>' +
-        '<p><button class="btn btn-primary" data-act="add">＋ Add item</button> <button class="btn" data-act="sample">Load sample menu</button></p></div>';
+      box.innerHTML = '<div class="empty"><h2>No items in the menu</h2><p class="muted">Add each item with its price, for example Khaman at ' + esc(App.money(240, { auto: true })) + ' per kg or Samosa at ' + esc(App.money(15, { auto: true })) + ' per piece.</p>' +
+        '<p><button class="btn btn-primary" data-act="add">New item</button> <button class="btn" data-act="sample">Add sample menu</button></p></div>';
       return;
     }
-    if (!list.length) { box.innerHTML = '<div class="empty small">No product matches.</div>'; return; }
+    if (!list.length) { box.innerHTML = '<div class="empty small">No matching items.</div>'; return; }
     var cur = esc(App.settings.currency);
     box.innerHTML = '<div class="table-wrap"><table class="table products-table"><thead><tr>' +
-      '<th></th><th>Item</th><th>Sold</th><th class="num">Price</th><th>Stock</th><th>On menu</th><th></th></tr></thead><tbody>' +
+      '<th>Item</th><th>Category</th><th>Code</th><th>Sold by</th><th class="num">Rate</th><th>Stock</th><th>Active</th><th></th></tr></thead><tbody>' +
       list.map(function (p) {
         return '<tr data-id="' + esc(p.id) + '" class="' + (p.active === false ? 'inactive' : '') + '">' +
-          '<td><span class="dot-emoji" style="--tile:' + esc(p.color || '#f2c14e') + '">' + esc(p.emoji || '🍽️') + '</span></td>' +
-          '<td><b>' + esc(p.name) + '</b><div class="muted small">' + esc(p.category || 'No category') + (p.code ? ' · ' + esc(p.code) : '') + '</div></td>' +
-          '<td>' + (p.type === 'weight' ? '⚖️ Weight' : p.type === 'volume' ? '🥤 Volume' : '🔢 ' + esc(Pricing.perLabel(p))) + '</td>' +
-          '<td class="num"><label class="price-edit"><span>' + cur + '</span><input class="input input-sm" type="number" inputmode="decimal" min="0" step="any" data-price value="' + esc(p.price) + '" aria-label="Price of ' + esc(p.name) + '"></label><div class="muted small">per ' + esc(Pricing.perLabel(p)) + '</div></td>' +
-          '<td>' + stockText(p) + (p.trackStock ? ' <button class="link small" data-act="stock">＋ add</button>' : '') + '</td>' +
-          '<td><label class="switch"><input type="checkbox" data-active ' + (p.active === false ? '' : 'checked') + '><span></span></label></td>' +
-          '<td class="row-actions"><button class="icon-btn" data-act="edit" title="Edit">✎</button><button class="icon-btn" data-act="dup" title="Duplicate">⧉</button><button class="icon-btn" data-act="del" title="Delete">🗑</button></td>' +
+          '<td><span class="swatch-dot" style="--c:' + esc(p.color || '#c9a227') + '"></span><b>' + esc(p.name) + '</b></td>' +
+          '<td>' + esc(p.category || '-') + '</td>' +
+          '<td>' + esc(p.code || '') + '</td>' +
+          '<td>' + (p.type === 'weight' ? 'Weight' : p.type === 'volume' ? 'Volume' : 'Count') + '</td>' +
+          '<td class="num"><label class="price-edit"><span>' + cur + '</span><input class="input input-sm" type="number" inputmode="decimal" min="0" step="any" data-price value="' + esc(p.price) + '" aria-label="Rate of ' + esc(p.name) + '"><span class="per">/ ' + esc(Pricing.perLabel(p)) + '</span></label></td>' +
+          '<td>' + stockText(p) + (p.trackStock ? ' <button class="link small" data-act="stock">Add stock</button>' : '') + '</td>' +
+          '<td><label class="switch" title="Show on billing screen"><input type="checkbox" data-active ' + (p.active === false ? '' : 'checked') + '><span></span></label></td>' +
+          '<td class="row-actions"><button class="icon-btn" data-act="edit" title="Edit">' + Icons.svg('edit') + '</button><button class="icon-btn" data-act="dup" title="Duplicate">' + Icons.svg('copy') + '</button><button class="icon-btn" data-act="del" title="Delete">' + Icons.svg('trash') + '</button></td>' +
         '</tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p class="muted small">' + App.products.length + ' items · Tip: change a price right in the list, it saves instantly.</p>';
+      '<p class="muted small table-note">' + list.length + ' of ' + App.products.length + ' items. Rates edited in the list are saved immediately.</p>';
   }
 
   function rowProduct(e) {
@@ -92,7 +91,7 @@
     if (!act) return;
     var a = act.dataset.act;
     if (a === 'add') return openForm(null);
-    if (a === 'sample') return App.loadSample().then(function () { App.toast('Sample menu loaded', 'ok'); drawList(); });
+    if (a === 'sample') return App.loadSample().then(function () { App.toast('Sample menu added', 'ok'); drawList(); });
     var p = rowProduct(e);
     if (!p) return;
     if (a === 'edit') openForm(p);
@@ -100,7 +99,7 @@
       var c = Object.assign({}, p, { id: App.uid(), name: p.name + ' (copy)', createdAt: Date.now() });
       App.saveProduct(c).then(function () { drawList(); openForm(c); });
     } else if (a === 'del') {
-      App.confirm('Delete “' + p.name + '”? Old bills keep their details.', { ok: 'Delete', danger: true }).then(function (ok) {
+      App.confirm('Delete "' + p.name + '"? Saved bills are not affected.', { ok: 'Delete', danger: true }).then(function (ok) {
         if (ok) App.deleteProduct(p.id).then(function () { App.toast('Deleted ' + p.name); drawList(); });
       });
     } else if (a === 'stock') addStock(p);
@@ -116,7 +115,7 @@
       App.saveProduct(p).then(function () { App.toast(p.name + ': ' + App.priceTag(p), 'ok'); });
     } else if (e.target.matches('[data-active]')) {
       p.active = e.target.checked;
-      App.saveProduct(p).then(function () { drawList(); App.toast(p.name + (p.active ? ' is on the menu' : ' hidden from billing')); });
+      App.saveProduct(p).then(function () { drawList(); App.toast(p.name + (p.active ? ' shown on billing screen' : ' hidden from billing screen')); });
     }
   }
 
@@ -125,7 +124,7 @@
 
   function openForm(p) {
     var isNew = !p;
-    var d = Object.assign({ name: '', category: '', code: '', emoji: '🍽️', color: '#f2c14e', type: 'weight', per: 1000, unit: 'piece', price: '', active: true, trackStock: false, stock: 0, lowStock: 0 }, p || {});
+    var d = Object.assign({ name: '', category: '', code: '', color: '#c9a227', type: 'weight', per: 1000, unit: 'piece', price: '', active: true, trackStock: false, stock: 0, lowStock: 0 }, p || {});
     var cats = App.categories();
     var stockShown = Pricing.isMeasured(d.type) ? Pricing.round2((d.stock || 0) / 1000) : (d.stock || 0);
     var lowShown = Pricing.isMeasured(d.type) ? Pricing.round2((d.lowStock || 0) / 1000) : (d.lowStock || 0);
@@ -135,28 +134,26 @@
         '<label class="field span-2"><span>Item name *</span><input class="input input-lg" name="name" required value="' + esc(d.name) + '" placeholder="e.g. Khaman" autofocus></label>' +
         '<label class="field"><span>Category</span><input class="input" name="category" list="pf-cats" value="' + esc(d.category) + '" placeholder="e.g. Farsan"></label>' +
         '<datalist id="pf-cats">' + cats.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>' +
-        '<label class="field"><span>Short code (for quick search)</span><input class="input" name="code" value="' + esc(d.code || '') + '" placeholder="e.g. KH"></label>' +
+        '<label class="field"><span>Item code</span><input class="input" name="code" value="' + esc(d.code || '') + '" placeholder="e.g. KH"></label>' +
 
-        '<div class="field span-2"><span>How is it sold?</span><div class="type-cards">' +
-          '<label class="type-card"><input type="radio" name="type" value="weight" ' + (d.type === 'weight' ? 'checked' : '') + '><span>⚖️ <b>By weight</b><small>grams / kg</small></span></label>' +
-          '<label class="type-card"><input type="radio" name="type" value="count" ' + (d.type === 'count' ? 'checked' : '') + '><span>🔢 <b>By piece</b><small>piece, plate, dozen…</small></span></label>' +
-          '<label class="type-card"><input type="radio" name="type" value="volume" ' + (d.type === 'volume' ? 'checked' : '') + '><span>🥤 <b>By volume</b><small>ml / litre</small></span></label>' +
+        '<div class="field span-2"><span>Sold by</span><div class="type-cards">' +
+          '<label class="type-card"><input type="radio" name="type" value="weight" ' + (d.type === 'weight' ? 'checked' : '') + '><span><b>Weight</b><small>g / kg</small></span></label>' +
+          '<label class="type-card"><input type="radio" name="type" value="count" ' + (d.type === 'count' ? 'checked' : '') + '><span><b>Count</b><small>piece, plate, dozen</small></span></label>' +
+          '<label class="type-card"><input type="radio" name="type" value="volume" ' + (d.type === 'volume' ? 'checked' : '') + '><span><b>Volume</b><small>ml / litre</small></span></label>' +
         '</div></div>' +
 
-        '<div class="field span-2"><span>Price *</span><div class="price-row">' +
+        '<div class="field span-2"><span>Rate</span><div class="price-row">' +
           '<div class="input-affix"><span>' + esc(App.settings.currency) + '</span><input class="input input-lg" name="price" type="number" inputmode="decimal" min="0" step="any" required value="' + esc(d.price) + '" placeholder="0"></div>' +
           '<span class="per-word">per</span>' +
           '<select class="input input-lg" name="per" id="pf-per"></select>' +
         '</div><div class="price-help" id="pf-help"></div></div>' +
 
-        '<div class="field span-2"><span>Icon</span><div class="emoji-row"><input class="input emoji-input" name="emoji" value="' + esc(d.emoji) + '" maxlength="4" aria-label="Emoji">' +
-          '<div class="emoji-pick">' + EMOJIS.map(function (x) { return '<button type="button" data-emoji="' + x + '">' + x + '</button>'; }).join('') + '</div></div></div>' +
-        '<div class="field span-2"><span>Colour</span><div class="swatches">' + COLORS.map(function (c) {
+        '<div class="field span-2"><span>Button colour</span><div class="swatches">' + COLORS.map(function (c) {
           return '<label class="swatch" style="--c:' + c + '"><input type="radio" name="color" value="' + c + '" ' + (c === d.color ? 'checked' : '') + '><span></span></label>';
         }).join('') + '</div></div>' +
 
         '<div class="field span-2 box">' +
-          '<label class="check"><input type="checkbox" name="trackStock" ' + (d.trackStock ? 'checked' : '') + '> Track stock (reduce automatically on every sale)</label>' +
+          '<label class="check"><input type="checkbox" name="trackStock" ' + (d.trackStock ? 'checked' : '') + '> Maintain stock (reduced on every sale)</label>' +
           '<div class="form-grid stock-fields" ' + (d.trackStock ? '' : 'hidden') + '>' +
             '<label class="field"><span>Stock now (<b class="pf-su">' + esc(bigUnitOf(d.type) || 'units') + '</b>)</span><input class="input" name="stock" type="number" inputmode="decimal" step="any" value="' + esc(stockShown) + '"></label>' +
             '<label class="field"><span>Warn when below (<b class="pf-su">' + esc(bigUnitOf(d.type) || 'units') + '</b>)</span><input class="input" name="lowStock" type="number" inputmode="decimal" min="0" step="any" value="' + esc(lowShown) + '"></label>' +
@@ -166,12 +163,12 @@
       '</form>';
 
     App.modal({
-      title: isNew ? 'Add item' : 'Edit ' + d.name,
+      title: isNew ? 'New item' : 'Edit item',
       size: 'lg',
       body: body,
       footer: (isNew ? '' : '<button class="btn btn-danger-ghost" data-del>Delete</button><span class="spacer"></span>') +
         '<button class="btn" data-close>Cancel</button>' +
-        (isNew ? '<button class="btn" data-again>Save &amp; add another</button>' : '') +
+        (isNew ? '<button class="btn" data-again>Save and new</button>' : '') +
         '<button class="btn btn-primary" data-save>Save</button>',
       onOpen: function (el, h) {
         var form = $('#pf', el);
@@ -207,7 +204,7 @@
               out = [1, 2, 5, 10].map(function (n) { return '<span><b>' + esc(Pricing.formatQty('count', n, x.unit)) + '</b> = ' + esc(App.money(Pricing.amountFor(x, n))) + '</span>'; }).join('');
             }
           }
-          $('#pf-help', el).innerHTML = out ? '<span class="muted">Customer pays:</span>' + out : '';
+          $('#pf-help', el).innerHTML = out ? '<span class="muted">Amount for:</span>' + out : '';
         }
         fillPer(d.type === 'count' ? d.unit : d.per);
         help();
@@ -224,10 +221,6 @@
           help();
         });
         form.addEventListener('input', help);
-        el.addEventListener('click', function (e) {
-          var em = e.target.closest('[data-emoji]');
-          if (em) { form.elements.emoji.value = em.dataset.emoji; }
-        });
 
         function save(again) {
           if (!form.reportValidity()) return;
@@ -242,7 +235,6 @@
             code: form.elements.code.value.trim(),
             type: x.type, per: x.per, unit: x.type === 'count' ? x.unit : undefined,
             price: Pricing.round2(x.price),
-            emoji: form.elements.emoji.value.trim() || '🍽️',
             color: (form.querySelector('[name=color]:checked') || {}).value || d.color,
             active: form.elements.active.checked,
             trackStock: form.elements.trackStock.checked,
@@ -251,7 +243,7 @@
           });
           if (!prod.unit) delete prod.unit;
           App.saveProduct(prod).then(function () {
-            App.toast((isNew ? 'Added ' : 'Saved ') + prod.name + ' · ' + App.priceTag(prod) + (dup ? ' (note: another item has the same name)' : ''), 'ok');
+            App.toast((isNew ? 'Added ' : 'Saved ') + prod.name + ', ' + App.priceTag(prod) + (dup ? '. Another item has the same name.' : ''), dup ? 'warn' : 'ok');
             h.close();
             drawList();
             if (again) openForm(null);
@@ -263,7 +255,7 @@
         form.addEventListener('submit', function (e) { e.preventDefault(); save(false); });
         var del = $('[data-del]', el);
         if (del) del.addEventListener('click', function () {
-          App.confirm('Delete “' + p.name + '”?', { ok: 'Delete', danger: true }).then(function (ok) {
+          App.confirm('Delete "' + p.name + '"?', { ok: 'Delete', danger: true }).then(function (ok) {
             if (ok) App.deleteProduct(p.id).then(function () { h.close(); drawList(); App.toast('Deleted ' + p.name); });
           });
         });
@@ -274,8 +266,8 @@
   function addStock(p) {
     var measured = Pricing.isMeasured(p.type);
     var unit = measured ? bigUnitOf(p.type) : Pricing.perLabel(p) + 's';
-    App.prompt('How much ' + p.name + ' did you add? (in ' + unit + ')', {
-      title: 'Add stock · ' + p.name,
+    App.prompt('Quantity received (' + unit + ')', {
+      title: 'Add stock: ' + p.name,
       type: 'number', inputmode: 'decimal', placeholder: measured ? 'e.g. 5' : 'e.g. 50', ok: 'Add stock'
     }).then(function (v) {
       if (v === null) return;
@@ -293,14 +285,14 @@
     if (!App.products.length) return;
     var cats = App.categories();
     App.modal({
-      title: 'Change many prices at once',
+      title: 'Revise prices',
       size: 'sm',
       body: '<form id="bp" class="form-grid">' +
-        '<label class="field span-2"><span>Which items</span><select class="input" name="cat"><option value="">All items</option>' +
+        '<label class="field span-2"><span>Category</span><select class="input" name="cat"><option value="">All items</option>' +
           cats.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
         '<label class="field"><span>Change by (%)</span><input class="input" name="pct" type="number" inputmode="decimal" step="any" placeholder="e.g. 10 or -5" required autofocus></label>' +
         '<label class="field"><span>Round to nearest</span><select class="input" name="round"><option value="1">' + esc(App.settings.currency) + '1</option><option value="5">' + esc(App.settings.currency) + '5</option><option value="10">' + esc(App.settings.currency) + '10</option><option value="0">No rounding</option></select></label>' +
-        '<p class="muted small span-2">Example: 10 raises ₹240 to ₹264. Use a minus sign to lower prices.</p>' +
+        '<p class="muted small span-2">10 raises ' + esc(App.money(240, { auto: true })) + ' to ' + esc(App.money(264, { auto: true })) + '. Enter a negative number to reduce prices.</p>' +
       '</form>',
       footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" form="bp">Update prices</button>',
       onOpen: function (el, h) {
@@ -317,7 +309,7 @@
           });
           DB.putMany('products', list).then(function () {
             h.close(); drawList();
-            App.toast(list.length + ' prices updated', 'ok');
+            App.toast(list.length + ' rates updated', 'ok');
           });
         });
       }

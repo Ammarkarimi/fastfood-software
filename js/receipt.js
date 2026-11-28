@@ -49,10 +49,10 @@
     if (opts.copy) h += '<div class="r-center r-small">(' + esc(opts.copy) + ')</div>';
 
     if (s.printTokenBig) {
-      h += '<div class="r-token"><span>TOKEN</span><b>' + esc(o.billNo) + '</b></div>';
+      h += '<div class="r-token"><span>BILL NO.</span><b>' + esc((s.billPrefix || '') + o.billNo) + '</b></div>';
     }
     h += '<div class="r-hr"></div>';
-    h += line('Bill: ' + esc(s.billPrefix || '') + esc(o.billNo), esc(o.orderType || ''));
+    h += line('Bill No: ' + esc(s.billPrefix || '') + esc(o.billNo), esc(o.orderType || ''));
     h += line(esc(App.fmtDate(o.createdAt)), esc(App.fmtTime(o.createdAt)));
     if (o.customerName || o.customerPhone) h += line('Customer', esc([o.customerName, o.customerPhone].filter(Boolean).join(' · ')));
     h += '<div class="r-hr"></div>';
@@ -63,24 +63,24 @@
         '<div class="r-small">@ ' + esc(App.money(it.price, { auto: true })) + '/' + esc(Pricing.perLabel(it)) + '</div></td>' +
         '<td>' + esc(Pricing.formatQty(it.type, it.qty, it.unit)) + '</td>' +
         '<td>' + m(it.amount) + '</td></tr>';
-      if (it.note) h += '<tr><td class="l r-small" colspan="3">↳ ' + esc(it.note) + '</td></tr>';
+      if (it.note) h += '<tr><td class="l r-small" colspan="3">(' + esc(it.note) + ')</td></tr>';
     });
     h += '</tbody></table>';
     h += '<div class="r-hr"></div>';
 
     h += line('Subtotal', m(o.subtotal));
-    if (o.discount > 0) h += line('Discount' + (o.discountType === 'percent' ? ' (' + Pricing.trimNum(o.discountValue, 2) + '%)' : ''), '−' + m(o.discount));
+    if (o.discount > 0) h += line('Discount' + (o.discountType === 'percent' ? ' (' + Pricing.trimNum(o.discountValue, 2) + '%)' : ''), '-' + m(o.discount));
     if (o.tax > 0) {
       if (o.taxInclusive) h += line(esc(o.taxLabel || 'Tax') + ' ' + Pricing.trimNum(o.taxRate, 2) + '% (incl.)', m(o.tax), 'r-small');
       else h += line(esc(o.taxLabel || 'Tax') + ' ' + Pricing.trimNum(o.taxRate, 2) + '%', m(o.tax));
     }
-    if (o.roundOff) h += line('Round off', (o.roundOff > 0 ? '+' : '−') + esc(App.money(Math.abs(o.roundOff))));
+    if (o.roundOff) h += line('Round off', (o.roundOff > 0 ? '+' : '-') + esc(App.money(Math.abs(o.roundOff))));
     h += '<div class="r-hr"></div>';
     h += line('TOTAL', m(o.total), 'r-total');
     h += '<div class="r-hr"></div>';
 
     var pm = (o.payment || 'cash').toUpperCase();
-    if (o.status === 'due') pm = 'PAY LATER (DUE)';
+    if (o.status === 'due') pm = 'CREDIT (DUE)';
     h += line('Paid by', esc(pm));
     if (o.payment === 'cash' && o.cashReceived > 0) {
       h += line('Cash received', m(o.cashReceived));
@@ -112,8 +112,14 @@
     area.innerHTML = html;
     area.dataset.width = width;
     setPage(width);
-    // Let images / layout settle before opening the print dialog.
-    setTimeout(function () { window.print(); }, 60);
+    // Let the layout settle before printing.
+    setTimeout(function () {
+      if (window.desktopApp && App.settings.silentPrint) {
+        window.desktopApp.print({ deviceName: App.settings.printerName || '' }).then(function (r) {
+          if (r && !r.ok) App.toast('Could not print: ' + (r.error || 'printer not available'), 'warn');
+        });
+      } else window.print();
+    }, 60);
   }
 
   function printOrder(o, opts) {

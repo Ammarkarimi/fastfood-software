@@ -1,8 +1,8 @@
 /* Offline support: caches the app so it opens without internet once installed. */
-var CACHE = 'ffpos-v1';
+var CACHE = 'ffpos-v2';
 var FILES = [
   './', './index.html', './manifest.webmanifest', './icons/icon.svg', './css/style.css',
-  './js/vendor/qrcode.js', './js/pricing.js', './js/db.js', './js/sample-data.js', './js/app.js',
+  './js/vendor/qrcode.js', './js/icons.js', './js/pricing.js', './js/db.js', './js/sample-data.js', './js/app.js',
   './js/receipt.js', './js/billing.js', './js/products.js', './js/orders.js', './js/expenses.js',
   './js/reports.js', './js/settings.js'
 ];

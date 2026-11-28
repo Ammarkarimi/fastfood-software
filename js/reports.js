@@ -12,8 +12,8 @@
     root = el;
     if (!ui.from) ui.from = ui.to = App.dateKey();
     el.innerHTML =
-      '<div class="page-head"><div><h1>Reports</h1><p class="muted">How the shop is doing. Cancelled bills are left out.</p></div>' +
-        '<div class="head-actions"><button class="btn" id="r-csv">⬇ Item sales CSV</button><button class="btn btn-primary" id="r-print">🖨️ Print summary</button></div></div>' +
+      '<div class="page-head"><div><h1>Reports</h1></div>' +
+        '<div class="head-actions"><button class="btn" id="r-csv">' + Icons.svg('download') + 'Item sales CSV</button><button class="btn btn-primary" id="r-print">' + Icons.svg('print') + 'Print summary</button></div></div>' +
       '<div class="toolbar wrap">' +
         '<div class="chips" id="r-presets">' +
           ['today:Today', 'yesterday:Yesterday', '7:Last 7 days', '30:Last 30 days', 'month:This month', 'lastmonth:Last month'].map(function (x) {
@@ -129,10 +129,10 @@
   function draw() {
     var r = data, body = $('#r-body', root);
     if (!r.bills && !r.expenses) {
-      body.innerHTML = '<div class="empty"><div class="big-emoji">📊</div><h2>No sales in this period</h2><p class="muted">' + esc(rangeLabel()) + '</p></div>';
+      body.innerHTML = '<div class="empty small">No sales for ' + esc(rangeLabel()) + '.</div>';
       return;
     }
-    var pays = [['cash', '💵 Cash'], ['upi', '📱 UPI'], ['card', '💳 Card'], ['due', '📒 Pay later (due)']].map(function (x) {
+    var pays = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['due', 'Credit (due)']].map(function (x) {
       return { label: x[1], value: r.pay[x[0]] ? r.pay[x[0]].v : 0, sub: plural(r.pay[x[0]] ? r.pay[x[0]].n : 0, 'bill') };
     }).filter(function (x) { return x.value > 0; });
     var cats = Object.keys(r.cats).map(function (c) { return { label: c, value: r.cats[c] }; }).sort(function (a, b) { return b.value - a.value; });
@@ -141,13 +141,13 @@
 
     body.innerHTML =
       '<div class="hero card">' +
-        '<div><span class="muted">Sales · ' + esc(rangeLabel()) + '</span><div class="hero-num">' + esc(App.money(r.sales)) + '</div></div>' +
+        '<div><span class="muted">Net sales, ' + esc(rangeLabel()) + '</span><div class="hero-num">' + esc(App.money(r.sales)) + '</div></div>' +
         '<div class="kpis">' +
           tile('Bills', r.bills, r.cancelled ? r.cancelled + ' cancelled' : '') +
           tile('Average bill', App.money(r.avg)) +
           tile('Expenses', App.money(r.expenses)) +
           tile('Profit after expenses', App.money(r.profit), '', r.profit < 0 ? 'bad' : 'good') +
-          (r.due > 0 ? tile('Due to collect', App.money(r.due), plural(r.dueCount, 'bill'), 'warn') : '') +
+          (r.due > 0 ? tile('Credit outstanding', App.money(r.due), plural(r.dueCount, 'bill'), 'warn') : '') +
           (r.discount > 0 ? tile('Discounts given', App.money(r.discount)) : '') +
           (r.tax > 0 ? tile((App.settings.taxLabel || 'Tax') + ' collected', App.money(r.tax)) : '') +
         '</div>' +

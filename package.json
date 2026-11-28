@@ -1,11 +1,55 @@
 {
-  "name": "fastfood-software",
-  "version": "1.0.0",
-  "description": "Easy billing software for fast food and farsan shops. Sell by kg, by 100 g or per piece; the price is calculated automatically.",
+  "name": "fastfood-pos",
+  "productName": "FastFood POS",
+  "version": "1.1.0",
+  "description": "Billing software for fast food and farsan shops. Sell by kg, by 100 g or per piece.",
   "private": true,
+  "main": "electron/main.js",
   "scripts": {
+    "start": "electron .",
     "test": "node --test tests/*.test.js",
-    "start": "node server.js",
-    "build": "node build.js"
+    "web": "node server.js",
+    "build": "node build.js",
+    "dist:win": "electron-builder --win nsis portable --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.3.2",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "com.fastfoodpos.app",
+    "productName": "FastFood POS",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "index.html",
+      "manifest.webmanifest",
+      "css/**",
+      "js/**",
+      "icons/**",
+      "electron/**",
+      "build/icon.png",
+      "!**/*.map"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "FastFood POS",
+      "artifactName": "FastFood-POS-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "FastFood-POS-${version}-portable.${ext}"
+    }
   }
 }

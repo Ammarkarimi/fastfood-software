@@ -6,6 +6,9 @@
   'use strict';
   var esc = App.esc, $ = App.$;
   var root = null;
+  var ui = { tab: 'shop' };
+  var SECTIONS = [['shop', 'Shop details'], ['billing', 'Billing'], ['tax', 'Tax'], ['payments', 'UPI payments'], ['printing', 'Printing'],
+    ['security', 'Owner PIN'], ['appearance', 'Appearance'], ['data', 'Backup and data']];
 
   function val(k) { return esc(App.settings[k] == null ? '' : App.settings[k]); }
   function text(k, label, opts) {
@@ -16,7 +19,7 @@
       (opts.help ? '<small class="muted">' + opts.help + '</small>' : '') + '</label>';
   }
   function check(k, label, help) {
-    return '<label class="check span-2"><input type="checkbox" data-k="' + k + '" data-bool="1" ' + (App.settings[k] ? 'checked' : '') + '> <span>' + label + (help ? '<small class="muted"> — ' + help + '</small>' : '') + '</span></label>';
+    return '<label class="check span-2"><input type="checkbox" data-k="' + k + '" data-bool="1" ' + (App.settings[k] ? 'checked' : '') + '> <span>' + label + (help ? '<small class="muted"> (' + help + ')</small>' : '') + '</span></label>';
   }
   function select(k, label, options, help) {
     return '<label class="field"><span>' + label + '</span><select class="input" data-k="' + k + '">' + options.map(function (o) {
@@ -27,60 +30,75 @@
   function render(el) {
     root = el;
     var s = App.settings, c = s.currency;
+    var desk = !!window.desktopApp;
     el.innerHTML =
-      '<div class="page-head"><div><h1>Settings</h1><p class="muted">Changes save automatically. <span class="saved" id="s-saved" hidden>✓ Saved</span></p></div></div>' +
-      '<div class="settings-grid">' +
+      '<div class="page-head"><div><h1>Settings</h1></div><span class="saved" id="s-saved" hidden>Saved</span></div>' +
+      '<div class="settings-layout">' +
+      '<nav class="settings-tabs" id="s-tabs">' + SECTIONS.map(function (x) {
+        return '<button class="settings-tab ' + (x[0] === ui.tab ? 'on' : '') + '" data-tab="' + x[0] + '">' + x[1] + '</button>';
+      }).join('') + '</nav>' +
+      '<div class="settings-panels">' +
 
-      section('🏪 Shop details (printed on the bill)',
+      section('shop', 'Shop details', 'Printed at the top of every bill.',
         text('shopName', 'Shop name', { span: true }) +
-        text('tagline', 'Tagline', { ph: 'e.g. Pure veg · Since 1995' }) +
+        text('tagline', 'Second line', { ph: 'Optional, e.g. Pure veg' }) +
         text('phone', 'Phone') +
         text('address', 'Address', { area: true, span: true }) +
-        text('gstin', 'GSTIN', { ph: 'optional' }) +
-        text('footer', 'Message at bottom of bill', { ph: 'Thank you! Visit again' })) +
+        text('gstin', 'GSTIN') +
+        text('footer', 'Message at the end of the bill')) +
 
-      section('🧾 Billing',
-        text('quickWeights', 'Quick weight buttons (grams)', { span: true, help: 'Shown when you tap a weight item. Example: 50, 100, 250, 500, 1000' }) +
-        text('quickAmounts', 'Quick amount buttons (' + esc(c) + ')', { span: true, help: 'For customers who say “give me ' + esc(c) + '50 worth”.' }) +
-        select('rounding', 'Round bill total', [[0, 'No rounding'], [0.5, 'Nearest ' + c + '0.50'], [1, 'Nearest ' + c + '1'], [5, 'Nearest ' + c + '5'], [10, 'Nearest ' + c + '10']]) +
-        text('currency', 'Currency symbol', { ph: '₹' }) +
-        text('orderTypes', 'Order types', { span: true, help: 'Comma separated. Example: Takeaway, Dine-in, Parcel' }) +
+      section('billing', 'Billing', '',
+        text('quickWeights', 'Weight buttons (grams)', { span: true, help: 'Shown in the quantity window for items sold by weight. Separate with commas.' }) +
+        text('quickAmounts', 'Amount buttons (' + esc(c) + ')', { span: true, help: 'For a customer who asks for a fixed amount, e.g. ' + esc(c) + '50 of khaman.' }) +
+        select('rounding', 'Round off net amount', [[0, 'No rounding'], [0.5, 'To nearest ' + c + '0.50'], [1, 'To nearest ' + c + '1'], [5, 'To nearest ' + c + '5'], [10, 'To nearest ' + c + '10']]) +
+        text('currency', 'Currency symbol') +
+        text('orderTypes', 'Order types', { span: true, help: 'Separate with commas.' }) +
         text('defaultOrderType', 'Default order type') +
-        select('tokenReset', 'Token number', [['daily', 'Start from 1 every day'], ['never', 'Keep counting']]) +
-        check('quickAddCount', 'One tap adds 1 piece', 'piece items are added instantly; turn off to always ask the quantity')) +
+        select('tokenReset', 'Bill numbers', [['daily', 'Start from 1 every day'], ['never', 'Continue without reset']]) +
+        text('billPrefix', 'Bill number prefix', { ph: 'Optional, e.g. A-' }) +
+        check('quickAddCount', 'Add count items with a single click', 'when off, the quantity window opens for every item')) +
 
-      section('🧮 Tax',
-        check('taxEnabled', 'Charge tax (GST)') +
+      section('tax', 'Tax', '',
+        check('taxEnabled', 'Apply tax on bills') +
         text('taxRate', 'Tax rate (%)', { num: true }) +
-        text('taxLabel', 'Tax name', { ph: 'GST' }) +
-        select('taxInclusive', 'Menu prices are', [['true', 'Including tax'], ['false', 'Before tax (tax added on top)']])) +
+        text('taxLabel', 'Tax name') +
+        select('taxInclusive', 'Item rates are', [['true', 'Inclusive of tax'], ['false', 'Exclusive of tax (tax added to the bill)']])) +
 
-      section('📱 Payments (UPI QR)',
-        text('upiId', 'Your UPI ID', { ph: 'e.g. shopname@okaxis', help: 'A scan-to-pay QR with the exact bill amount appears on the payment screen.' }) +
-        text('upiName', 'Name shown to customer', { ph: 'Your shop name' }) +
-        check('showUpiOnReceipt', 'Print the QR on UPI and pay-later bills') +
+      section('payments', 'UPI payments', 'A QR code with the bill amount is shown when UPI is selected.',
+        text('upiId', 'UPI ID', { ph: 'e.g. shopname@okaxis' }) +
+        text('upiName', 'Payee name') +
+        check('showUpiOnReceipt', 'Print the QR code on UPI and credit bills') +
         '<div class="span-2" id="s-qr"></div>') +
 
-      section('🖨️ Printing',
-        select('paperWidth', 'Paper size', [['58', '58 mm thermal (2 inch)'], ['80', '80 mm thermal (3 inch)'], ['a4', 'A4 / normal printer']]) +
-        '<div class="field"><span>&nbsp;</span><button class="btn" id="s-test">Print test bill</button></div>' +
-        check('autoPrint', '“Save & Print” is the main button', 'Enter key prints the bill') +
-        check('printTokenBig', 'Print a big token number on the bill', 'customers collect their order by token') +
-        '<p class="muted small span-2">Tip: in Chrome, set your thermal printer as default and turn off “Headers and footers” in the print dialog once.</p>') +
+      section('printing', 'Printing', '',
+        select('paperWidth', 'Paper size', [['58', '58 mm thermal'], ['80', '80 mm thermal'], ['a4', 'A4']]) +
+        '<div class="field"><span>&nbsp;</span><button class="btn" id="s-test">' + Icons.svg('print') + 'Print test bill</button></div>' +
+        (desk ? '<label class="field"><span>Printer</span><select class="input" data-k="printerName" id="s-printer"><option value="">System default printer</option></select></label>' +
+          check('silentPrint', 'Print bills directly, without the print dialog') : '') +
+        check('autoPrint', 'Make "Save and print" the default action', 'Enter key saves and prints') +
+        check('printTokenBig', 'Print the bill number in large type') +
+        (desk ? '' : '<p class="muted small span-2">In the print dialog, select the receipt printer, set Margins to None and turn off Headers and footers.</p>')) +
 
-      section('🔒 Owner PIN',
-        '<p class="span-2 muted">With a PIN, staff can only use <b>Billing</b> and <b>Orders</b>. Products, Expenses, Reports, Settings and cancelling bills need the PIN.</p>' +
+      section('security', 'Owner PIN', 'With a PIN set, Products, Expenses, Reports, Settings and bill cancellation need the PIN. Billing and Orders stay open.',
         '<div class="span-2 btn-row">' + (s.pin
           ? '<button class="btn" id="s-pin">Change PIN</button><button class="btn btn-danger-ghost" id="s-pin-off">Remove PIN</button>'
-          : '<button class="btn btn-primary" id="s-pin">Set a PIN</button>') + '</div>') +
+          : '<button class="btn btn-primary" id="s-pin">Set PIN</button>') + '</div>') +
 
-      section('🎨 Appearance',
-        select('theme', 'Theme', [['auto', 'Same as device'], ['light', 'Light'], ['dark', 'Dark']])) +
+      section('appearance', 'Appearance', '',
+        select('theme', 'Theme', [['auto', 'Follow Windows setting'], ['light', 'Light'], ['dark', 'Dark']])) +
 
-      section('💾 Backup & data', '<div class="span-2" id="s-data"></div>') +
+      section('data', 'Backup and data', '', '<div class="span-2" id="s-data"></div>') +
 
-      '</div>';
+      '</div></div>';
 
+    $('#s-tabs', el).addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tab]');
+      if (!b) return;
+      ui.tab = b.dataset.tab;
+      el.querySelectorAll('.settings-tab').forEach(function (t) { t.classList.toggle('on', t.dataset.tab === ui.tab); });
+      el.querySelectorAll('.settings-panel').forEach(function (pn) { pn.hidden = pn.dataset.panel !== ui.tab; });
+    });
+    if (desk) fillPrinters();
     el.addEventListener('change', onChange);
     $('#s-test', el).addEventListener('click', testPrint);
     $('#s-pin', el).addEventListener('click', setPin);
@@ -94,8 +112,20 @@
     drawData();
   }
 
-  function section(title, inner) {
-    return '<section class="card"><h2>' + title + '</h2><div class="form-grid">' + inner + '</div></section>';
+  function section(id, title, intro, inner) {
+    return '<section class="card settings-panel" data-panel="' + id + '" ' + (id === ui.tab ? '' : 'hidden') + '><h2>' + title + '</h2>' +
+      (intro ? '<p class="muted panel-intro">' + intro + '</p>' : '') + '<div class="form-grid">' + inner + '</div></section>';
+  }
+
+  function fillPrinters() {
+    window.desktopApp.getPrinters().then(function (list) {
+      var sel = $('#s-printer', root);
+      if (!sel) return;
+      sel.innerHTML = '<option value="">System default printer</option>' + list.map(function (p) {
+        return '<option value="' + esc(p.name) + '">' + esc(p.displayName || p.name) + (p.isDefault ? ' (default)' : '') + '</option>';
+      }).join('');
+      sel.value = App.settings.printerName || '';
+    }).catch(function () { /* printer list is optional */ });
   }
 
   function onChange(e) {
@@ -108,7 +138,7 @@
     if (k === 'taxInclusive') v = v === 'true';
     if (k === 'rounding') v = Number(v);
     if (k === 'currency' && !String(v).trim()) v = '₹';
-    if (k === 'shopName' && !String(v).trim()) v = 'My Fast Food';
+    if (k === 'shopName' && !String(v).trim()) v = 'My Shop';
     var patch = {}; patch[k] = typeof v === 'string' ? v.trim() : v;
     App.saveSettings(patch).then(function () {
       var sv = $('#s-saved', root);
@@ -121,18 +151,18 @@
     var box = $('#s-qr', root);
     if (!box) return;
     if (!App.settings.upiId) { box.innerHTML = ''; return; }
-    box.innerHTML = '<div class="qr-preview"><div class="qr-box sm">' + Receipt.qrSvg(Receipt.upiLink(1, 'Test')) + '</div><p class="muted small">Test QR for ' + esc(App.money(1)) + '. Scan it with your phone to check the UPI ID is right (you don’t need to pay).</p></div>';
+    box.innerHTML = '<div class="qr-preview"><div class="qr-box sm">' + Receipt.qrSvg(Receipt.upiLink(1, 'Test')) + '</div><p class="muted small">Test QR for ' + esc(App.money(1)) + '. Scan it with a UPI app to check that the payee name and UPI ID are correct. There is no need to complete the payment.</p></div>';
   }
 
   function setPin() {
-    App.prompt('Choose a 4–8 digit PIN', { title: 'Owner PIN', type: 'password', inputmode: 'numeric', ok: 'Next' }).then(function (p1) {
+    App.prompt('New PIN (4 to 8 digits)', { title: 'Owner PIN', type: 'password', inputmode: 'numeric', ok: 'Next' }).then(function (p1) {
       if (p1 === null) return;
       if (!/^\d{4,8}$/.test(p1)) { App.toast('PIN must be 4 to 8 digits', 'warn'); return; }
-      App.prompt('Type the same PIN again', { title: 'Confirm PIN', type: 'password', inputmode: 'numeric', ok: 'Save PIN' }).then(function (p2) {
+      App.prompt('Enter the PIN again', { title: 'Confirm PIN', type: 'password', inputmode: 'numeric', ok: 'Save PIN' }).then(function (p2) {
         if (p2 === null) return;
-        if (p1 !== p2) { App.toast('PINs did not match. Try again.', 'warn'); return; }
+        if (p1 !== p2) { App.toast('The PINs do not match.', 'warn'); return; }
         App.unlocked = true;
-        App.saveSettings({ pin: p1 }).then(function () { App.toast('PIN saved. Use 🔒 in the top bar to lock.', 'ok'); App.refresh(); });
+        App.saveSettings({ pin: p1 }).then(function () { App.toast('PIN saved. Use "Lock owner screens" at the bottom of the menu to lock.', 'ok'); App.refresh(); });
       });
     });
   }
@@ -156,7 +186,7 @@
       var last = App.settings.lastBackupAt;
       var days = last ? Math.floor((Date.now() - last) / 864e5) : null;
       box.innerHTML =
-        '<p>All data is stored <b>only in this browser on this device</b>. Download a backup regularly (for example every week) and keep it on a pen drive, Google Drive or WhatsApp to yourself.</p>' +
+        '<p>' + (window.desktopApp ? 'All data is stored on this computer.' : 'All data is stored in this browser on this computer.') + ' Create a backup at least once a week and keep a copy on a pen drive or cloud storage.</p>' +
         '<div class="kpis small-kpis">' +
           '<div class="kpi"><span>Products</span><b>' + App.products.length + '</b></div>' +
           '<div class="kpi"><span>Bills</span><b>' + r[0].length + '</b></div>' +
@@ -164,12 +194,12 @@
           '<div class="kpi ' + (days === null || days > 7 ? 'warn' : 'good') + '"><span>Last backup</span><b>' + (last ? (days === 0 ? 'Today' : days + ' day' + (days === 1 ? '' : 's') + ' ago') : 'Never') + '</b></div>' +
         '</div>' +
         '<div class="btn-row">' +
-          '<button class="btn btn-primary" id="s-backup">⬇ Download backup</button>' +
-          '<label class="btn">⬆ Restore from backup<input type="file" id="s-restore" accept=".json,application/json" hidden></label>' +
+          '<button class="btn btn-primary" id="s-backup">' + Icons.svg('download') + 'Create backup</button>' +
+          '<label class="btn">' + Icons.svg('upload') + 'Restore backup<input type="file" id="s-restore" accept=".json,application/json" hidden></label>' +
           '<button class="btn" id="s-sample">Add sample menu</button>' +
           '<button class="btn btn-danger-ghost" id="s-wipe">Delete all data</button>' +
         '</div>' +
-        '<p class="muted small">Storage: ' + esc(DB.kind() === 'indexeddb' ? 'IndexedDB (good for years of bills)' : 'basic browser storage') + '.</p>';
+        '<p class="muted small">Storage: ' + esc(DB.kind() === 'indexeddb' ? 'IndexedDB' : 'localStorage (limited)') + '</p>';
       $('#s-backup', box).addEventListener('click', backup);
       $('#s-restore', box).addEventListener('change', restore);
       $('#s-sample', box).addEventListener('click', function () { App.loadSample().then(function () { App.toast('Sample menu added', 'ok'); drawData(); }); });
@@ -183,7 +213,7 @@
       DB.STORES.forEach(function (s, i) { dump.data[s] = res[i]; });
       App.downloadFile('fastfood-backup-' + App.dateKey() + '.json', JSON.stringify(dump), 'application/json');
       return App.saveSettings({ lastBackupAt: Date.now() });
-    }).then(function () { App.toast('Backup downloaded', 'ok'); drawData(); });
+    }).then(function () { App.toast('Backup created', 'ok'); drawData(); });
   }
 
   function restore(e) {
@@ -193,10 +223,10 @@
     var reader = new FileReader();
     reader.onload = function () {
       var dump;
-      try { dump = JSON.parse(reader.result); } catch (err) { App.toast('That file is not a backup', 'warn'); return; }
-      if (!dump || dump.app !== 'fastfood-pos' || !dump.data) { App.toast('That file is not a backup from this software', 'warn'); return; }
+      try { dump = JSON.parse(reader.result); } catch (err) { App.toast('The selected file is not a backup file.', 'warn'); return; }
+      if (!dump || dump.app !== 'fastfood-pos' || !dump.data) { App.toast('The selected file is not a FastFood POS backup.', 'warn'); return; }
       var d = dump.data;
-      App.confirm('Replace ALL current data with the backup from ' + (dump.exportedAt ? new Date(dump.exportedAt).toLocaleString() : 'this file') +
+      App.confirm('Replace all current data with the backup from ' + (dump.exportedAt ? new Date(dump.exportedAt).toLocaleString() : 'this file') +
         '? (' + (d.products || []).length + ' products, ' + (d.orders || []).length + ' bills)', { ok: 'Restore', danger: true, title: 'Restore backup' }).then(function (ok) {
         if (!ok) return;
         var chain = Promise.resolve();
@@ -211,9 +241,9 @@
   }
 
   function wipe() {
-    App.prompt('This deletes all products, bills, expenses and settings on this device. Type DELETE to confirm.', { title: 'Delete all data', placeholder: 'DELETE', ok: 'Delete everything' }).then(function (v) {
+    App.prompt('All products, bills, expenses and settings on this computer will be deleted. Type DELETE to confirm.', { title: 'Delete all data', placeholder: 'DELETE', ok: 'Delete all data' }).then(function (v) {
       if (v === null) return;
-      if (v.trim().toUpperCase() !== 'DELETE') { App.toast('Not deleted'); return; }
+      if (v.trim().toUpperCase() !== 'DELETE') { App.toast('Nothing was deleted'); return; }
       Promise.all(DB.STORES.map(function (s) { return DB.clear(s); })).then(function () {
         App.toast('All data deleted');
         setTimeout(function () { location.hash = '#billing'; location.reload(); }, 500);

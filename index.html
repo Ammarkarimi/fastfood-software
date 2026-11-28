@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Easy billing software for fast food and farsan shops. Sell by kg, by 100 g or per piece — the price is calculated automatically.">
-  <meta name="theme-color" content="#d9480f">
-  <title>Fast Food POS</title>
+  <meta name="description" content="Billing software for fast food and farsan shops. Sell by kg, by 100 g or per piece.">
+  <meta name="theme-color" content="#1f2a36">
+  <title>FastFood POS</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon.svg">
@@ -13,22 +13,34 @@
 </head>
 <body>
   <div class="app">
-    <header class="topbar">
-      <div class="brand"><span class="brand-logo" aria-hidden="true">🍽️</span><span id="brand-name">Fast Food POS</span></div>
-      <nav id="nav" class="nav" aria-label="Main"></nav>
-      <div class="top-right">
-        <span id="clock" class="clock"></span>
-        <button id="lock-btn" class="icon-btn" hidden aria-label="Lock">🔒</button>
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark" id="brand-mark" aria-hidden="true">FF</span>
+        <span class="brand-text"><span id="brand-name">FastFood POS</span><span class="brand-sub">Billing</span></span>
       </div>
-    </header>
+      <nav id="nav" class="nav" aria-label="Main"></nav>
+      <div class="sidebar-foot">
+        <button id="lock-btn" class="side-btn" hidden></button>
+      </div>
+    </aside>
     <main id="page" class="page"></main>
+    <footer class="statusbar">
+      <span id="sb-today">Today: 0 bills</span>
+      <span class="sb-sep"></span>
+      <span id="sb-storage">Data saved on this computer</span>
+      <span class="sb-fill"></span>
+      <span class="sb-keys" id="sb-keys"></span>
+      <span class="sb-sep"></span>
+      <span id="clock" class="clock"></span>
+    </footer>
   </div>
   <div id="toasts" class="toasts" aria-live="polite"></div>
   <div id="print-area" aria-hidden="true"></div>
 
-  <noscript><p style="padding:2rem">Please turn on JavaScript to use the billing software.</p></noscript>
+  <noscript><p style="padding:2rem">JavaScript is required.</p></noscript>
 
   <script src="js/vendor/qrcode.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/pricing.js"></script>
   <script src="js/db.js"></script>
   <script src="js/sample-data.js"></script>

@@ -12,22 +12,22 @@
     root = el;
     if (!ui.from) { ui.to = App.dateKey(); ui.from = ui.to.slice(0, 8) + '01'; }
     el.innerHTML =
-      '<div class="page-head"><div><h1>Expenses</h1><p class="muted">Note what you spend so Reports can show your real profit.</p></div></div>' +
+      '<div class="page-head"><div><h1>Expenses</h1></div></div>' +
       '<div class="split">' +
         '<form id="e-form" class="card form-grid" autocomplete="off">' +
-          '<h2 class="span-2">Add expense</h2>' +
+          '<h2 class="span-2">New expense</h2>' +
           '<label class="field"><span>Date</span><input class="input" type="date" name="date" value="' + App.dateKey() + '" required></label>' +
           '<label class="field"><span>Amount (' + esc(App.settings.currency) + ')</span><input class="input input-lg" type="number" inputmode="decimal" min="0" step="any" name="amount" required placeholder="0"></label>' +
           '<label class="field"><span>Type</span><select class="input" name="category">' + CATS.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
           '<label class="field"><span>Paid by</span><select class="input" name="method"><option>Cash</option><option>UPI</option><option>Bank</option><option>Card</option></select></label>' +
-          '<label class="field span-2"><span>Details</span><input class="input" name="note" placeholder="e.g. 15 kg besan from Patel traders"></label>' +
-          '<div class="span-2"><button class="btn btn-primary">＋ Add expense</button></div>' +
+          '<label class="field span-2"><span>Details</span><input class="input" name="note" placeholder="e.g. Besan 15 kg"></label>' +
+          '<div class="span-2"><button class="btn btn-primary">' + Icons.svg('plus') + 'Add expense</button></div>' +
         '</form>' +
         '<div class="card">' +
           '<div class="toolbar wrap">' +
             '<label class="field inline"><span>From</span><input type="date" class="input input-sm" id="e-from" value="' + ui.from + '"></label>' +
             '<label class="field inline"><span>To</span><input type="date" class="input input-sm" id="e-to" value="' + ui.to + '"></label>' +
-            '<button class="btn btn-sm" id="e-csv">⬇ CSV</button>' +
+            '<button class="btn btn-sm" id="e-csv">' + Icons.svg('download') + 'Export CSV</button>' +
           '</div>' +
           '<div id="e-list"></div>' +
         '</div>' +
@@ -40,7 +40,7 @@
       if (!(amt > 0)) return;
       var x = { id: App.uid(), date: f.get('date') || App.dateKey(), amount: Pricing.round2(amt), category: f.get('category'), method: f.get('method'), note: String(f.get('note') || '').trim(), createdAt: Date.now() };
       DB.put('expenses', x).then(function () {
-        App.toast('Expense added: ' + App.money(x.amount), 'ok');
+        App.toast('Expense saved: ' + App.money(x.amount), 'ok');
         e.target.elements.amount.value = ''; e.target.elements.note.value = '';
         e.target.elements.amount.focus();
         if (x.date < ui.from) ui.from = x.date;
@@ -82,8 +82,8 @@
         }).join('') + '</div>' +
         '<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Type</th><th>Details</th><th>Paid by</th><th class="num">Amount</th><th></th></tr></thead><tbody>' +
         items.map(function (x) {
-          return '<tr><td class="nowrap">' + esc(App.fmtDate(App.parseDateKey(x.date))) + '</td><td>' + esc(x.category) + '</td><td>' + esc(x.note || '—') + '</td><td>' + esc(x.method || '') + '</td>' +
-            '<td class="num"><b>' + esc(App.money(x.amount)) + '</b></td><td><button class="icon-btn" data-del="' + esc(x.id) + '" aria-label="Delete">🗑</button></td></tr>';
+          return '<tr><td class="nowrap">' + esc(App.fmtDate(App.parseDateKey(x.date))) + '</td><td>' + esc(x.category) + '</td><td>' + esc(x.note || '') + '</td><td>' + esc(x.method || '') + '</td>' +
+            '<td class="num"><b>' + esc(App.money(x.amount)) + '</b></td><td><button class="icon-btn" data-del="' + esc(x.id) + '" title="Delete" aria-label="Delete">' + Icons.svg('trash') + '</button></td></tr>';
         }).join('') + '</tbody></table></div>';
     });
   }

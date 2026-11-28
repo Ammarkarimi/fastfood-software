@@ -6,12 +6,12 @@
   'use strict';
 
   var DEFAULT_SETTINGS = {
-    shopName: 'My Fast Food',
-    tagline: 'Fresh & Hot',
+    shopName: 'My Shop',
+    tagline: '',
     address: '',
     phone: '',
     gstin: '',
-    footer: 'Thank you! Visit again 🙏',
+    footer: 'Thank you. Visit again.',
     currency: '₹',
     locale: 'en-IN',
     taxEnabled: false,
@@ -34,6 +34,8 @@
     orderTypes: 'Takeaway, Dine-in, Parcel, Delivery',
     theme: 'auto',               // 'auto' | 'light' | 'dark'
     pin: '',                     // owner PIN (empty = no lock)
+    silentPrint: false,          // desktop app: print straight to the printer
+    printerName: '',             // desktop app: '' = system default printer
     lastBackupAt: 0
   };
 
@@ -84,7 +86,7 @@
       }
     }
     var v = Number(n) || 0;
-    return (v < 0 ? '−' : '') + (s.currency || '') + moneyFmtCache[key].format(Math.abs(v));
+    return (v < 0 ? '-' : '') + (s.currency || '') + moneyFmtCache[key].format(Math.abs(v));
   };
   App.priceTag = function (p) {
     return App.money(p.price, { auto: true }) + ' / ' + Pricing.perLabel(p);
@@ -113,6 +115,7 @@
     el.setAttribute('role', 'status');
     el.textContent = msg;
     wrap.appendChild(el);
+    while (wrap.children.length > 3) wrap.removeChild(wrap.firstChild);
     setTimeout(function () { el.classList.add('out'); }, 2600);
     setTimeout(function () { el.remove(); }, 3000);
   };
@@ -129,7 +132,7 @@
     root.innerHTML =
       '<div class="modal ' + (opts.size ? 'modal-' + opts.size : '') + '" role="dialog" aria-modal="true" aria-label="' + App.esc(opts.title || '') + '">' +
         (opts.title !== false ? '<div class="modal-head"><h2>' + (opts.titleHtml || App.esc(opts.title || '')) + '</h2>' +
-          '<button class="icon-btn modal-x" data-close aria-label="Close">✕</button></div>' : '') +
+          '<button class="icon-btn modal-x" data-close aria-label="Close" title="Close (Esc)">' + Icons.svg('close') + '</button></div>' : '') +
         '<div class="modal-body">' + (opts.body || '') + '</div>' +
         (opts.footer ? '<div class="modal-foot">' + opts.footer + '</div>' : '') +
       '</div>';
@@ -235,8 +238,8 @@
     var b = App.$('#lock-btn');
     if (!b) return;
     b.hidden = !App.settings.pin;
-    b.textContent = App.unlocked ? '🔓' : '🔒';
-    b.title = App.unlocked ? 'Lock owner screens' : 'Owner screens are locked';
+    b.innerHTML = Icons.svg(App.unlocked ? 'unlock' : 'lock') + '<span>' + (App.unlocked ? 'Lock owner screens' : 'Owner screens locked') + '</span>';
+    b.title = App.unlocked ? 'Lock Products, Reports and Settings' : 'Enter the owner PIN to unlock';
   }
   App.updateLockBtn = updateLockBtn;
 
@@ -322,25 +325,42 @@
     else document.documentElement.removeAttribute('data-theme');
   }
   function updateBrand() {
+    var name = App.settings.shopName || 'FastFood POS';
     var n = App.$('#brand-name');
-    if (n) n.textContent = App.settings.shopName || 'Fast Food POS';
-    document.title = (App.settings.shopName || 'Fast Food') + ' · POS';
+    if (n) n.textContent = name;
+    var mark = App.$('#brand-mark');
+    if (mark) {
+      var words = name.replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean);
+      mark.textContent = ((words[0] || 'F')[0] + (words[1] ? words[1][0] : (words[0] || 'FF')[1] || '')).toUpperCase();
+    }
+    document.title = name + ' - FastFood POS';
   }
+
+  /** Status bar: today's bills and sales. */
+  App.updateStatus = function () {
+    var k = App.dateKey();
+    return DB.range('orders', 'createdAt', App.startOfDay(k), App.endOfDay(k)).then(function (list) {
+      var ok = list.filter(function (o) { return o.status !== 'cancelled'; });
+      var sum = ok.reduce(function (a, o) { return a + o.total; }, 0);
+      var el = App.$('#sb-today');
+      if (el) el.textContent = 'Today: ' + ok.length + ' bill' + (ok.length === 1 ? '' : 's') + ', ' + App.money(sum);
+    });
+  };
 
   // ---------------------------------------------------------------- router
   var NAV = [
-    { id: 'billing',  label: 'Billing',  icon: '🧾' },
-    { id: 'orders',   label: 'Orders',   icon: '📋' },
-    { id: 'products', label: 'Products', icon: '🍽️', locked: true },
-    { id: 'expenses', label: 'Expenses', icon: '💸', locked: true },
-    { id: 'reports',  label: 'Reports',  icon: '📊', locked: true },
-    { id: 'settings', label: 'Settings', icon: '⚙️', locked: true }
+    { id: 'billing',  label: 'Billing',  key: 'Ctrl+1' },
+    { id: 'orders',   label: 'Orders',   key: 'Ctrl+2' },
+    { id: 'products', label: 'Products', key: 'Ctrl+3', locked: true },
+    { id: 'expenses', label: 'Expenses', key: 'Ctrl+4', locked: true },
+    { id: 'reports',  label: 'Reports',  key: 'Ctrl+5', locked: true },
+    { id: 'settings', label: 'Settings', key: 'Ctrl+6', locked: true }
   ];
   App.NAV = NAV;
 
   function renderNav() {
     var html = NAV.map(function (n) {
-      return '<a href="#' + n.id + '" class="nav-item" data-nav="' + n.id + '"><span class="nav-ico" aria-hidden="true">' + n.icon + '</span><span class="nav-label">' + n.label + '</span></a>';
+      return '<a href="#' + n.id + '" class="nav-item" data-nav="' + n.id + '" title="' + n.label + ' (' + n.key + ')">' + Icons.svg(n.id) + '<span class="nav-label">' + n.label + '</span></a>';
     }).join('');
     App.$('#nav').innerHTML = html;
   }
@@ -359,11 +379,13 @@
       old.parentNode.replaceChild(page, old);
       page.className = 'page page-' + id;
       document.body.dataset.page = id;
+      var keys = App.$('#sb-keys');
+      if (keys) keys.textContent = App.pages[id].keys || '';
       App.pages[id].render(page);
       page.scrollTop = 0;
     };
     if (nav.locked) {
-      App.requirePin('“' + nav.label + '” is for the owner. Enter PIN to open it.').then(function (ok) {
+      App.requirePin('Enter the owner PIN to open ' + nav.label + '.').then(function (ok) {
         if (ok) go(); else if (!App.current) { location.hash = '#billing'; } else { location.hash = '#' + App.current; }
       });
     } else go();
@@ -376,7 +398,7 @@
     var c = App.$('#clock');
     if (c) {
       var d = new Date();
-      c.textContent = d.toLocaleDateString(App.settings.locale || 'en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + App.fmtTime(d);
+      c.textContent = d.toLocaleDateString(App.settings.locale || 'en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) + '  ' + App.fmtTime(d);
     }
   }
 
@@ -384,37 +406,48 @@
   document.addEventListener('keydown', function (e) {
     var m = App.topModal();
     if (e.key === 'Escape' && m) { e.preventDefault(); m.close(); return; }
+    if (!m && (e.ctrlKey || e.metaKey) && !e.altKey && /^[1-6]$/.test(e.key)) {
+      e.preventDefault(); App.go(NAV[Number(e.key) - 1].id); return;
+    }
     if (!m && App.current && App.pages[App.current].onKey) App.pages[App.current].onKey(e);
   });
 
   // ---------------------------------------------------------------- first run
   function firstRun() {
     App.modal({
-      title: 'Welcome! 👋',
+      title: 'Shop setup',
       size: 'md',
       dismissible: false,
       body:
-        '<p>This is your shop’s billing software. Everything is saved on this device — no internet needed.</p>' +
         '<form id="welcome-form" class="form-grid">' +
-          '<label class="field span-2"><span>Shop name</span><input class="input" name="shopName" placeholder="e.g. Jay Ambe Khaman House" autofocus></label>' +
-          '<label class="field span-2"><span>Phone (printed on bill)</span><input class="input" name="phone" inputmode="tel" placeholder="optional"></label>' +
+          '<label class="field span-2"><span>Shop name</span><input class="input" name="shopName" placeholder="Shop name as printed on the bill" autofocus></label>' +
+          '<label class="field"><span>Phone</span><input class="input" name="phone" inputmode="tel"></label>' +
+          '<label class="field"><span>GSTIN</span><input class="input" name="gstin"></label>' +
+          '<label class="field span-2"><span>Address</span><input class="input" name="address"></label>' +
+          '<fieldset class="field span-2 radio-group"><legend>Menu</legend>' +
+            '<label class="check"><input type="radio" name="menu" value="sample" checked> <span>Start with a sample farsan menu (prices can be changed)</span></label>' +
+            '<label class="check"><input type="radio" name="menu" value="empty"> <span>Start with an empty menu</span></label>' +
+          '</fieldset>' +
         '</form>' +
-        '<p class="muted small">Start with a sample menu (khaman, dhokla, samosa, chai…) and change the prices, or start with an empty menu and add your own items.</p>',
-      footer: '<button class="btn" data-empty>Start empty</button><button class="btn btn-primary" data-sample>Load sample menu</button>',
+        '<p class="muted small">You can change all of this later in Settings.</p>',
+      footer: '<button class="btn btn-primary" data-ok>Continue</button>',
       onOpen: function (el, h) {
-        function finish(sample) {
-          var f = new FormData(el.querySelector('#welcome-form'));
-          var patch = { phone: (f.get('phone') || '').trim() };
+        var form = el.querySelector('#welcome-form');
+        function finish(e) {
+          if (e) e.preventDefault();
+          var f = new FormData(form);
+          var sample = f.get('menu') !== 'empty';
+          var patch = { phone: (f.get('phone') || '').trim(), gstin: (f.get('gstin') || '').trim(), address: (f.get('address') || '').trim() };
           var name = (f.get('shopName') || '').trim();
           if (name) patch.shopName = name;
           Promise.all([App.saveSettings(patch), sample ? App.loadSample() : null, DB.setKV('setupDone', true)]).then(function () {
             h.close();
-            App.toast(sample ? 'Sample menu loaded. Edit prices in Products.' : 'Add your first items in Products.', 'ok');
+            App.toast(sample ? 'Sample menu added. Prices can be changed in Products.' : 'Add your items in Products.', 'ok');
             App.go(sample ? 'billing' : 'products');
           });
         }
-        el.querySelector('[data-sample]').addEventListener('click', function () { finish(true); });
-        el.querySelector('[data-empty]').addEventListener('click', function () { finish(false); });
+        el.querySelector('[data-ok]').addEventListener('click', finish);
+        form.addEventListener('submit', finish);
       }
     });
   }
@@ -435,12 +468,18 @@
       return Promise.all([DB.getKV('settings', null), DB.getAll('products'), DB.getKV('held', []), DB.getKV('setupDone', false)]);
     }).then(function (r) {
       App.settings = Object.assign({}, DEFAULT_SETTINGS, r[0] || {});
+      // earlier defaults
+      if (App.settings.footer === 'Thank you! Visit again \ud83d\ude4f') App.settings.footer = DEFAULT_SETTINGS.footer;
+      if (App.settings.tagline === 'Fresh & Hot') App.settings.tagline = '';
       App.products = r[1] || [];
       App.held = r[2] || [];
       setupDone = r[3];
       applyTheme();
       updateBrand();
       updateLockBtn();
+      App.updateStatus();
+      var sto = App.$('#sb-storage');
+      if (sto) sto.textContent = window.desktopApp ? 'Data saved on this computer' : 'Data saved in this browser';
       tick();
       setInterval(tick, 15000);
       return App.restoreCart ? App.restoreCart() : null;
@@ -448,13 +487,13 @@
       window.addEventListener('hashchange', route);
       route();
       if (!setupDone && App.products.length === 0) firstRun();
-      if (DB.kind() === 'localstorage') App.toast('Using basic browser storage. Back up your data regularly.', 'warn');
+      if (DB.kind() === 'localstorage') App.toast('Limited browser storage in use. Take a backup regularly.', 'warn');
     }).catch(function (err) {
       console.error(err);
       App.$('#page').innerHTML = '<div class="empty"><h2>Could not open storage</h2><p>' + App.esc(err && err.message) + '</p></div>';
     });
 
-    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !window.desktopApp) {
       navigator.serviceWorker.register('sw.js').catch(function () { /* offline install is optional */ });
     }
   };

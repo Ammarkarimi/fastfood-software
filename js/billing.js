@@ -95,11 +95,11 @@
       '<div class="billing">' +
         '<section class="menu">' +
           '<div class="menu-top">' +
-            '<label class="search"><span aria-hidden="true">🔍</span><input id="b-search" type="search" placeholder="Search item…  ( / )" autocomplete="off" value="' + esc(ui.q) + '"></label>' +
-            '<button class="btn btn-ghost" id="b-held" title="Held bills (F4 to hold)">⏸️ Held <span class="pill" id="b-held-n">' + App.held.length + '</span></button>' +
-            '<button class="btn btn-ghost" id="b-last" title="Reprint the last bill">🖨️ Last bill</button>' +
+            '<label class="search">' + Icons.svg('search') + '<input id="b-search" type="search" placeholder="Search item name or code" autocomplete="off" value="' + esc(ui.q) + '"><kbd>F9</kbd></label>' +
+            '<button class="btn" id="b-held" title="Held bills (F8)">' + Icons.svg('pause') + 'Held bills <span class="count" id="b-held-n">' + App.held.length + '</span></button>' +
+            '<button class="btn" id="b-last" title="Print the last saved bill again">' + Icons.svg('reprint') + 'Reprint last</button>' +
           '</div>' +
-          '<div class="cats" id="b-cats"></div>' +
+          '<div class="tabs" id="b-cats" role="tablist"></div>' +
           '<div class="grid" id="b-grid"></div>' +
         '</section>' +
         '<aside class="cart" id="b-cart" aria-label="Current bill"></aside>' +
@@ -150,7 +150,7 @@
     var cats = App.categories();
     if (ui.cat !== 'All' && cats.indexOf(ui.cat) < 0) ui.cat = 'All';
     $('#b-cats', root).innerHTML = ['All'].concat(cats).map(function (c) {
-      return '<button class="chip ' + (c === ui.cat ? 'on' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
+      return '<button class="tab ' + (c === ui.cat ? 'on' : '') + '" role="tab" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
     }).join('');
   }
 
@@ -161,12 +161,10 @@
       if (st <= 0) badge = '<span class="stock-badge out">Out of stock</span>';
       else if (p.lowStock && st <= p.lowStock) badge = '<span class="stock-badge low">' + esc(Pricing.formatQty(p.type, st, p.unit)) + ' left</span>';
     }
-    var kind = p.type === 'count' ? 'per ' + Pricing.perLabel(p) : (p.type === 'weight' ? 'by weight' : 'by volume');
-    return '<button class="tile" data-id="' + esc(p.id) + '" style="--tile:' + esc(p.color || '#f2c14e') + '">' +
-      '<span class="tile-emoji" aria-hidden="true">' + esc(p.emoji || '🍽️') + '</span>' +
+    return '<button class="tile" data-id="' + esc(p.id) + '" style="--tile:' + esc(p.color || '#c9a227') + '">' +
+      (p.code ? '<span class="tile-code">' + esc(p.code) + '</span>' : '') +
       '<span class="tile-name">' + esc(p.name) + '</span>' +
-      '<span class="tile-price">' + esc(App.money(p.price, { auto: true })) + '<small>/' + esc(Pricing.perLabel(p)) + '</small></span>' +
-      '<span class="tile-kind">' + esc(kind) + '</span>' +
+      '<span class="tile-foot"><span class="tile-price">' + esc(App.money(p.price, { auto: true })) + '</span><span class="tile-unit">/ ' + esc(Pricing.perLabel(p)) + '</span></span>' +
       '<span class="tile-count" data-count hidden></span>' + badge +
     '</button>';
   }
@@ -175,11 +173,11 @@
     var list = visibleProducts();
     var html = list.map(tileHtml).join('');
     if (!App.products.length) {
-      html = '<button class="tile tile-add" data-add-product="1"><span class="tile-emoji">➕</span><span class="tile-name">Add your first item</span><span class="tile-kind">Products screen</span></button>';
+      html = '<button class="tile tile-add" data-add-product="1"><span class="tile-name">No items in the menu</span><span class="tile-foot"><span class="tile-unit">Open Products to add items</span></span></button>';
     } else if (!list.length) {
-      html = '<div class="empty small">No item matches “' + esc(ui.q || ui.cat) + '”.</div>';
+      html = '<div class="empty small">No item found for "' + esc(ui.q || ui.cat) + '".</div>';
     }
-    html += '<button class="tile tile-custom" data-custom="1"><span class="tile-emoji" aria-hidden="true">✏️</span><span class="tile-name">Custom item</span><span class="tile-kind">any name &amp; price</span></button>';
+    html += '<button class="tile tile-custom" data-custom="1"><span class="tile-name">Other item</span><span class="tile-foot"><span class="tile-unit">Enter name and price</span></span></button>';
     $('#b-grid', root).innerHTML = html;
     renderGridBadges();
   }
@@ -206,46 +204,47 @@
 
     var lines = cart.items.map(function (it) {
       var qtyCtl = it.type === 'count'
-        ? '<div class="stepper sm"><button data-dec aria-label="Less">−</button><span>' + esc(Pricing.trimNum(it.qty, 2)) + '</span><button data-inc aria-label="More">+</button></div>'
-        : '<button class="qty-chip" data-edit title="Change weight">' + esc(Pricing.formatQty(it.type, it.qty, it.unit)) + ' ✎</button>';
+        ? '<span class="stepper"><button data-dec aria-label="One less">' + Icons.svg('minus') + '</button><span>' + esc(Pricing.trimNum(it.qty, 2)) + '</span><button data-inc aria-label="One more">' + Icons.svg('plus') + '</button></span>'
+        : '<button class="qty-chip" data-edit title="Change quantity">' + esc(Pricing.formatQty(it.type, it.qty, it.unit)) + '</button>';
       return '<div class="line ' + (it.lineId === flashId ? 'flash' : '') + '" data-line="' + esc(it.lineId) + '">' +
-        '<button class="line-main" data-edit>' +
+        '<button class="line-main" data-edit title="Change quantity">' +
           '<span class="line-name">' + esc(it.name) + '</span>' +
-          '<span class="line-meta">' + esc(App.money(it.price, { auto: true })) + ' / ' + esc(Pricing.perLabel(it)) +
-            (it.note ? ' · ' + esc(it.note) : '') + '</span>' +
+          '<span class="line-meta">@ ' + esc(App.money(it.price, { auto: true })) + ' / ' + esc(Pricing.perLabel(it)) +
+            (it.note ? ', ' + esc(it.note) : '') + '</span>' +
         '</button>' +
         qtyCtl +
         '<span class="line-amt">' + esc(App.money(it.amount)) + '</span>' +
-        '<button class="icon-btn line-x" data-remove aria-label="Remove ' + esc(it.name) + '">✕</button>' +
+        '<button class="icon-btn line-x" data-remove title="Remove" aria-label="Remove ' + esc(it.name) + '">' + Icons.svg('close') + '</button>' +
       '</div>';
     }).join('');
     flashId = null;
 
     var sumRows = '<div class="sum-row"><span>Subtotal</span><span>' + esc(App.money(t.subtotal)) + '</span></div>';
-    if (t.discount > 0) sumRows += '<div class="sum-row disc"><button class="link" data-discount>Discount' + (cart.discountType === 'percent' ? ' ' + Pricing.trimNum(cart.discountValue, 2) + '%' : '') + ' ✎</button><span>−' + esc(App.money(t.discount)) + '</span></div>';
+    if (t.discount > 0) sumRows += '<div class="sum-row disc"><span>Discount' + (cart.discountType === 'percent' ? ' (' + Pricing.trimNum(cart.discountValue, 2) + '%)' : '') + ' <button class="link" data-discount>change</button></span><span>-' + esc(App.money(t.discount)) + '</span></div>';
     if (t.tax > 0) sumRows += '<div class="sum-row muted"><span>' + esc(App.settings.taxLabel || 'Tax') + ' ' + Pricing.trimNum(App.settings.taxRate, 2) + '%' + (App.settings.taxInclusive ? ' (included)' : '') + '</span><span>' + esc(App.money(t.tax)) + '</span></div>';
-    if (t.roundOff) sumRows += '<div class="sum-row muted"><span>Round off</span><span>' + (t.roundOff > 0 ? '+' : '−') + esc(App.money(Math.abs(t.roundOff))) + '</span></div>';
+    if (t.roundOff) sumRows += '<div class="sum-row muted"><span>Round off</span><span>' + (t.roundOff > 0 ? '+' : '-') + esc(App.money(Math.abs(t.roundOff))) + '</span></div>';
 
     el.innerHTML =
       '<div class="cart-head">' +
-        '<div><h2>Current bill</h2><div class="muted small" id="b-token">' + (cart.heldId ? 'Resumed from held · ' : '') + 'Token —</div></div>' +
+        '<div class="cart-title"><span class="muted small">Bill No.</span> <b id="b-token">-</b>' + (cart.heldId ? ' <span class="tag">Resumed</span>' : '') + '</div>' +
         '<select class="input input-sm" id="b-otype" aria-label="Order type">' + types.map(function (x) {
           return '<option ' + (x === cart.orderType ? 'selected' : '') + '>' + esc(x) + '</option>';
         }).join('') + '</select>' +
-        '<button class="icon-btn cart-close" id="b-close" aria-label="Back to menu">✕</button>' +
+        '<button class="icon-btn cart-close" id="b-close" aria-label="Back to menu">' + Icons.svg('close') + '</button>' +
       '</div>' +
-      '<div class="cart-lines" id="b-lines">' + (n ? lines : '<div class="empty cart-empty"><div class="big-emoji">🛒</div><p>Tap an item to add it.</p><p class="muted small">Weight items ask for grams or ₹ amount.<br>Price is calculated automatically.</p></div>') + '</div>' +
+      '<div class="cart-cols"><span>Item</span><span>Qty</span><span class="num">Amount</span><span></span></div>' +
+      '<div class="cart-lines" id="b-lines">' + (n ? lines : '<div class="cart-empty"><p>No items on this bill.</p><p class="muted small">Select an item from the menu. For items sold by weight, a window opens to enter the grams or the amount.</p></div>') + '</div>' +
       '<div class="cart-sum">' + sumRows +
-        '<div class="sum-row total"><span>Total</span><span>' + esc(App.money(t.total)) + '</span></div>' +
+        '<div class="sum-row total"><span>Net amount</span><span>' + esc(App.money(t.total)) + '</span></div>' +
       '</div>' +
       '<div class="cart-actions">' +
-        '<button class="btn" data-clear ' + (n ? '' : 'disabled') + ' title="Clear bill">🗑 Clear</button>' +
-        '<button class="btn" data-hold ' + (n ? '' : 'disabled') + ' title="Hold this bill (F4)">⏸️ Hold</button>' +
-        '<button class="btn" data-discount ' + (n ? '' : 'disabled') + ' title="Discount">％ Disc.</button>' +
-        '<button class="btn btn-primary btn-pay" data-pay ' + (n ? '' : 'disabled') + ' title="Take payment (F2)">Pay ' + esc(App.money(t.total)) + '</button>' +
+        '<button class="btn" data-clear ' + (n ? '' : 'disabled') + ' title="Remove all items">Clear</button>' +
+        '<button class="btn" data-hold ' + (n ? '' : 'disabled') + ' title="Put this bill on hold">Hold <kbd>F4</kbd></button>' +
+        '<button class="btn" data-discount ' + (n ? '' : 'disabled') + ' title="Give a discount">Discount <kbd>F6</kbd></button>' +
+        '<button class="btn btn-pay" data-pay ' + (n ? '' : 'disabled') + ' title="Take payment"><span>Pay</span><b>' + esc(App.money(t.total)) + '</b><kbd>F2</kbd></button>' +
       '</div>';
 
-    App.peekBillNo().then(function (no) { var tk = $('#b-token', root); if (tk) tk.textContent = (cart.heldId ? 'Resumed from held · ' : '') + 'Token #' + no; });
+    App.peekBillNo().then(function (no) { var tk = $('#b-token', root); if (tk) tk.textContent = (App.settings.billPrefix || '') + no; });
 
     $('#b-otype', el).addEventListener('change', function (e) { cart.orderType = e.target.value; persist(); });
     $('#b-close', el).addEventListener('click', function () { $('.billing', root).classList.remove('show-cart'); });
@@ -273,7 +272,7 @@
     var fab = $('#b-fab', root);
     var count = cart.items.length;
     fab.hidden = count === 0;
-    fab.innerHTML = '<span>🧾 ' + count + ' item' + (count === 1 ? '' : 's') + '</span><b>' + esc(App.money(t.total)) + ' ›</b>';
+    fab.innerHTML = '<span>View bill (' + count + ' item' + (count === 1 ? '' : 's') + ')</span><b>' + esc(App.money(t.total)) + '</b>';
     $('#b-held-n', root).textContent = App.held.length;
 
     var linesEl = $('#b-lines', el);
@@ -287,13 +286,11 @@
     if (!p) return;
     if (p.type === 'count' && App.settings.quickAddCount) {
       addToCart(p, 1);
-      var tile = $('#b-grid .tile[data-id="' + id + '"]', root);
-      if (tile) { tile.classList.remove('pop'); void tile.offsetWidth; tile.classList.add('pop'); }
     } else qtyModal(p);
   }
 
   function editLine(it) {
-    var p = App.productById(it.productId) || { id: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price, emoji: '✏️' };
+    var p = App.productById(it.productId) || { id: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price };
     // keep the price the line was added with
     p = Object.assign({}, p, { price: it.price, per: it.per, unit: it.unit, type: it.type });
     qtyModal(p, it);
@@ -321,33 +318,32 @@
 
     var body =
       '<div class="qm">' +
-        '<div class="qm-head" style="--tile:' + esc(p.color || '#f2c14e') + '">' +
-          '<span class="tile-emoji">' + esc(p.emoji || '🍽️') + '</span>' +
-          '<div><div class="qm-name">' + esc(p.name) + '</div><div class="muted">' + esc(App.priceTag(p)) +
-            (measured ? ' · ' + esc(App.money(Pricing.amountFor(p, 100))) + ' per 100 ' + small : '') + '</div></div>' +
+        '<div class="qm-head" style="--tile:' + esc(p.color || '#c9a227') + '">' +
+          '<div class="qm-name">' + esc(p.name) + '</div><div class="muted">Rate ' + esc(App.priceTag(p)) +
+            (measured && Pricing.baseOf(p) !== 100 ? ' (' + esc(App.money(Pricing.amountFor(p, 100))) + ' per 100 ' + small + ')' : '') + '</div>' +
         '</div>' +
         (measured ?
           '<div class="seg" role="tablist">' +
-            '<button class="seg-btn" data-mode="qty" role="tab">⚖️ By ' + (p.type === 'weight' ? 'weight' : 'volume') + '</button>' +
-            '<button class="seg-btn" data-mode="amount" role="tab">' + esc(App.settings.currency) + ' By amount</button>' +
+            '<button class="seg-btn" data-mode="qty" role="tab">By ' + (p.type === 'weight' ? 'weight' : 'volume') + '</button>' +
+            '<button class="seg-btn" data-mode="amount" role="tab">By amount (' + esc(App.settings.currency) + ')</button>' +
           '</div>' : '') +
 
         '<div class="qm-pane" data-pane="qty">' +
           (measured ?
             '<div class="qm-input-row">' +
-              '<button class="step-btn" data-step="-1" aria-label="Less">−</button>' +
+              '<button class="step-btn" data-step="-1" aria-label="Less">' + Icons.svg('minus') + '</button>' +
               '<div class="qm-input"><input id="qm-qty" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" placeholder="0" autocomplete="off">' +
                 '<div class="unit-toggle"><button data-unit="small">' + small + '</button><button data-unit="big">' + big + '</button></div></div>' +
-              '<button class="step-btn" data-step="1" aria-label="More">+</button>' +
+              '<button class="step-btn" data-step="1" aria-label="More">' + Icons.svg('plus') + '</button>' +
             '</div>' +
             '<div class="chips" id="qm-chips">' + quick.map(function (g) {
               return '<button class="chip chip-lg" data-q="' + g + '">' + esc(Pricing.formatQty(p.type, g)) + '</button>';
             }).join('') + '</div>'
           :
             '<div class="qm-input-row">' +
-              '<button class="step-btn" data-step="-1" aria-label="Less">−</button>' +
+              '<button class="step-btn" data-step="-1" aria-label="Less">' + Icons.svg('minus') + '</button>' +
               '<div class="qm-input"><input id="qm-qty" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" autocomplete="off"><div class="unit-label">' + esc(Pricing.perLabel(p)) + '</div></div>' +
-              '<button class="step-btn" data-step="1" aria-label="More">+</button>' +
+              '<button class="step-btn" data-step="1" aria-label="More">' + Icons.svg('plus') + '</button>' +
             '</div>' +
             '<div class="chips">' + quick.map(function (q) { return '<button class="chip chip-lg" data-q="' + q + '">' + q + '</button>'; }).join('') + '</div>'
           ) +
@@ -362,14 +358,14 @@
         '</div>' : '') +
 
         '<div class="qm-result" id="qm-result"></div>' +
-        '<details class="qm-note" ' + (st.note ? 'open' : '') + '><summary>Add note (e.g. extra chutney)</summary><input id="qm-note" class="input" maxlength="60" value="' + esc(st.note) + '"></details>' +
+        '<details class="qm-note" ' + (st.note ? 'open' : '') + '><summary>Note for this item</summary><input id="qm-note" class="input" maxlength="60" value="' + esc(st.note) + '"></details>' +
       '</div>';
 
     App.modal({
-      title: line ? 'Change quantity' : 'Add to bill',
+      title: line ? 'Change quantity' : 'Add item',
       size: 'md',
       body: body,
-      footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary btn-lg" id="qm-ok">' + (line ? 'Update' : 'Add to bill') + '</button>',
+      footer: '<button class="btn" data-close>Cancel <kbd>Esc</kbd></button><button class="btn btn-primary" id="qm-ok">' + (line ? 'Update' : 'Add to bill') + ' <kbd>Enter</kbd></button>',
       onOpen: function (el, h) {
         var qIn = $('#qm-qty', el), aIn = $('#qm-amt', el);
 
@@ -398,7 +394,7 @@
           var ok = c.qty > 0 && c.amount > 0;
           $('#qm-result', el).innerHTML = ok
             ? '<span class="qm-r-qty">' + esc(Pricing.formatQty(p.type, c.qty, p.unit)) + '</span><span class="qm-r-eq">=</span><span class="qm-r-amt">' + esc(App.money(c.amount)) + '</span>'
-            : '<span class="muted">' + (st.mode === 'amount' ? 'Type the amount the customer wants' : (measured ? 'Choose or type the weight' : 'Choose the quantity')) + '</span>';
+            : '<span class="muted">' + (st.mode === 'amount' ? 'Enter the amount' : (measured ? 'Enter or select the ' + (p.type === 'weight' ? 'weight' : 'volume') : 'Enter the quantity')) + '</span>';
           $('#qm-ok', el).disabled = !ok;
         }
 
@@ -468,10 +464,10 @@
 
   function customItem() {
     App.modal({
-      title: 'Custom item',
+      title: 'Other item',
       size: 'sm',
       body: '<form id="ci" class="form-grid">' +
-        '<label class="field span-2"><span>Item name</span><input class="input" name="name" placeholder="e.g. Extra chutney" required autofocus></label>' +
+        '<label class="field span-2"><span>Item name</span><input class="input" name="name" placeholder="Item name" required autofocus></label>' +
         '<label class="field"><span>Price (' + esc(App.settings.currency) + ')</span><input class="input" name="price" type="number" inputmode="decimal" min="0" step="any" required></label>' +
         '<label class="field"><span>Quantity</span><input class="input" name="qty" type="number" inputmode="decimal" min="0" step="any" value="1" required></label>' +
       '</form>',
@@ -536,10 +532,10 @@
   // ------------------------------------------------------------------ hold / resume
   function holdCart() {
     if (!cart.items.length) return;
-    App.prompt('Name this bill so you can find it later', {
+    App.prompt('Reference for this bill (table, customer name)', {
       title: 'Hold bill',
       value: cart.customerName || '',
-      placeholder: 'e.g. Table 2, Rameshbhai, Red shirt',
+      placeholder: 'e.g. Table 2',
       ok: 'Hold'
     }).then(function (label) {
       if (label === null) return;
@@ -553,12 +549,12 @@
       App.held.push(entry);
       App.saveHeld();
       clearCart();
-      App.toast('Bill held: ' + entry.label);
+      App.toast('Bill put on hold: ' + entry.label);
     });
   }
 
   function openHeld() {
-    if (!App.held.length) { App.toast('No held bills. Use “Hold” to park a bill while serving someone else.'); return; }
+    if (!App.held.length) { App.toast('There are no bills on hold.'); return; }
     var m = App.modal({
       title: 'Held bills',
       size: 'md',
@@ -572,7 +568,7 @@
               '<div class="held-info"><b>' + esc(x.label) + '</b><span class="muted small">' + esc(App.fmtTime(x.createdAt)) + ' · ' + esc(items) + '</span></div>' +
               '<b class="held-total">' + esc(App.money(x.total)) + '</b>' +
               '<button class="btn btn-primary btn-sm" data-resume>Resume</button>' +
-              '<button class="icon-btn" data-del aria-label="Delete">🗑</button>' +
+              '<button class="icon-btn" data-del title="Delete" aria-label="Delete">' + Icons.svg('trash') + '</button>' +
             '</div>';
           }).join('');
         }
@@ -586,13 +582,13 @@
               // park the current bill so nothing is lost
               var t = totals();
               App.held.push({ id: cart.heldId || App.uid(), label: cart.customerName || 'Parked ' + App.fmtTime(Date.now()), createdAt: Date.now(), total: t.total, cart: JSON.parse(JSON.stringify(cart)) });
-              App.toast('Current bill was held so you can come back to it.');
+              App.toast('The open bill was put on hold.');
             }
             App.held = App.held.filter(function (k) { return k.id !== x.id; });
             cart = x.cart; cart.heldId = x.id;
             App.saveHeld(); changed(); h.close();
           } else if (e.target.closest('[data-del]')) {
-            App.confirm('Delete held bill “' + x.label + '”?', { ok: 'Delete', danger: true }).then(function (ok) {
+            App.confirm('Delete the held bill "' + x.label + '"?', { ok: 'Delete', danger: true }).then(function (ok) {
               if (!ok) return;
               App.held = App.held.filter(function (k) { return k.id !== x.id; });
               App.saveHeld(); draw(); renderCart();
@@ -607,10 +603,10 @@
 
   // ------------------------------------------------------------------ payment
   var PAY_METHODS = [
-    { id: 'cash', label: 'Cash', icon: '💵' },
-    { id: 'upi',  label: 'UPI',  icon: '📱' },
-    { id: 'card', label: 'Card', icon: '💳' },
-    { id: 'due',  label: 'Pay later', icon: '📒' }
+    { id: 'cash', label: 'Cash' },
+    { id: 'upi',  label: 'UPI' },
+    { id: 'card', label: 'Card' },
+    { id: 'due',  label: 'Credit (pay later)' }
   ];
 
   function openPay() {
@@ -624,32 +620,33 @@
       title: 'Payment',
       size: 'md',
       body:
-        '<div class="pay-total"><span>Amount to pay</span><b>' + esc(App.money(t.total)) + '</b></div>' +
-        '<div class="pay-methods">' + PAY_METHODS.map(function (m) {
-          return '<button class="pay-m" data-m="' + m.id + '"><span>' + m.icon + '</span>' + m.label + '</button>';
+        '<div class="pay-total"><span>Net amount</span><b>' + esc(App.money(t.total)) + '</b></div>' +
+        '<div class="field-label">Payment mode</div>' +
+        '<div class="pay-methods" role="radiogroup">' + PAY_METHODS.map(function (m) {
+          return '<button class="pay-m" role="radio" data-m="' + m.id + '">' + m.label + '</button>';
         }).join('') + '</div>' +
         '<div class="pay-pane" data-p="cash">' +
           '<label class="field"><span>Cash received</span><input id="p-recv" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" placeholder="' + esc(Pricing.trimNum(t.total, 2)) + '"></label>' +
           '<div class="chips">' + Pricing.cashSuggestions(t.total).map(function (v, i) {
-            return '<button class="chip chip-lg" data-recv="' + v + '">' + (i === 0 ? 'Exact ' : '') + esc(App.money(v, { auto: true })) + '</button>';
+            return '<button class="chip" data-recv="' + v + '">' + (i === 0 ? 'Exact ' : '') + esc(App.money(v, { auto: true })) + '</button>';
           }).join('') + '</div>' +
           '<div class="change" id="p-change"></div>' +
         '</div>' +
         '<div class="pay-pane" data-p="upi" hidden><div id="p-qr" class="pay-qr"></div></div>' +
-        '<div class="pay-pane" data-p="card" hidden><p class="muted">Swipe / tap the card on your card machine for <b>' + esc(App.money(t.total)) + '</b>, then save the bill.</p></div>' +
-        '<div class="pay-pane" data-p="due" hidden><p class="muted">The bill is saved as <b>due</b>. Mark it paid later from the Orders screen. Customer name is required.</p></div>' +
-        '<details class="pay-more" ' + (cart.customerName || cart.customerPhone || cart.note ? 'open' : '') + '><summary>Customer &amp; order details (optional)</summary>' +
-          '<div class="form-grid">' +
+        '<div class="pay-pane" data-p="card" hidden><p class="muted">Take ' + esc(App.money(t.total)) + ' on the card machine, then save the bill.</p></div>' +
+        '<div class="pay-pane" data-p="due" hidden><p class="muted">The bill is saved as due. Record the payment later in Orders. Customer name is required.</p></div>' +
+        '<div class="pay-more">' +
+          '<div class="form-grid cols-4">' +
             '<label class="field"><span>Customer name</span><input id="p-name" class="input" value="' + esc(cart.customerName) + '" autocomplete="off"></label>' +
             '<label class="field"><span>Phone</span><input id="p-phone" class="input" inputmode="tel" value="' + esc(cart.customerPhone) + '" autocomplete="off"></label>' +
             '<label class="field"><span>Order type</span><select id="p-type" class="input">' + types.map(function (x) { return '<option ' + (x === cart.orderType ? 'selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></label>' +
             '<label class="field"><span>Note</span><input id="p-note" class="input" value="' + esc(cart.note) + '" autocomplete="off"></label>' +
           '</div>' +
-        '</details>' +
+        '</div>' +
         '<p class="field-error" id="p-err" hidden></p>',
       footer: s.autoPrint
-        ? '<button class="btn" data-close>Back</button><button class="btn" id="p-save">Save only</button><button class="btn btn-primary btn-lg" id="p-print">🖨️ Save &amp; Print</button>'
-        : '<button class="btn" data-close>Back</button><button class="btn" id="p-print">🖨️ Save &amp; Print</button><button class="btn btn-primary btn-lg" id="p-save">✓ Save bill</button>',
+        ? '<button class="btn" data-close>Cancel</button><button class="btn" id="p-save">Save without printing</button><button class="btn btn-primary" id="p-print">Save and print <kbd>Enter</kbd></button>'
+        : '<button class="btn" data-close>Cancel</button><button class="btn" id="p-print">Save and print</button><button class="btn btn-primary" id="p-save">Save bill <kbd>Enter</kbd></button>',
       onOpen: function (el, h) {
         var recv = $('#p-recv', el);
         function draw() {
@@ -661,12 +658,12 @@
             var diff = Pricing.round2(st.received - t.total);
             ch.className = 'change ' + (diff < 0 ? 'short' : '');
             ch.innerHTML = diff >= 0
-              ? '<span>Return change</span><b>' + esc(App.money(diff)) + '</b>'
-              : '<span>Still to collect</span><b>' + esc(App.money(-diff)) + '</b>';
+              ? '<span>Change to return</span><b>' + esc(App.money(diff)) + '</b>'
+              : '<span>Balance due</span><b>' + esc(App.money(-diff)) + '</b>';
           } else ch.innerHTML = '';
           if (st.method === 'upi') {
             var q = $('#p-qr', el);
-            if (!s.upiId) q.innerHTML = '<p class="muted">Add your UPI ID in <b>Settings → Payments</b> to show a scan-to-pay QR code here with the amount filled in.</p>';
+            if (!s.upiId) q.innerHTML = '<p class="muted">UPI ID is not set. Enter it in Settings, UPI payments, to show a QR code for the bill amount.</p>';
             else if (!q.dataset.done) {
               q.dataset.done = '1';
               q.innerHTML = '<div class="qr-box">' + Receipt.qrSvg(Receipt.upiLink(t.total, 'Bill')) + '</div><p>Scan with any UPI app to pay <b>' + esc(App.money(t.total)) + '</b><br><span class="muted small">' + esc(s.upiId) + '</span></p>';
@@ -675,7 +672,7 @@
         }
         el.addEventListener('click', function (e) {
           var m = e.target.closest('[data-m]');
-          if (m) { st.method = m.dataset.m; draw(); if (st.method === 'cash') recv.focus(); if (st.method === 'due') { el.querySelector('.pay-more').open = true; $('#p-name', el).focus(); } }
+          if (m) { st.method = m.dataset.m; draw(); if (st.method === 'cash') recv.focus(); if (st.method === 'due') $('#p-name', el).focus(); }
           var r = e.target.closest('[data-recv]');
           if (r) { st.received = Number(r.dataset.recv); recv.value = st.received; draw(); }
         });
@@ -685,11 +682,11 @@
           var err = $('#p-err', el);
           var name = $('#p-name', el).value.trim();
           if (st.method === 'due' && !name) {
-            err.textContent = 'Enter the customer name for a pay-later bill.'; err.hidden = false;
-            el.querySelector('.pay-more').open = true; $('#p-name', el).focus(); return;
+            err.textContent = 'Customer name is required for a credit bill.'; err.hidden = false;
+            $('#p-name', el).focus(); return;
           }
           if (st.method === 'cash' && st.received > 0 && st.received < t.total) {
-            err.textContent = 'Cash received is less than the bill. Collect ' + App.money(t.total - st.received) + ' more, or change the amount.'; err.hidden = false; return;
+            err.textContent = 'Cash received is less than the net amount. Balance: ' + App.money(t.total - st.received) + '.'; err.hidden = false; return;
           }
           cart.customerName = name;
           cart.customerPhone = $('#p-phone', el).value.trim();
@@ -699,8 +696,8 @@
           saveOrder(st, t).then(function (order) {
             h.close();
             if (print) Receipt.print(order);
-            var msg = 'Bill #' + order.billNo + ' saved';
-            if (order.payment === 'cash' && order.change > 0) msg += ' · Return ' + App.money(order.change);
+            var msg = 'Bill ' + (App.settings.billPrefix || '') + order.billNo + ' saved.';
+            if (order.payment === 'cash' && order.change > 0) msg += ' Change: ' + App.money(order.change);
             App.toast(msg, 'ok');
           }).catch(function (e2) {
             console.error(e2);
@@ -753,6 +750,7 @@
         DB.setKV('lastOrderId', order.id);
         clearCart();
         if (root) { $('.billing', root).classList.remove('show-cart'); renderGrid(); }
+        App.updateStatus();
         return order;
       });
     });
@@ -762,7 +760,7 @@
     var p = ui.lastOrder ? Promise.resolve(ui.lastOrder)
       : DB.getKV('lastOrderId', null).then(function (id) { return id ? DB.get('orders', id) : null; });
     p.then(function (o) {
-      if (!o) { App.toast('No bill yet today.'); return; }
+      if (!o) { App.toast('No saved bill to reprint.'); return; }
       ui.lastOrder = o;
       Receipt.print(o, { copy: 'Reprint' });
     });
@@ -773,6 +771,9 @@
     var inField = /INPUT|SELECT|TEXTAREA/.test(document.activeElement && document.activeElement.tagName);
     if (e.key === 'F2' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); openPay(); return; }
     if (e.key === 'F4') { e.preventDefault(); holdCart(); return; }
+    if (e.key === 'F6') { e.preventDefault(); openDiscount(); return; }
+    if (e.key === 'F8') { e.preventDefault(); openHeld(); return; }
+    if (e.key === 'F9') { e.preventDefault(); var sb = $('#b-search', root); if (sb) { sb.focus(); sb.select(); } return; }
     if (!inField && (e.key === '/' || (e.key.length === 1 && /[a-z]/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey))) {
       var s = $('#b-search', root);
       if (s) { s.focus(); if (e.key === '/') e.preventDefault(); }
@@ -780,6 +781,7 @@
   }
 
   App.pages.billing = {
+    keys: 'F9 Search   F2 Pay   F4 Hold   F6 Discount   F8 Held bills   Esc Close',
     render: render,
     onKey: onKey,
     leave: function () { root = null; }

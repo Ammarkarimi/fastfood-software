@@ -1,5 +1,5 @@
 /*
- * Pricing engine — pure functions, no DOM.
+ * Pricing engine: pure functions, no DOM.
  * Works in the browser (window.Pricing) and in Node (require) for tests.
  *
  * Product pricing model
@@ -86,7 +86,7 @@
     return trimNum(qty, 2) + ' ' + (qty === 1 ? u.one : u.many);
   }
 
-  /** "kg", "100 g", "L", "250 ml", "piece" — the label after "per". */
+  /** "kg", "100 g", "L", "250 ml", "piece": the label after "per". */
   function perLabel(product) {
     var per = baseOf(product);
     if (product.type === 'weight') return per === 1000 ? 'kg' : trimNum(per, 0) + ' g';
