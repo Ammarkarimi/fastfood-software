@@ -14,6 +14,8 @@ html = html.replace(/<script src="([^"]+)"><\/script>/g, (_, src) => `<script>\n
 const icon = 'data:image/svg+xml;base64,' + Buffer.from(read('icons/icon.svg')).toString('base64');
 html = html.replace(/<link rel="manifest"[^>]*>\n?\s*/, '');
 html = html.replace(/href="icons\/icon.svg"/g, `href="${icon}"`);
+const png = 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'icons/icon-192.png')).toString('base64');
+html = html.replace(/href="icons\/icon-192.png"/g, `href="${png}"`);
 
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 const out = path.join(root, 'dist', 'FastFood-POS.html');
