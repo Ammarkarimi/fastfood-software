@@ -561,6 +561,36 @@ textarea.input { resize: vertical; }
 .panel-intro { margin: -4px 0 14px; }
 .saved { color: var(--good); font-weight: 600; font-size: 13px; }
 
+/* ------------------------------------------------------------------ licence */
+.sb-licence.warn { color: var(--warn); font-weight: 600; }
+.sb-licence.bad { color: var(--bad); font-weight: 600; }
+.page-locked { display: grid; place-items: start center; }
+.lock-wrap { width: 100%; max-width: 620px; margin-top: 6vh; }
+.lock-card { padding: 24px; }
+.lock-card h1 { font-size: 20px; margin-bottom: 8px; }
+.lic-form { display: flex; gap: 8px; margin: 16px 0 4px; }
+.lic-input { flex: 1; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
+.vendor-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 16px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel-2); }
+.lock-actions { margin: 16px 0 8px; }
+.mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .03em; }
+.kv-table { border-collapse: collapse; margin-bottom: 14px; }
+.kv-table th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; padding: 5px 24px 5px 0; white-space: nowrap; }
+.kv-table td { padding: 5px 0; }
+
+/* ------------------------------------------------------------------ admin panel (admin.html) */
+body.admin { overflow: hidden; }
+.admin-app { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; height: 100dvh; }
+.admin-top { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--sidebar); color: var(--sidebar-text); }
+.admin-top b { color: #fff; }
+.admin-top .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
+.admin-top .side-btn { width: auto; }
+.admin-main { overflow: auto; padding: 16px 20px 32px; }
+.admin-main > * { max-width: 1200px; margin-left: auto; margin-right: auto; }
+.notice { padding: 10px 14px; margin-bottom: 12px; border-radius: var(--r); background: var(--warn-soft); color: var(--text); border: 1px solid var(--line); }
+.admin-table .acts { display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
+.admin-table .icon-btn .ico, .admin-table .icon-btn svg { width: 15px; height: 15px; }
+.big-code { font-size: 20px; font-weight: 700; }
+
 /* ------------------------------------------------------------------ receipt */
 #print-area { display: none; }
 .receipt {
@@ -700,6 +730,8 @@ textarea.input { resize: vertical; }
       <span id="sb-today">Today: 0 bills</span>
       <span class="sb-sep"></span>
       <span id="sb-storage">Data saved on this computer</span>
+      <span class="sb-sep"></span>
+      <span id="sb-licence" class="sb-licence"></span>
       <span class="sb-fill"></span>
       <span class="sb-keys" id="sb-keys"></span>
       <span class="sb-sep"></span>
@@ -3787,11 +3819,12 @@ var qrcode = function() {
       var old = App.$('#page');
       var page = old.cloneNode(false);
       old.parentNode.replaceChild(page, old);
-      page.className = 'page page-' + id;
+      var locked = window.Licence && Licence.GATED.indexOf(id) >= 0 && Licence.locked();
+      page.className = 'page page-' + (locked ? 'locked' : id);
       document.body.dataset.page = id;
       var keys = App.$('#sb-keys');
       if (keys) keys.textContent = App.pages[id].keys || '';
-      App.pages[id].render(page);
+      if (locked) Licence.renderLock(page); else App.pages[id].render(page);
       page.scrollTop = 0;
     };
     if (nav.locked) {
@@ -3823,15 +3856,16 @@ var qrcode = function() {
   });
 
   // ---------------------------------------------------------------- first run
-  function firstRun() {
+  function firstRun(prefill) {
+    prefill = prefill || {};
     App.modal({
       title: 'Shop setup',
       size: 'md',
       dismissible: false,
       body:
         '<form id="welcome-form" class="form-grid">' +
-          '<label class="field span-2"><span>Shop name</span><input class="input" name="shopName" placeholder="Shop name as printed on the bill" autofocus></label>' +
-          '<label class="field"><span>Phone</span><input class="input" name="phone" inputmode="tel"></label>' +
+          '<label class="field span-2"><span>Shop name</span><input class="input" name="shopName" placeholder="Shop name as printed on the bill" value="' + App.esc(prefill.shopName || '') + '" autofocus></label>' +
+          '<label class="field"><span>Phone</span><input class="input" name="phone" inputmode="tel" value="' + App.esc(prefill.phone || '') + '"></label>' +
           '<label class="field"><span>GSTIN</span><input class="input" name="gstin"></label>' +
           '<label class="field span-2"><span>Address</span><input class="input" name="address"></label>' +
           '<fieldset class="field span-2 radio-group"><legend>Menu</legend>' +
@@ -3850,6 +3884,7 @@ var qrcode = function() {
           var patch = { phone: (f.get('phone') || '').trim(), gstin: (f.get('gstin') || '').trim(), address: (f.get('address') || '').trim() };
           var name = (f.get('shopName') || '').trim();
           if (name) patch.shopName = name;
+          setupDone = true;
           Promise.all([App.saveSettings(patch), sample ? App.loadSample() : null, DB.setKV('setupDone', true)]).then(function () {
             h.close();
             App.toast(sample ? 'Sample menu added. Prices can be changed in Products.' : 'Add your items in Products.', 'ok');
@@ -3863,8 +3898,24 @@ var qrcode = function() {
   }
 
   // ---------------------------------------------------------------- boot
+  /** Status bar: licence state. */
+  App.updateLicenceStatus = function () {
+    var el = App.$('#sb-licence');
+    if (!el || !window.Licence) return;
+    var st = Licence.statusText();
+    el.textContent = st.text;
+    el.className = 'sb-licence ' + (st.cls || '');
+  };
+
+  var setupDone = false;
+  /** After a licence code is accepted: shop setup on a new install, otherwise reload the screen. */
+  App.afterActivation = function (res) {
+    App.updateLicenceStatus();
+    App.refresh();
+    if (!setupDone && App.products.length === 0) firstRun(res || {});
+  };
+
   App.boot = function () {
-    var setupDone = false;
     renderNav();
     App.$('#lock-btn').addEventListener('click', function () {
       if (App.unlocked) {
@@ -3883,7 +3934,7 @@ var qrcode = function() {
       if (App.settings.tagline === 'Fresh & Hot') App.settings.tagline = '';
       App.products = r[1] || [];
       App.held = r[2] || [];
-      setupDone = r[3];
+      setupDone = !!r[3];
       applyTheme();
       updateBrand();
       updateLockBtn();
@@ -3892,11 +3943,14 @@ var qrcode = function() {
       if (sto) sto.textContent = window.desktopApp ? 'Data saved on this computer' : 'Data saved in this browser';
       tick();
       setInterval(tick, 15000);
-      return App.restoreCart ? App.restoreCart() : null;
+      return Promise.all([App.restoreCart ? App.restoreCart() : null, window.Licence ? Licence.load() : null]);
     }).then(function () {
       window.addEventListener('hashchange', route);
       route();
-      if (!setupDone && App.products.length === 0) firstRun();
+      var licMode = window.Licence ? Licence.info().mode : 'ok';
+      if (licMode !== 'none' && !setupDone && App.products.length === 0) firstRun();
+      App.updateLicenceStatus();
+      if (window.Licence) Licence.start();
       if (DB.kind() === 'localstorage') App.toast('Limited browser storage in use. Take a backup regularly.', 'warn');
     }).catch(function (err) {
       console.error(err);
@@ -3909,6 +3963,241 @@ var qrcode = function() {
   };
 
   window.App = App;
+})();
+
+</script>
+  <script>
+/*
+ * Licence check. Each shop gets a licence code from the seller (admin panel, /admin).
+ * The app asks the licence server whenever it has internet (at start, every 6 hours and
+ * when the connection comes back). If the shop is blocked, or its paid period has ended,
+ * billing stops; old bills, reports and backup stay available.
+ * Without internet the app keeps working for up to 7 days after the last successful check.
+ */
+(function () {
+  'use strict';
+  var esc = App.esc;
+  var REMOTE = 'https://fastfood-pos-xi.vercel.app';
+  var API = (/^https?:$/.test(location.protocol) ? '' : REMOTE) + '/api/licence';
+  var GRACE_DAYS = 7;
+  var RECHECK_MS = 6 * 3600e3;
+  var GATED = ['billing', 'products', 'expenses'];
+
+  var L = { state: null, GATED: GATED, GRACE_DAYS: GRACE_DAYS };
+
+  function save() { return DB.setKV('licence', L.state); }
+
+  L.load = function () {
+    return DB.getKV('licence', null).then(function (s) {
+      L.state = s || {};
+      if (!L.state.deviceId) { L.state.deviceId = App.uid() + App.uid(); return save(); }
+    });
+  };
+
+  function request(code) {
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 12000) : null;
+    return fetch(API, {
+      method: 'POST',
+      // text/plain keeps this a "simple" request (no CORS preflight from the desktop app)
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({
+        code: code,
+        deviceId: L.state.deviceId,
+        platform: window.desktopApp ? 'windows' : (App.touch ? 'tablet' : 'browser'),
+        shopName: App.settings.shopName
+      }),
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      if (timer) clearTimeout(timer);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  /**
+   * Ask the licence server. With a code, that code is being activated: an unknown code
+   * does not replace the current licence. Resolves { result } or { offline: true }.
+   */
+  L.check = function (code) {
+    var useCode = code || L.state.code;
+    if (!useCode) return Promise.resolve({ result: null });
+    var before = L.info().mode;
+    return request(useCode).then(function (res) {
+      if (!res || !res.ok) throw new Error('Bad response');
+      if (code && res.status === 'invalid') return { result: res };
+      var now = Date.now();
+      L.state = Object.assign({}, L.state, {
+        code: res.code || useCode,
+        status: res.status,
+        shopName: res.shopName || '',
+        paidUntil: res.paidUntil || '',
+        vendor: res.vendor || L.state.vendor || null,
+        lastVerifiedAt: now
+      });
+      return save().then(function () { changed(before); return { result: res }; });
+    }).catch(function (e) {
+      return { offline: true, error: e };
+    });
+  };
+
+  L.activate = function (code) {
+    return L.check(code).then(function (r) {
+      if (r.offline) throw new Error('Could not reach the licence server. Check the internet connection and try again.');
+      if (!r.result || r.result.status === 'invalid') throw new Error('This licence code is not valid. Check the code and try again.');
+      return r.result;
+    });
+  };
+
+  /** Current licence situation: mode = none | ok | warn | locked (+ reason). */
+  L.info = function () {
+    var s = L.state || {};
+    if (!s.code) return { mode: 'none' };
+    var today = App.dateKey();
+    var daysLeft = s.paidUntil ? Math.round((App.parseDateKey(s.paidUntil) - App.parseDateKey(today)) / 864e5) : null;
+    var base = { code: s.code, paidUntil: s.paidUntil, daysLeft: daysLeft, vendor: s.vendor || null, shopName: s.shopName, lastVerifiedAt: s.lastVerifiedAt };
+    if (s.status === 'blocked') return Object.assign(base, { mode: 'locked', reason: 'blocked' });
+    if (s.status === 'invalid') return Object.assign(base, { mode: 'locked', reason: 'invalid' });
+    if (s.status === 'expired' || (s.paidUntil && s.paidUntil < today)) return Object.assign(base, { mode: 'locked', reason: 'expired' });
+    if (!s.lastVerifiedAt || Date.now() - s.lastVerifiedAt > GRACE_DAYS * 864e5) return Object.assign(base, { mode: 'locked', reason: 'unverified' });
+    return Object.assign(base, { mode: daysLeft !== null && daysLeft <= 5 ? 'warn' : 'ok' });
+  };
+
+  L.locked = function () { var m = L.info().mode; return m === 'locked' || m === 'none'; };
+
+  function fmt(d) { return d ? App.fmtDate(App.parseDateKey(d)) : ''; }
+
+  L.statusText = function () {
+    var i = L.info();
+    if (i.mode === 'none') return { text: 'Licence: not activated', cls: 'bad' };
+    if (i.mode === 'ok') return { text: 'Licence valid till ' + fmt(i.paidUntil), cls: '' };
+    if (i.mode === 'warn') return { text: 'Licence ends ' + (i.daysLeft === 0 ? 'today' : 'in ' + i.daysLeft + ' day' + (i.daysLeft === 1 ? '' : 's')) + ' (' + fmt(i.paidUntil) + ')', cls: 'warn' };
+    return { text: { blocked: 'Licence blocked', expired: 'Licence expired', invalid: 'Licence not valid', unverified: 'Licence not verified' }[i.reason], cls: 'bad' };
+  };
+
+  function changed(before) {
+    var after = L.info().mode;
+    App.updateLicenceStatus();
+    var wasLocked = before === 'locked' || before === 'none';
+    var isLocked = after === 'locked' || after === 'none';
+    if (wasLocked !== isLocked && GATED.indexOf(App.current) >= 0 && !App.topModal()) App.refresh();
+  }
+
+  function vendorHtml(v) {
+    if (!v || (!v.name && !v.phone)) return '<p>Contact the person who gave you this software.</p>';
+    var digits = String(v.phone || '').replace(/\D/g, '');
+    if (digits.length === 10) digits = '91' + digits;
+    return '<div class="vendor-box"><div><span class="muted small">Contact</span><br><b>' + esc(v.name || '') + '</b>' + (v.phone ? '<br>' + esc(v.phone) : '') + '</div>' +
+      (v.phone ? '<div class="btn-row"><a class="btn" href="tel:' + esc(v.phone.replace(/[^\d+]/g, '')) + '">Call</a>' +
+        '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/' + esc(digits) + '">WhatsApp</a></div>' : '') + '</div>';
+  }
+
+  /** Shown instead of Billing / Products / Expenses when there is no valid licence. */
+  L.renderLock = function (el) {
+    var i = L.info();
+    var title, msg;
+    if (i.mode === 'none') {
+      el.innerHTML =
+        '<div class="lock-wrap"><div class="card lock-card">' +
+          '<h1>Activate FastFood POS</h1>' +
+          '<p>Enter the licence code you received to start billing.</p>' +
+          '<form id="lic-form" class="lic-form"><input class="input input-lg lic-input" name="code" placeholder="FFP-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" required>' +
+          '<button class="btn btn-primary btn-lg">Activate</button></form>' +
+          '<p class="field-error" id="lic-err" hidden></p>' +
+          '<p class="muted small">An internet connection is needed for activation. After that the app also works offline.</p>' +
+        '</div></div>';
+      var form = el.querySelector('#lic-form');
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var btn = form.querySelector('button'), err = el.querySelector('#lic-err');
+        btn.disabled = true; err.hidden = true;
+        L.activate(form.elements.code.value).then(function (res) {
+          App.toast('Licence activated' + (res.shopName ? ' for ' + res.shopName : ''), 'ok');
+          App.afterActivation(res);
+        }).catch(function (e2) {
+          err.textContent = e2.message; err.hidden = false; btn.disabled = false;
+        });
+      });
+      return;
+    }
+    if (i.reason === 'blocked') { title = 'Licence blocked'; msg = 'The licence for this shop has been blocked by the software provider.'; }
+    else if (i.reason === 'expired') { title = 'Licence expired'; msg = 'The paid period ended on ' + fmt(i.paidUntil) + '.'; }
+    else if (i.reason === 'invalid') { title = 'Licence not valid'; msg = 'The licence code ' + i.code + ' is no longer valid.'; }
+    else { title = 'Licence check needed'; msg = 'The licence could not be checked for more than ' + GRACE_DAYS + ' days. Connect to the internet and press Check again.'; }
+    el.innerHTML =
+      '<div class="lock-wrap"><div class="card lock-card">' +
+        '<h1>' + esc(title) + '</h1>' +
+        '<p>' + esc(msg) + '</p>' +
+        '<p>Billing is paused. Old bills, reports and backup are still available.</p>' +
+        vendorHtml(i.vendor) +
+        '<div class="btn-row lock-actions">' +
+          '<button class="btn btn-primary" data-lic="check">' + Icons.svg('reprint') + 'Check again</button>' +
+          '<button class="btn" data-lic="code">Enter licence code</button>' +
+          '<a class="btn" href="#orders">Orders</a>' +
+          '<button class="btn" data-lic="backup">' + Icons.svg('download') + 'Backup</button>' +
+        '</div>' +
+        '<p class="muted small">Licence code ' + esc(i.code) + (i.lastVerifiedAt ? ', last checked ' + esc(App.fmtDateTime(i.lastVerifiedAt)) : '') + '</p>' +
+      '</div></div>';
+    el.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-lic]');
+      if (!b) return;
+      if (b.dataset.lic === 'check') {
+        b.disabled = true;
+        L.check().then(function (r) {
+          b.disabled = false;
+          if (r.offline) App.toast('Could not reach the licence server.', 'warn');
+          else if (L.locked()) App.toast(L.statusText().text, 'warn');
+          else { App.toast('Licence active', 'ok'); App.refresh(); }
+        });
+      } else if (b.dataset.lic === 'code') L.askCode();
+      else if (b.dataset.lic === 'backup') { App.settingsTab = 'data'; App.go('settings'); }
+    });
+  };
+
+  L.askCode = function () {
+    App.prompt('Licence code', { title: 'Enter licence code', placeholder: 'FFP-XXXX-XXXX', ok: 'Activate' }).then(function (v) {
+      if (!v) return;
+      L.activate(v).then(function (res) {
+        App.toast('Licence activated' + (res.shopName ? ' for ' + res.shopName : ''), 'ok');
+        App.refresh();
+      }).catch(function (e) { App.toast(e.message, 'warn'); });
+    });
+  };
+
+  /** Settings > Licence */
+  L.renderSettings = function (box) {
+    var i = L.info(), st = L.statusText();
+    box.innerHTML = i.mode === 'none' ? '<p>Not activated.</p><div class="btn-row"><button class="btn btn-primary" data-ls="code">Enter licence code</button></div>' :
+      '<table class="kv-table">' +
+        '<tr><th>Status</th><td><span class="badge ' + (st.cls || 'good') + '">' + esc(st.text) + '</span></td></tr>' +
+        '<tr><th>Licence code</th><td class="mono">' + esc(i.code) + '</td></tr>' +
+        (i.shopName ? '<tr><th>Licensed to</th><td>' + esc(i.shopName) + '</td></tr>' : '') +
+        '<tr><th>Paid until</th><td>' + esc(fmt(i.paidUntil) || '-') + '</td></tr>' +
+        '<tr><th>Last checked</th><td>' + esc(i.lastVerifiedAt ? App.fmtDateTime(i.lastVerifiedAt) : 'never') + '</td></tr>' +
+        (i.vendor && (i.vendor.name || i.vendor.phone) ? '<tr><th>Provider</th><td>' + esc([i.vendor.name, i.vendor.phone].filter(Boolean).join(', ')) + '</td></tr>' : '') +
+      '</table>' +
+      '<div class="btn-row"><button class="btn" data-ls="check">' + Icons.svg('reprint') + 'Check now</button><button class="btn" data-ls="code">Change licence code</button></div>' +
+      '<p class="muted small">The app checks the licence whenever it is online. Without internet it keeps working for ' + GRACE_DAYS + ' days after the last check.</p>';
+    box.onclick = function (e) {
+      var b = e.target.closest('[data-ls]');
+      if (!b) return;
+      if (b.dataset.ls === 'code') return L.askCode();
+      b.disabled = true;
+      L.check().then(function (r) {
+        App.toast(r.offline ? 'Could not reach the licence server.' : L.statusText().text, r.offline || L.locked() ? 'warn' : 'ok');
+        L.renderSettings(box);
+      });
+    };
+  };
+
+  L.start = function () {
+    setInterval(function () { L.check(); }, RECHECK_MS);
+    window.addEventListener('online', function () { L.check(); });
+    return L.check();
+  };
+
+  window.Licence = L;
 })();
 
 </script>
@@ -5856,7 +6145,7 @@ var qrcode = function() {
   var esc = App.esc, $ = App.$;
   var root = null;
   var ui = { tab: 'shop' };
-  var SECTIONS = [['shop', 'Shop details'], ['billing', 'Billing'], ['tax', 'Tax'], ['payments', 'UPI payments'], ['printing', 'Printing'],
+  var SECTIONS = [['licence', 'Licence'], ['shop', 'Shop details'], ['billing', 'Billing'], ['tax', 'Tax'], ['payments', 'UPI payments'], ['printing', 'Printing'],
     ['security', 'Owner PIN'], ['appearance', 'Appearance'], ['data', 'Backup and data']];
 
   function val(k) { return esc(App.settings[k] == null ? '' : App.settings[k]); }
@@ -5880,6 +6169,7 @@ var qrcode = function() {
     root = el;
     var s = App.settings, c = s.currency;
     var desk = !!window.desktopApp;
+    if (App.settingsTab) { ui.tab = App.settingsTab; App.settingsTab = null; }
     el.innerHTML =
       '<div class="page-head"><div><h1>Settings</h1></div><span class="saved" id="s-saved" hidden>Saved</span></div>' +
       '<div class="settings-layout">' +
@@ -5887,6 +6177,8 @@ var qrcode = function() {
         return '<button class="settings-tab ' + (x[0] === ui.tab ? 'on' : '') + '" data-tab="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</nav>' +
       '<div class="settings-panels">' +
+
+      section('licence', 'Licence', '', '<div class="span-2" id="s-lic"></div>') +
 
       section('shop', 'Shop details', 'Printed at the top of every bill.',
         text('shopName', 'Shop name', { span: true }) +
@@ -5948,6 +6240,7 @@ var qrcode = function() {
       el.querySelectorAll('.settings-panel').forEach(function (pn) { pn.hidden = pn.dataset.panel !== ui.tab; });
     });
     if (desk) fillPrinters();
+    if (window.Licence) Licence.renderSettings($('#s-lic', el));
     el.addEventListener('change', onChange);
     $('#s-test', el).addEventListener('click', testPrint);
     $('#s-pin', el).addEventListener('click', setPin);

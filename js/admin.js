@@ -1,0 +1,299 @@
+/*
+ * Licence admin panel (admin.html). Lists all shops; set the paid-until date, extend,
+ * block / unblock, delete, and send the licence code by WhatsApp.
+ * Talks to /api/admin with the admin password (ADMIN_PASSWORD on the server).
+ */
+(function () {
+  'use strict';
+  var esc = App.esc, $ = App.$, $$ = App.$$;
+  var KEY = 'ffp-admin-pw';
+  var APP_URL = location.origin + '/';
+  var st = { pw: '', data: null, q: '', filter: 'all' };
+  try { st.pw = sessionStorage.getItem(KEY) || ''; } catch (e) { /* private mode */ }
+
+  function api(action, payload) {
+    return fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Password': st.pw },
+      body: JSON.stringify(Object.assign({ action: action }, payload || {})),
+      cache: 'no-store'
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok || !j.ok) { var err = new Error(j.error || 'Server error (' + r.status + ')'); err.status = r.status; throw err; }
+        return j;
+      });
+    });
+  }
+
+  function run(action, payload, okMsg) {
+    return api(action, payload).then(function (d) {
+      st.data = d; draw();
+      if (okMsg) App.toast(okMsg, 'ok');
+      return d;
+    }).catch(function (e) {
+      if (e.status === 401) return logout('Session ended. Log in again.');
+      App.toast(e.message, 'warn');
+      throw e;
+    });
+  }
+
+  // ------------------------------------------------------------------ login
+  function loginView(msg) {
+    $('#a-logout').hidden = $('#a-settings').hidden = true;
+    $('#a-main').innerHTML =
+      '<div class="lock-wrap"><form class="card lock-card" id="a-login">' +
+        '<h1>Licence admin</h1>' +
+        '<p class="muted">Log in to manage shop licences.</p>' +
+        '<label class="field"><span>Admin password</span><input class="input input-lg" type="password" name="pw" autocomplete="current-password" autofocus required></label>' +
+        '<p class="field-error" id="a-err" ' + (msg ? '' : 'hidden') + '>' + esc(msg || '') + '</p>' +
+        '<div class="btn-row" style="margin-top:14px"><button class="btn btn-primary">Log in</button></div>' +
+      '</form></div>';
+    var f = $('#a-login');
+    f.elements.pw.focus();
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      st.pw = f.elements.pw.value;
+      api('list').then(function (d) {
+        try { sessionStorage.setItem(KEY, st.pw); } catch (e2) { /* ignore */ }
+        st.data = d; draw();
+      }).catch(function (e2) {
+        var err = $('#a-err'); err.textContent = e2.status === 401 ? 'Wrong password.' : e2.message; err.hidden = false;
+      });
+    });
+  }
+
+  function logout(msg) {
+    st.pw = ''; st.data = null;
+    try { sessionStorage.removeItem(KEY); } catch (e) { /* ignore */ }
+    loginView(msg);
+  }
+
+  // ------------------------------------------------------------------ helpers
+  function fmt(d) { return d ? App.fmtDate(App.parseDateKey(d)) : '-'; }
+  function ago(iso) {
+    if (!iso) return 'never';
+    var mins = Math.round((Date.now() - Date.parse(iso)) / 60000);
+    if (mins < 60 * 24 && new Date(iso).toDateString() === new Date().toDateString()) return 'today';
+    var days = Math.max(1, Math.round(mins / 1440));
+    return days === 1 ? 'yesterday' : days + ' days ago';
+  }
+  function statusOf(s) {
+    if (s.status === 'blocked') return { key: 'blocked', label: 'Blocked', cls: 'bad' };
+    if (s.status === 'expired') return { key: 'expired', label: 'Expired ' + (s.daysLeft === -1 ? 'yesterday' : Math.abs(s.daysLeft) + ' days ago'), cls: 'bad' };
+    if (s.daysLeft <= 7) return { key: 'soon', label: s.daysLeft === 0 ? 'Ends today' : 'Ends in ' + s.daysLeft + ' day' + (s.daysLeft === 1 ? '' : 's'), cls: 'warn' };
+    return { key: 'active', label: 'Active', cls: 'good' };
+  }
+  function waLink(s) {
+    var digits = String(s.phone || '').replace(/\D/g, '');
+    if (digits.length === 10) digits = '91' + digits;
+    var msg = 'FastFood POS licence for ' + s.shopName + '\n' +
+      'Open: ' + APP_URL + '\n' +
+      'Licence code: ' + s.code + '\n' +
+      'Valid until: ' + fmt(s.paidUntil);
+    return 'https://wa.me/' + digits + '?text=' + encodeURIComponent(msg);
+  }
+  function plusMonths(dateStr, n) {
+    var d = App.parseDateKey(dateStr), day = d.getDate();
+    d.setDate(1); d.setMonth(d.getMonth() + n);
+    var last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    d.setDate(Math.min(day, last));
+    return App.dateKey(d);
+  }
+
+  // ------------------------------------------------------------------ main view
+  function draw() {
+    $('#a-logout').hidden = $('#a-settings').hidden = false;
+    var shops = st.data.shops || [];
+    var counts = { all: shops.length, active: 0, soon: 0, expired: 0, blocked: 0 };
+    shops.forEach(function (s) { counts[statusOf(s).key]++; });
+    var vendor = (st.data.settings && st.data.settings.vendor) || {};
+    var main = $('#a-main');
+    main.innerHTML =
+      '<div class="page-head"><div><h1>Shop licences</h1></div>' +
+        '<div class="head-actions"><button class="btn btn-primary" id="a-new">' + Icons.svg('plus') + 'New shop</button></div></div>' +
+      (!vendor.name && !vendor.phone ? '<div class="notice">Add your name and phone in <button class="link" data-a="settings">Your details</button>. Shops see them when their licence is blocked or expired.</div>' : '') +
+      '<div class="kpis small-kpis">' +
+        kpi('Shops', counts.all) + kpi('Active', counts.active + counts.soon, 'good') +
+        kpi('Ending within 7 days', counts.soon, counts.soon ? 'warn' : '') +
+        kpi('Expired', counts.expired, counts.expired ? 'bad' : '') + kpi('Blocked', counts.blocked, counts.blocked ? 'bad' : '') +
+      '</div>' +
+      '<div class="toolbar wrap">' +
+        '<label class="search">' + Icons.svg('search') + '<input id="a-q" type="search" placeholder="Search shop, phone or code" value="' + esc(st.q) + '"></label>' +
+        '<div class="chips" id="a-filter">' + [['all', 'All'], ['active', 'Active'], ['soon', 'Ending soon'], ['expired', 'Expired'], ['blocked', 'Blocked']].map(function (f) {
+          return '<button class="chip ' + (st.filter === f[0] ? 'on' : '') + '" data-f="' + f[0] + '">' + f[1] + '</button>';
+        }).join('') + '</div>' +
+      '</div>' +
+      '<div id="a-list"></div>';
+    drawList();
+    $('#a-new').addEventListener('click', function () { editShop(null); });
+    $('#a-q').addEventListener('input', function (e) { st.q = e.target.value; drawList(); });
+    $('#a-filter').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-f]'); if (!b) return;
+      st.filter = b.dataset.f;
+      $$('#a-filter .chip').forEach(function (c) { c.classList.toggle('on', c === b); });
+      drawList();
+    });
+    main.onclick = onClick;
+  }
+
+  function kpi(label, value, cls) { return '<div class="kpi ' + (cls || '') + '"><span>' + esc(label) + '</span><b>' + value + '</b></div>'; }
+
+  function drawList() {
+    var q = st.q.trim().toLowerCase();
+    var list = (st.data.shops || []).filter(function (s) {
+      var k = statusOf(s).key;
+      if (st.filter === 'active' && !(k === 'active' || k === 'soon')) return false;
+      if (st.filter !== 'all' && st.filter !== 'active' && k !== st.filter) return false;
+      return !q || [s.shopName, s.phone, s.code, s.notes].join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+    var box = $('#a-list');
+    if (!st.data.shops.length) { box.innerHTML = '<div class="empty"><h2>No shops yet</h2><p class="muted">Create a licence for each shop with "New shop", then send them the code.</p></div>'; return; }
+    if (!list.length) { box.innerHTML = '<div class="empty small">No matching shops.</div>'; return; }
+    box.innerHTML = '<div class="table-wrap"><table class="table admin-table"><thead><tr>' +
+      '<th>Shop</th><th>Licence code</th><th>Paid until</th><th>Status</th><th>Last used</th><th></th></tr></thead><tbody>' +
+      list.map(function (s) {
+        var so = statusOf(s);
+        return '<tr data-code="' + esc(s.code) + '">' +
+          '<td><b>' + esc(s.shopName) + '</b><div class="muted small">' + esc([s.phone, s.notes].filter(Boolean).join(' - ')) + '</div></td>' +
+          '<td><span class="mono">' + esc(s.code) + '</span> <button class="icon-btn" data-a="copy" title="Copy code">' + Icons.svg('copy') + '</button></td>' +
+          '<td class="nowrap">' + esc(fmt(s.paidUntil)) + '</td>' +
+          '<td><span class="badge ' + so.cls + '">' + esc(so.label) + '</span></td>' +
+          '<td class="nowrap">' + esc(ago(s.lastSeenAt)) + (s.deviceCount ? '<div class="muted small">' + s.deviceCount + ' device' + (s.deviceCount === 1 ? '' : 's') + '</div>' : '') + '</td>' +
+          '<td class="row-actions"><div class="acts">' +
+            '<button class="btn btn-sm" data-a="extend">+1 month</button> ' +
+            (s.blocked ? '<button class="btn btn-sm" data-a="unblock">Unblock</button> ' : '<button class="btn btn-sm btn-danger-ghost" data-a="block">Block</button> ') +
+            '<a class="btn btn-sm" data-a="wa" target="_blank" rel="noopener" href="' + esc(waLink(s)) + '">WhatsApp</a> ' +
+            '<button class="icon-btn" data-a="edit" title="Edit">' + Icons.svg('edit') + '</button>' +
+            '<button class="icon-btn" data-a="del" title="Delete">' + Icons.svg('trash') + '</button>' +
+          '</div></td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="muted small table-note">Shops are checked when their app is online. A block or a new date reaches the shop at its next check (when the app opens, every 6 hours, or when the internet comes back).</p>';
+  }
+
+  function findShop(code) { return (st.data.shops || []).find(function (s) { return s.code === code; }); }
+
+  function onClick(e) {
+    var b = e.target.closest('[data-a]');
+    if (!b) return;
+    var a = b.dataset.a;
+    if (a === 'settings') return vendorSettings();
+    if (a === 'wa') return; // normal link
+    var tr = b.closest('tr[data-code]');
+    var s = tr && findShop(tr.dataset.code);
+    if (!s) return;
+    if (a === 'copy') {
+      copy(s.code).then(function () { App.toast('Copied ' + s.code, 'ok'); });
+    } else if (a === 'extend') {
+      run('extend', { code: s.code, months: 1 }, s.shopName + ': paid until ' + fmt(plusMonths(s.paidUntil >= st.data.today ? s.paidUntil : st.data.today, 1)));
+    } else if (a === 'block') {
+      App.confirm('Block ' + s.shopName + '? Billing stops on their devices at the next licence check. They can still see old bills and take a backup.', { ok: 'Block', danger: true, title: 'Block shop' })
+        .then(function (ok) { if (ok) run('block', { code: s.code }, s.shopName + ' blocked'); });
+    } else if (a === 'unblock') {
+      run('unblock', { code: s.code }, s.shopName + ' unblocked');
+    } else if (a === 'edit') {
+      editShop(s);
+    } else if (a === 'del') {
+      App.confirm('Delete the licence for ' + s.shopName + '? Their app will show "Licence not valid" at the next check. This cannot be undone.', { ok: 'Delete', danger: true, title: 'Delete licence' })
+        .then(function (ok) { if (ok) run('delete', { code: s.code }, 'Licence deleted'); });
+    }
+  }
+
+  function copy(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); } catch (e) { /* ignore */ }
+    t.remove();
+    return Promise.resolve();
+  }
+
+  // ------------------------------------------------------------------ dialogs
+  function editShop(s) {
+    var isNew = !s;
+    var today = st.data.today;
+    var d = s || { shopName: '', phone: '', notes: '', paidUntil: plusMonths(today, 1) };
+    App.modal({
+      title: isNew ? 'New shop' : 'Edit ' + d.shopName,
+      size: 'md',
+      body: '<form id="a-form" class="form-grid">' +
+        '<label class="field span-2"><span>Shop name</span><input class="input" name="shopName" required value="' + esc(d.shopName) + '" autofocus></label>' +
+        '<label class="field"><span>Owner phone (for WhatsApp)</span><input class="input" name="phone" inputmode="tel" value="' + esc(d.phone || '') + '"></label>' +
+        '<label class="field"><span>Paid until</span><input class="input" type="date" name="paidUntil" required value="' + esc(d.paidUntil) + '"></label>' +
+        '<div class="span-2 chips" id="a-quick">' +
+          '<button type="button" class="chip" data-m="1">1 month</button><button type="button" class="chip" data-m="3">3 months</button>' +
+          '<button type="button" class="chip" data-m="6">6 months</button><button type="button" class="chip" data-m="12">1 year</button>' +
+          '<span class="muted small" style="align-self:center">from today</span>' +
+        '</div>' +
+        '<label class="field span-2"><span>Notes</span><input class="input" name="notes" value="' + esc(d.notes || '') + '" placeholder="e.g. city, monthly fee"></label>' +
+        (isNew ? '' : '<p class="muted small span-2">Licence code: <span class="mono">' + esc(s.code) + '</span></p>') +
+      '</form>',
+      footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="a-save">' + (isNew ? 'Create licence' : 'Save') + '</button>',
+      onOpen: function (el, h) {
+        var f = $('#a-form', el);
+        $('#a-quick', el).addEventListener('click', function (e) {
+          var b = e.target.closest('[data-m]'); if (!b) return;
+          f.elements.paidUntil.value = plusMonths(today, Number(b.dataset.m));
+        });
+        function save(e) {
+          if (e) e.preventDefault();
+          if (!f.reportValidity()) return;
+          var p = { shopName: f.elements.shopName.value, phone: f.elements.phone.value, notes: f.elements.notes.value, paidUntil: f.elements.paidUntil.value };
+          if (!isNew) p.code = s.code;
+          $('#a-save', el).disabled = true;
+          run(isNew ? 'create' : 'update', p, isNew ? '' : 'Saved').then(function (res) {
+            h.close();
+            if (isNew) created(findShop(res.created));
+          }).catch(function () { $('#a-save', el).disabled = false; });
+        }
+        $('#a-save', el).addEventListener('click', save);
+        f.addEventListener('submit', save);
+      }
+    });
+  }
+
+  function created(s) {
+    if (!s) return;
+    App.modal({
+      title: 'Licence created',
+      size: 'md',
+      body: '<p>Send these details to <b>' + esc(s.shopName) + '</b>. They open the app link, enter the code, and can start billing.</p>' +
+        '<table class="kv-table"><tr><th>App link</th><td>' + esc(APP_URL) + '</td></tr>' +
+        '<tr><th>Licence code</th><td class="mono big-code">' + esc(s.code) + '</td></tr>' +
+        '<tr><th>Valid until</th><td>' + esc(fmt(s.paidUntil)) + '</td></tr></table>',
+      footer: '<button class="btn" data-copy>' + Icons.svg('copy') + 'Copy code</button>' +
+        '<a class="btn btn-primary" target="_blank" rel="noopener" href="' + esc(waLink(s)) + '">Send on WhatsApp</a>',
+      onOpen: function (el) {
+        $('[data-copy]', el).addEventListener('click', function () { copy(s.code).then(function () { App.toast('Copied ' + s.code, 'ok'); }); });
+      }
+    });
+  }
+
+  function vendorSettings() {
+    var v = (st.data.settings && st.data.settings.vendor) || {};
+    App.modal({
+      title: 'Your details',
+      size: 'sm',
+      body: '<p class="muted">Shown to a shop when its licence is blocked or expired, so they know whom to contact.</p>' +
+        '<form id="a-v" class="form-grid">' +
+          '<label class="field span-2"><span>Your name or business name</span><input class="input" name="name" value="' + esc(v.name || '') + '" autofocus></label>' +
+          '<label class="field span-2"><span>Phone / WhatsApp</span><input class="input" name="phone" inputmode="tel" value="' + esc(v.phone || '') + '"></label>' +
+        '</form>',
+      footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="a-vs">Save</button>',
+      onOpen: function (el, h) {
+        function save(e) {
+          if (e) e.preventDefault();
+          var f = $('#a-v', el);
+          run('settings', { name: f.elements.name.value, phone: f.elements.phone.value }, 'Saved').then(function () { h.close(); });
+        }
+        $('#a-vs', el).addEventListener('click', save);
+        $('#a-v', el).addEventListener('submit', save);
+      }
+    });
+  }
+
+  $('#a-logout').addEventListener('click', function () { logout(); });
+  $('#a-settings').addEventListener('click', vendorSettings);
+
+  if (st.pw) {
+    api('list').then(function (d) { st.data = d; draw(); }).catch(function () { logout(); });
+  } else loginView();
+})();

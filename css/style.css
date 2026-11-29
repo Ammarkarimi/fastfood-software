@@ -547,6 +547,36 @@ textarea.input { resize: vertical; }
 .panel-intro { margin: -4px 0 14px; }
 .saved { color: var(--good); font-weight: 600; font-size: 13px; }
 
+/* ------------------------------------------------------------------ licence */
+.sb-licence.warn { color: var(--warn); font-weight: 600; }
+.sb-licence.bad { color: var(--bad); font-weight: 600; }
+.page-locked { display: grid; place-items: start center; }
+.lock-wrap { width: 100%; max-width: 620px; margin-top: 6vh; }
+.lock-card { padding: 24px; }
+.lock-card h1 { font-size: 20px; margin-bottom: 8px; }
+.lic-form { display: flex; gap: 8px; margin: 16px 0 4px; }
+.lic-input { flex: 1; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
+.vendor-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 16px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel-2); }
+.lock-actions { margin: 16px 0 8px; }
+.mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .03em; }
+.kv-table { border-collapse: collapse; margin-bottom: 14px; }
+.kv-table th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; padding: 5px 24px 5px 0; white-space: nowrap; }
+.kv-table td { padding: 5px 0; }
+
+/* ------------------------------------------------------------------ admin panel (admin.html) */
+body.admin { overflow: hidden; }
+.admin-app { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; height: 100dvh; }
+.admin-top { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--sidebar); color: var(--sidebar-text); }
+.admin-top b { color: #fff; }
+.admin-top .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
+.admin-top .side-btn { width: auto; }
+.admin-main { overflow: auto; padding: 16px 20px 32px; }
+.admin-main > * { max-width: 1200px; margin-left: auto; margin-right: auto; }
+.notice { padding: 10px 14px; margin-bottom: 12px; border-radius: var(--r); background: var(--warn-soft); color: var(--text); border: 1px solid var(--line); }
+.admin-table .acts { display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
+.admin-table .icon-btn .ico, .admin-table .icon-btn svg { width: 15px; height: 15px; }
+.big-code { font-size: 20px; font-weight: 700; }
+
 /* ------------------------------------------------------------------ receipt */
 #print-area { display: none; }
 .receipt {

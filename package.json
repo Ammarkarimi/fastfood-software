@@ -52,5 +52,8 @@
     "portable": {
       "artifactName": "FastFood-POS-${version}-portable.${ext}"
     }
+  },
+  "dependencies": {
+    "@vercel/blob": "2.8.2"
   }
 }

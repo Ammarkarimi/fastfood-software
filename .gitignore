@@ -1,6 +1,7 @@
 node_modules/
 release/
 www/
+.data/
 .vercel/
 .DS_Store
 *.log

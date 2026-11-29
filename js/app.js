@@ -385,11 +385,12 @@
       var old = App.$('#page');
       var page = old.cloneNode(false);
       old.parentNode.replaceChild(page, old);
-      page.className = 'page page-' + id;
+      var locked = window.Licence && Licence.GATED.indexOf(id) >= 0 && Licence.locked();
+      page.className = 'page page-' + (locked ? 'locked' : id);
       document.body.dataset.page = id;
       var keys = App.$('#sb-keys');
       if (keys) keys.textContent = App.pages[id].keys || '';
-      App.pages[id].render(page);
+      if (locked) Licence.renderLock(page); else App.pages[id].render(page);
       page.scrollTop = 0;
     };
     if (nav.locked) {
@@ -421,15 +422,16 @@
   });
 
   // ---------------------------------------------------------------- first run
-  function firstRun() {
+  function firstRun(prefill) {
+    prefill = prefill || {};
     App.modal({
       title: 'Shop setup',
       size: 'md',
       dismissible: false,
       body:
         '<form id="welcome-form" class="form-grid">' +
-          '<label class="field span-2"><span>Shop name</span><input class="input" name="shopName" placeholder="Shop name as printed on the bill" autofocus></label>' +
-          '<label class="field"><span>Phone</span><input class="input" name="phone" inputmode="tel"></label>' +
+          '<label class="field span-2"><span>Shop name</span><input class="input" name="shopName" placeholder="Shop name as printed on the bill" value="' + App.esc(prefill.shopName || '') + '" autofocus></label>' +
+          '<label class="field"><span>Phone</span><input class="input" name="phone" inputmode="tel" value="' + App.esc(prefill.phone || '') + '"></label>' +
           '<label class="field"><span>GSTIN</span><input class="input" name="gstin"></label>' +
           '<label class="field span-2"><span>Address</span><input class="input" name="address"></label>' +
           '<fieldset class="field span-2 radio-group"><legend>Menu</legend>' +
@@ -448,6 +450,7 @@
           var patch = { phone: (f.get('phone') || '').trim(), gstin: (f.get('gstin') || '').trim(), address: (f.get('address') || '').trim() };
           var name = (f.get('shopName') || '').trim();
           if (name) patch.shopName = name;
+          setupDone = true;
           Promise.all([App.saveSettings(patch), sample ? App.loadSample() : null, DB.setKV('setupDone', true)]).then(function () {
             h.close();
             App.toast(sample ? 'Sample menu added. Prices can be changed in Products.' : 'Add your items in Products.', 'ok');
@@ -461,8 +464,24 @@
   }
 
   // ---------------------------------------------------------------- boot
+  /** Status bar: licence state. */
+  App.updateLicenceStatus = function () {
+    var el = App.$('#sb-licence');
+    if (!el || !window.Licence) return;
+    var st = Licence.statusText();
+    el.textContent = st.text;
+    el.className = 'sb-licence ' + (st.cls || '');
+  };
+
+  var setupDone = false;
+  /** After a licence code is accepted: shop setup on a new install, otherwise reload the screen. */
+  App.afterActivation = function (res) {
+    App.updateLicenceStatus();
+    App.refresh();
+    if (!setupDone && App.products.length === 0) firstRun(res || {});
+  };
+
   App.boot = function () {
-    var setupDone = false;
     renderNav();
     App.$('#lock-btn').addEventListener('click', function () {
       if (App.unlocked) {
@@ -481,7 +500,7 @@
       if (App.settings.tagline === 'Fresh & Hot') App.settings.tagline = '';
       App.products = r[1] || [];
       App.held = r[2] || [];
-      setupDone = r[3];
+      setupDone = !!r[3];
       applyTheme();
       updateBrand();
       updateLockBtn();
@@ -490,11 +509,14 @@
       if (sto) sto.textContent = window.desktopApp ? 'Data saved on this computer' : 'Data saved in this browser';
       tick();
       setInterval(tick, 15000);
-      return App.restoreCart ? App.restoreCart() : null;
+      return Promise.all([App.restoreCart ? App.restoreCart() : null, window.Licence ? Licence.load() : null]);
     }).then(function () {
       window.addEventListener('hashchange', route);
       route();
-      if (!setupDone && App.products.length === 0) firstRun();
+      var licMode = window.Licence ? Licence.info().mode : 'ok';
+      if (licMode !== 'none' && !setupDone && App.products.length === 0) firstRun();
+      App.updateLicenceStatus();
+      if (window.Licence) Licence.start();
       if (DB.kind() === 'localstorage') App.toast('Limited browser storage in use. Take a backup regularly.', 'warn');
     }).catch(function (err) {
       console.error(err);

@@ -1,0 +1,232 @@
+/*
+ * Licence check. Each shop gets a licence code from the seller (admin panel, /admin).
+ * The app asks the licence server whenever it has internet (at start, every 6 hours and
+ * when the connection comes back). If the shop is blocked, or its paid period has ended,
+ * billing stops; old bills, reports and backup stay available.
+ * Without internet the app keeps working for up to 7 days after the last successful check.
+ */
+(function () {
+  'use strict';
+  var esc = App.esc;
+  var REMOTE = 'https://fastfood-pos-xi.vercel.app';
+  var API = (/^https?:$/.test(location.protocol) ? '' : REMOTE) + '/api/licence';
+  var GRACE_DAYS = 7;
+  var RECHECK_MS = 6 * 3600e3;
+  var GATED = ['billing', 'products', 'expenses'];
+
+  var L = { state: null, GATED: GATED, GRACE_DAYS: GRACE_DAYS };
+
+  function save() { return DB.setKV('licence', L.state); }
+
+  L.load = function () {
+    return DB.getKV('licence', null).then(function (s) {
+      L.state = s || {};
+      if (!L.state.deviceId) { L.state.deviceId = App.uid() + App.uid(); return save(); }
+    });
+  };
+
+  function request(code) {
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 12000) : null;
+    return fetch(API, {
+      method: 'POST',
+      // text/plain keeps this a "simple" request (no CORS preflight from the desktop app)
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({
+        code: code,
+        deviceId: L.state.deviceId,
+        platform: window.desktopApp ? 'windows' : (App.touch ? 'tablet' : 'browser'),
+        shopName: App.settings.shopName
+      }),
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      if (timer) clearTimeout(timer);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  /**
+   * Ask the licence server. With a code, that code is being activated: an unknown code
+   * does not replace the current licence. Resolves { result } or { offline: true }.
+   */
+  L.check = function (code) {
+    var useCode = code || L.state.code;
+    if (!useCode) return Promise.resolve({ result: null });
+    var before = L.info().mode;
+    return request(useCode).then(function (res) {
+      if (!res || !res.ok) throw new Error('Bad response');
+      if (code && res.status === 'invalid') return { result: res };
+      var now = Date.now();
+      L.state = Object.assign({}, L.state, {
+        code: res.code || useCode,
+        status: res.status,
+        shopName: res.shopName || '',
+        paidUntil: res.paidUntil || '',
+        vendor: res.vendor || L.state.vendor || null,
+        lastVerifiedAt: now
+      });
+      return save().then(function () { changed(before); return { result: res }; });
+    }).catch(function (e) {
+      return { offline: true, error: e };
+    });
+  };
+
+  L.activate = function (code) {
+    return L.check(code).then(function (r) {
+      if (r.offline) throw new Error('Could not reach the licence server. Check the internet connection and try again.');
+      if (!r.result || r.result.status === 'invalid') throw new Error('This licence code is not valid. Check the code and try again.');
+      return r.result;
+    });
+  };
+
+  /** Current licence situation: mode = none | ok | warn | locked (+ reason). */
+  L.info = function () {
+    var s = L.state || {};
+    if (!s.code) return { mode: 'none' };
+    var today = App.dateKey();
+    var daysLeft = s.paidUntil ? Math.round((App.parseDateKey(s.paidUntil) - App.parseDateKey(today)) / 864e5) : null;
+    var base = { code: s.code, paidUntil: s.paidUntil, daysLeft: daysLeft, vendor: s.vendor || null, shopName: s.shopName, lastVerifiedAt: s.lastVerifiedAt };
+    if (s.status === 'blocked') return Object.assign(base, { mode: 'locked', reason: 'blocked' });
+    if (s.status === 'invalid') return Object.assign(base, { mode: 'locked', reason: 'invalid' });
+    if (s.status === 'expired' || (s.paidUntil && s.paidUntil < today)) return Object.assign(base, { mode: 'locked', reason: 'expired' });
+    if (!s.lastVerifiedAt || Date.now() - s.lastVerifiedAt > GRACE_DAYS * 864e5) return Object.assign(base, { mode: 'locked', reason: 'unverified' });
+    return Object.assign(base, { mode: daysLeft !== null && daysLeft <= 5 ? 'warn' : 'ok' });
+  };
+
+  L.locked = function () { var m = L.info().mode; return m === 'locked' || m === 'none'; };
+
+  function fmt(d) { return d ? App.fmtDate(App.parseDateKey(d)) : ''; }
+
+  L.statusText = function () {
+    var i = L.info();
+    if (i.mode === 'none') return { text: 'Licence: not activated', cls: 'bad' };
+    if (i.mode === 'ok') return { text: 'Licence valid till ' + fmt(i.paidUntil), cls: '' };
+    if (i.mode === 'warn') return { text: 'Licence ends ' + (i.daysLeft === 0 ? 'today' : 'in ' + i.daysLeft + ' day' + (i.daysLeft === 1 ? '' : 's')) + ' (' + fmt(i.paidUntil) + ')', cls: 'warn' };
+    return { text: { blocked: 'Licence blocked', expired: 'Licence expired', invalid: 'Licence not valid', unverified: 'Licence not verified' }[i.reason], cls: 'bad' };
+  };
+
+  function changed(before) {
+    var after = L.info().mode;
+    App.updateLicenceStatus();
+    var wasLocked = before === 'locked' || before === 'none';
+    var isLocked = after === 'locked' || after === 'none';
+    if (wasLocked !== isLocked && GATED.indexOf(App.current) >= 0 && !App.topModal()) App.refresh();
+  }
+
+  function vendorHtml(v) {
+    if (!v || (!v.name && !v.phone)) return '<p>Contact the person who gave you this software.</p>';
+    var digits = String(v.phone || '').replace(/\D/g, '');
+    if (digits.length === 10) digits = '91' + digits;
+    return '<div class="vendor-box"><div><span class="muted small">Contact</span><br><b>' + esc(v.name || '') + '</b>' + (v.phone ? '<br>' + esc(v.phone) : '') + '</div>' +
+      (v.phone ? '<div class="btn-row"><a class="btn" href="tel:' + esc(v.phone.replace(/[^\d+]/g, '')) + '">Call</a>' +
+        '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/' + esc(digits) + '">WhatsApp</a></div>' : '') + '</div>';
+  }
+
+  /** Shown instead of Billing / Products / Expenses when there is no valid licence. */
+  L.renderLock = function (el) {
+    var i = L.info();
+    var title, msg;
+    if (i.mode === 'none') {
+      el.innerHTML =
+        '<div class="lock-wrap"><div class="card lock-card">' +
+          '<h1>Activate FastFood POS</h1>' +
+          '<p>Enter the licence code you received to start billing.</p>' +
+          '<form id="lic-form" class="lic-form"><input class="input input-lg lic-input" name="code" placeholder="FFP-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" required>' +
+          '<button class="btn btn-primary btn-lg">Activate</button></form>' +
+          '<p class="field-error" id="lic-err" hidden></p>' +
+          '<p class="muted small">An internet connection is needed for activation. After that the app also works offline.</p>' +
+        '</div></div>';
+      var form = el.querySelector('#lic-form');
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var btn = form.querySelector('button'), err = el.querySelector('#lic-err');
+        btn.disabled = true; err.hidden = true;
+        L.activate(form.elements.code.value).then(function (res) {
+          App.toast('Licence activated' + (res.shopName ? ' for ' + res.shopName : ''), 'ok');
+          App.afterActivation(res);
+        }).catch(function (e2) {
+          err.textContent = e2.message; err.hidden = false; btn.disabled = false;
+        });
+      });
+      return;
+    }
+    if (i.reason === 'blocked') { title = 'Licence blocked'; msg = 'The licence for this shop has been blocked by the software provider.'; }
+    else if (i.reason === 'expired') { title = 'Licence expired'; msg = 'The paid period ended on ' + fmt(i.paidUntil) + '.'; }
+    else if (i.reason === 'invalid') { title = 'Licence not valid'; msg = 'The licence code ' + i.code + ' is no longer valid.'; }
+    else { title = 'Licence check needed'; msg = 'The licence could not be checked for more than ' + GRACE_DAYS + ' days. Connect to the internet and press Check again.'; }
+    el.innerHTML =
+      '<div class="lock-wrap"><div class="card lock-card">' +
+        '<h1>' + esc(title) + '</h1>' +
+        '<p>' + esc(msg) + '</p>' +
+        '<p>Billing is paused. Old bills, reports and backup are still available.</p>' +
+        vendorHtml(i.vendor) +
+        '<div class="btn-row lock-actions">' +
+          '<button class="btn btn-primary" data-lic="check">' + Icons.svg('reprint') + 'Check again</button>' +
+          '<button class="btn" data-lic="code">Enter licence code</button>' +
+          '<a class="btn" href="#orders">Orders</a>' +
+          '<button class="btn" data-lic="backup">' + Icons.svg('download') + 'Backup</button>' +
+        '</div>' +
+        '<p class="muted small">Licence code ' + esc(i.code) + (i.lastVerifiedAt ? ', last checked ' + esc(App.fmtDateTime(i.lastVerifiedAt)) : '') + '</p>' +
+      '</div></div>';
+    el.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-lic]');
+      if (!b) return;
+      if (b.dataset.lic === 'check') {
+        b.disabled = true;
+        L.check().then(function (r) {
+          b.disabled = false;
+          if (r.offline) App.toast('Could not reach the licence server.', 'warn');
+          else if (L.locked()) App.toast(L.statusText().text, 'warn');
+          else { App.toast('Licence active', 'ok'); App.refresh(); }
+        });
+      } else if (b.dataset.lic === 'code') L.askCode();
+      else if (b.dataset.lic === 'backup') { App.settingsTab = 'data'; App.go('settings'); }
+    });
+  };
+
+  L.askCode = function () {
+    App.prompt('Licence code', { title: 'Enter licence code', placeholder: 'FFP-XXXX-XXXX', ok: 'Activate' }).then(function (v) {
+      if (!v) return;
+      L.activate(v).then(function (res) {
+        App.toast('Licence activated' + (res.shopName ? ' for ' + res.shopName : ''), 'ok');
+        App.refresh();
+      }).catch(function (e) { App.toast(e.message, 'warn'); });
+    });
+  };
+
+  /** Settings > Licence */
+  L.renderSettings = function (box) {
+    var i = L.info(), st = L.statusText();
+    box.innerHTML = i.mode === 'none' ? '<p>Not activated.</p><div class="btn-row"><button class="btn btn-primary" data-ls="code">Enter licence code</button></div>' :
+      '<table class="kv-table">' +
+        '<tr><th>Status</th><td><span class="badge ' + (st.cls || 'good') + '">' + esc(st.text) + '</span></td></tr>' +
+        '<tr><th>Licence code</th><td class="mono">' + esc(i.code) + '</td></tr>' +
+        (i.shopName ? '<tr><th>Licensed to</th><td>' + esc(i.shopName) + '</td></tr>' : '') +
+        '<tr><th>Paid until</th><td>' + esc(fmt(i.paidUntil) || '-') + '</td></tr>' +
+        '<tr><th>Last checked</th><td>' + esc(i.lastVerifiedAt ? App.fmtDateTime(i.lastVerifiedAt) : 'never') + '</td></tr>' +
+        (i.vendor && (i.vendor.name || i.vendor.phone) ? '<tr><th>Provider</th><td>' + esc([i.vendor.name, i.vendor.phone].filter(Boolean).join(', ')) + '</td></tr>' : '') +
+      '</table>' +
+      '<div class="btn-row"><button class="btn" data-ls="check">' + Icons.svg('reprint') + 'Check now</button><button class="btn" data-ls="code">Change licence code</button></div>' +
+      '<p class="muted small">The app checks the licence whenever it is online. Without internet it keeps working for ' + GRACE_DAYS + ' days after the last check.</p>';
+    box.onclick = function (e) {
+      var b = e.target.closest('[data-ls]');
+      if (!b) return;
+      if (b.dataset.ls === 'code') return L.askCode();
+      b.disabled = true;
+      L.check().then(function (r) {
+        App.toast(r.offline ? 'Could not reach the licence server.' : L.statusText().text, r.offline || L.locked() ? 'warn' : 'ok');
+        L.renderSettings(box);
+      });
+    };
+  };
+
+  L.start = function () {
+    setInterval(function () { L.check(); }, RECHECK_MS);
+    window.addEventListener('online', function () { L.check(); });
+    return L.check();
+  };
+
+  window.Licence = L;
+})();

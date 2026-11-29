@@ -7,7 +7,7 @@
   var esc = App.esc, $ = App.$;
   var root = null;
   var ui = { tab: 'shop' };
-  var SECTIONS = [['shop', 'Shop details'], ['billing', 'Billing'], ['tax', 'Tax'], ['payments', 'UPI payments'], ['printing', 'Printing'],
+  var SECTIONS = [['licence', 'Licence'], ['shop', 'Shop details'], ['billing', 'Billing'], ['tax', 'Tax'], ['payments', 'UPI payments'], ['printing', 'Printing'],
     ['security', 'Owner PIN'], ['appearance', 'Appearance'], ['data', 'Backup and data']];
 
   function val(k) { return esc(App.settings[k] == null ? '' : App.settings[k]); }
@@ -31,6 +31,7 @@
     root = el;
     var s = App.settings, c = s.currency;
     var desk = !!window.desktopApp;
+    if (App.settingsTab) { ui.tab = App.settingsTab; App.settingsTab = null; }
     el.innerHTML =
       '<div class="page-head"><div><h1>Settings</h1></div><span class="saved" id="s-saved" hidden>Saved</span></div>' +
       '<div class="settings-layout">' +
@@ -38,6 +39,8 @@
         return '<button class="settings-tab ' + (x[0] === ui.tab ? 'on' : '') + '" data-tab="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</nav>' +
       '<div class="settings-panels">' +
+
+      section('licence', 'Licence', '', '<div class="span-2" id="s-lic"></div>') +
 
       section('shop', 'Shop details', 'Printed at the top of every bill.',
         text('shopName', 'Shop name', { span: true }) +
@@ -99,6 +102,7 @@
       el.querySelectorAll('.settings-panel').forEach(function (pn) { pn.hidden = pn.dataset.panel !== ui.tab; });
     });
     if (desk) fillPrinters();
+    if (window.Licence) Licence.renderSettings($('#s-lic', el));
     el.addEventListener('change', onChange);
     $('#s-test', el).addEventListener('click', testPrint);
     $('#s-pin', el).addEventListener('click', setPin);

@@ -1,8 +1,8 @@
 /* Offline support: caches the app so it opens without internet once installed. */
-var CACHE = 'ffpos-v3';
+var CACHE = 'ffpos-v4';
 var FILES = [
   './', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './css/style.css',
-  './js/vendor/qrcode.js', './js/icons.js', './js/pricing.js', './js/db.js', './js/sample-data.js', './js/app.js',
+  './js/vendor/qrcode.js', './js/icons.js', './js/pricing.js', './js/db.js', './js/sample-data.js', './js/app.js', './js/licence.js',
   './js/receipt.js', './js/billing.js', './js/products.js', './js/orders.js', './js/expenses.js',
   './js/reports.js', './js/settings.js'
 ];
@@ -19,7 +19,8 @@ self.addEventListener('activate', function (e) {
 
 // Network first (so updates arrive), cache as fallback when offline.
 self.addEventListener('fetch', function (e) {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  var url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.indexOf('/api/') === 0) return;
   e.respondWith(
     fetch(e.request).then(function (res) {
       var copy = res.clone();

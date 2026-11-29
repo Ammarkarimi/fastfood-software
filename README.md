@@ -14,7 +14,7 @@ Each item has a rate per kg, per 500 g, 250 g or 100 g, per litre, or per piece 
    - `FastFood-POS-Setup-<version>.exe`: installer. Creates a desktop and Start menu shortcut.
    - `FastFood-POS-<version>-portable.exe`: runs without installing, for example from a pen drive.
 2. Run the file. The app is not code-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info > Run anyway**.
-3. On first start, enter the shop details and choose either the sample farsan menu or an empty menu.
+3. On first start, enter the licence code (see Licences below), then the shop details, and choose either the sample farsan menu or an empty menu.
 
 Without installing anything, the same software also runs in Chrome or Edge: open https://fastfood-pos-xi.vercel.app, or the single file `dist/FastFood-POS.html`. In this mode the data is stored in that browser.
 
@@ -24,6 +24,25 @@ Without installing anything, the same software also runs in Chrome or Edge: open
 - **Android tablets and iPad**: the `.exe` does not run there; use the web version at **https://fastfood-pos-xi.vercel.app**. Open it once in Chrome (Android) or Safari (iPad) with internet, then choose **Install app** (Chrome menu) or **Share > Add to Home Screen** (Safari). After that it opens without internet. Bills and products are stored on the tablet itself, not on the website, so each device has its own data.
 - On touch screens the on-screen keyboard opens only when a field is tapped, so gram and amount buttons stay visible. In portrait, the bill opens as a full-screen panel from the **View bill** button.
 - **Printing from a tablet**: Android needs a print service for the receipt printer (usually the printer maker's app from the Play Store). iPad prints only to AirPrint printers; most small thermal printers are not AirPrint.
+
+## Licences (for the seller)
+
+Every shop needs a licence code to bill. You manage the codes in the admin panel:
+
+**https://fastfood-pos-xi.vercel.app/admin**
+
+1. **New shop**: enter the shop name, the owner's phone and the paid-until date. A code such as `FFP-7K2M-9QXD` is created.
+2. **Send on WhatsApp** sends the app link, the code and the end date to the owner.
+3. The owner opens the app, enters the code, and can bill until the paid-until date.
+4. When they pay again, press **+1 month** (or edit the date). If they do not pay, the licence stops at the end date by itself, or press **Block** to stop it at once. **Unblock** turns it back on.
+
+When a licence is blocked, expired or deleted, the shop's app stops billing and shows your name and phone (set them in **Your details**). Orders, reports and backup stay available, so the shop keeps its records.
+
+The app checks the licence when it opens, every 6 hours, and when the internet comes back. Without internet it keeps working for 7 days after the last successful check, then asks to connect. A block therefore reaches a shop the next time its app is online.
+
+The admin password is the `ADMIN_PASSWORD` environment variable of the `fastfood-pos` project on Vercel. To change it: Vercel > fastfood-pos > Settings > Environment Variables > ADMIN_PASSWORD > Edit, then redeploy. The shop list is stored in the private Vercel Blob store `fastfood-pos-licences`.
+
+The check runs in the app on the shop's device, so it stops normal use but cannot stop a technically skilled person who modifies the app.
 
 ## Rates and quantities
 
@@ -98,6 +117,8 @@ Plain HTML, CSS and JavaScript (no framework). The desktop app is an Electron wr
 
 ```
 index.html, css/, js/     the application
+admin.html, js/admin.js   licence admin panel
+api/, server/             licence server (Vercel functions); local copy runs in server.js
 electron/                 desktop window, menu, direct printing
 build/icon.png            application icon
 tests/                    unit tests for the rate calculations
@@ -109,7 +130,7 @@ server.js                 local web server for the browser version
 npm install
 npm start           # run the desktop app
 npm test            # unit tests
-npm run web         # browser version at http://localhost:8080
+ADMIN_PASSWORD=secret npm run web   # browser version and admin panel at http://localhost:8080
 npm run build       # rebuild dist/FastFood-POS.html
 npm run dist:win    # Windows installer and portable exe in release/
 ```

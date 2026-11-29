@@ -1,5 +1,6 @@
 /*
- * Tiny local web server (no install needed): `node server.js` then open http://localhost:8080
+ * Tiny local web server: `node server.js` then open http://localhost:8080 (admin panel: /admin).
+ * Set ADMIN_PASSWORD to use the admin panel locally.
  * Serving over http lets the browser "install" the app and use it offline.
  * You can also just double-click index.html — that works too.
  */
@@ -14,8 +15,14 @@ const types = {
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon'
 };
 
+const api = require('./server/handlers');
+
 http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  // licence API (same code as the Vercel functions in api/); data in .data/licences.json
+  if (p === '/api/licence') return api.licence(req, res);
+  if (p === '/api/admin') return api.admin(req, res);
+  if (p === '/admin') p = '/admin.html';
   if (p === '/') p = '/index.html';
   const file = path.normalize(path.join(root, p));
   if (!file.startsWith(root + path.sep) || file.includes(`${path.sep}.`)) { res.writeHead(403); return res.end('Forbidden'); }
