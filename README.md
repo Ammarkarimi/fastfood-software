@@ -16,12 +16,12 @@ Each item has a rate per kg, per 500 g, 250 g or 100 g, per litre, or per piece 
 2. Run the file. The app is not code-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info > Run anyway**.
 3. On first start, enter the shop details and choose either the sample farsan menu or an empty menu.
 
-Without installing anything, the same software also runs in Chrome or Edge: open `dist/FastFood-POS.html`. In this mode the data is stored in that browser.
+Without installing anything, the same software also runs in Chrome or Edge: open https://fastfood-pos-xi.vercel.app, or the single file `dist/FastFood-POS.html`. In this mode the data is stored in that browser.
 
 ## Tablets
 
 - **Windows tablets** (Surface and similar): install the Windows app as above. Touch works, and buttons are enlarged automatically on touch screens.
-- **Android tablets and iPad**: the `.exe` does not run there; use the browser version. On these tablets it has to be opened from a web address (for example after uploading this folder to GitHub Pages, Vercel or any web hosting), not from a downloaded file. Open the address once in Chrome (Android) or Safari (iPad) with internet, then choose **Install app** or **Add to Home Screen**. After that it opens without internet and the data is stored on the tablet.
+- **Android tablets and iPad**: the `.exe` does not run there; use the web version at **https://fastfood-pos-xi.vercel.app**. Open it once in Chrome (Android) or Safari (iPad) with internet, then choose **Install app** (Chrome menu) or **Share > Add to Home Screen** (Safari). After that it opens without internet. Bills and products are stored on the tablet itself, not on the website, so each device has its own data.
 - On touch screens the on-screen keyboard opens only when a field is tapped, so gram and amount buttons stay visible. In portrait, the bill opens as a full-screen panel from the **View bill** button.
 - **Printing from a tablet**: Android needs a print service for the receipt printer (usually the printer maker's app from the Play Store). iPad prints only to AirPrint printers; most small thermal printers are not AirPrint.
 
@@ -113,5 +113,7 @@ npm run web         # browser version at http://localhost:8080
 npm run build       # rebuild dist/FastFood-POS.html
 npm run dist:win    # Windows installer and portable exe in release/
 ```
+
+The web version is hosted on Vercel (project `fastfood-pos`). Vercel runs `node build-web.js` and publishes the `www/` folder, as set in `vercel.json`.
 
 The **Windows build** workflow in GitHub Actions builds the installer on a Windows machine. Run it from the Actions tab, or push a tag such as `v1.1.0` to attach the files to a GitHub release.
