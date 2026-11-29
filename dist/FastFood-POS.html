@@ -636,6 +636,44 @@ textarea.input { resize: vertical; }
   .pay-qr, .qr-preview { flex-direction: column; align-items: flex-start; }
   #sb-storage, #sb-storage + .sb-sep { display: none; }
 }
+/* ------------------------------------------------------------------ touch screens (tablets) */
+@media (pointer: coarse) {
+  body { font-size: 15px; }
+  .btn { min-height: 44px; padding: 8px 14px; }
+  .btn-sm { min-height: 40px; }
+  .input, .input-sm { min-height: 44px; }
+  .search { min-height: 44px; }
+  .search input { height: 42px; }
+  .icon-btn { width: 42px; height: 42px; }
+  .tab { padding: 12px 18px; }
+  .chip { min-height: 44px; padding: 8px 14px; }
+  .chip-lg { min-height: 52px; padding: 10px 18px; font-size: 16px; }
+  .seg-btn { min-height: 46px; }
+  .pay-m { min-height: 50px; }
+  .tile { min-height: 100px; padding: 12px; }
+  .tile-name { font-size: 15px; }
+  .cart-cols, .line { grid-template-columns: minmax(0, 1fr) 128px 84px 42px; }
+  .line { padding: 8px 12px; }
+  .stepper button { width: 42px; height: 40px; }
+  .qty-chip { min-height: 40px; min-width: 96px; }
+  .btn-pay { min-height: 58px; }
+  .step-btn { width: 60px; }
+  .unit-toggle button { width: 60px; }
+  .input-xl { min-height: 58px; }
+  .nav-item { padding: 14px 16px; }
+  .side-btn { padding: 12px 10px; }
+  .settings-tab { padding: 12px 14px; }
+  .check input { width: 22px; height: 22px; margin-top: 0; }
+  .switch { width: 46px; height: 26px; }
+  .switch span { border-radius: 13px; }
+  .switch span::after { width: 22px; height: 22px; }
+  .switch input:checked + span::after { transform: translateX(20px); }
+  .table th, .table td { padding: 10px; }
+  .modal-head { padding-top: 8px; padding-bottom: 8px; }
+  /* no physical keyboard: hide function-key hints */
+  kbd, .sb-keys, .sb-keys + .sb-sep { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
@@ -3401,6 +3439,8 @@ var qrcode = function() {
   };
 
   var App = {
+    // touch screen (tablet): do not pop up the on-screen keyboard unless the user taps a field
+    touch: !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches),
     pages: {},
     settings: Object.assign({}, DEFAULT_SETTINGS),
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
@@ -3424,6 +3464,12 @@ var qrcode = function() {
   App.num = function (v, fallback) {
     var n = parseFloat(String(v).replace(/,/g, ''));
     return isFinite(n) ? n : (fallback === undefined ? 0 : fallback);
+  };
+  /** Focus a field, except on touch screens where it would cover the screen with the keyboard. */
+  App.autoFocus = function (el) {
+    if (!el || App.touch) return;
+    el.focus();
+    if (el.select) el.select();
   };
   App.list = function (csv) {
     return String(csv || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
@@ -3517,7 +3563,7 @@ var qrcode = function() {
     requestAnimationFrame(function () {
       root.classList.add('in');
       var f = handle.el.querySelector('[autofocus]');
-      if (f) { f.focus(); if (f.select) f.select(); }
+      if (f && !(App.touch && f.hasAttribute('data-nokbd'))) { f.focus(); if (f.select) f.select(); }
     });
     return handle;
   };
@@ -4231,7 +4277,7 @@ var qrcode = function() {
 
     el.innerHTML =
       '<div class="cart-head">' +
-        '<div class="cart-title"><span class="muted small">Bill No.</span> <b id="b-token">-</b>' + (cart.heldId ? ' <span class="tag">Resumed</span>' : '') + '</div>' +
+        '<div class="cart-title"><span class="muted small">Bill No.</span> <b id="b-token">' + esc(ui.nextNo || '') + '</b>' + (cart.heldId ? ' <span class="tag">Resumed</span>' : '') + '</div>' +
         '<select class="input input-sm" id="b-otype" aria-label="Order type">' + types.map(function (x) {
           return '<option ' + (x === cart.orderType ? 'selected' : '') + '>' + esc(x) + '</option>';
         }).join('') + '</select>' +
@@ -4249,7 +4295,11 @@ var qrcode = function() {
         '<button class="btn btn-pay" data-pay ' + (n ? '' : 'disabled') + ' title="Take payment"><span>Pay</span><b>' + esc(App.money(t.total)) + '</b><kbd>F2</kbd></button>' +
       '</div>';
 
-    App.peekBillNo().then(function (no) { var tk = $('#b-token', root); if (tk) tk.textContent = (App.settings.billPrefix || '') + no; });
+    App.peekBillNo().then(function (no) {
+      ui.nextNo = (App.settings.billPrefix || '') + no;
+      var tk = $('#b-token', root);
+      if (tk) tk.textContent = ui.nextNo;
+    });
 
     $('#b-otype', el).addEventListener('change', function (e) { cart.orderType = e.target.value; persist(); });
     $('#b-close', el).addEventListener('click', function () { $('.billing', root).classList.remove('show-cart'); });
@@ -4408,11 +4458,11 @@ var qrcode = function() {
             st.mode = b.dataset.mode;
             update();
             var f = st.mode === 'amount' ? aIn : qIn;
-            setTimeout(function () { f.focus(); f.select(); }, 0);
+            setTimeout(function () { App.autoFocus(f); }, 0);
           });
         });
         $$('[data-unit]', el).forEach(function (b) {
-          b.addEventListener('click', function () { st.bigUnit = b.dataset.unit === 'big'; setQtyInput(); update(); qIn.focus(); });
+          b.addEventListener('click', function () { st.bigUnit = b.dataset.unit === 'big'; setQtyInput(); update(); App.autoFocus(qIn); });
         });
         $$('[data-q]', el).forEach(function (b) {
           b.addEventListener('click', function () {
@@ -4462,7 +4512,7 @@ var qrcode = function() {
         setQtyInput();
         if (aIn && st.amount) aIn.value = st.amount;
         update();
-        setTimeout(function () { var f = st.mode === 'amount' ? aIn : qIn; f.focus(); f.select(); }, 30);
+        setTimeout(function () { App.autoFocus(st.mode === 'amount' ? aIn : qIn); }, 30);
       }
     });
   }
@@ -4500,7 +4550,7 @@ var qrcode = function() {
       size: 'sm',
       body:
         '<div class="seg"><button class="seg-btn" data-dt="flat">' + esc(App.settings.currency) + ' Amount</button><button class="seg-btn" data-dt="percent">% Percent</button></div>' +
-        '<input id="d-v" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" value="' + (cart.discountValue || '') + '" placeholder="0" autofocus>' +
+        '<input id="d-v" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" value="' + (cart.discountValue || '') + '" placeholder="0" autofocus data-nokbd>' +
         '<div class="chips" id="d-chips"></div>' +
         '<p class="muted small">Bill subtotal: ' + esc(App.money(t.subtotal)) + '</p>',
       footer: '<button class="btn" data-remove-d>Remove</button><button class="btn btn-primary" data-ok>Apply</button>',
@@ -4522,7 +4572,7 @@ var qrcode = function() {
         }
         el.addEventListener('click', function (e) {
           var b = e.target.closest('[data-dt]');
-          if (b) { type = b.dataset.dt; draw(); input.focus(); }
+          if (b) { type = b.dataset.dt; draw(); App.autoFocus(input); }
           var c = e.target.closest('[data-dv]');
           if (c) { input.value = c.dataset.dv; apply(); }
         });
@@ -4677,7 +4727,7 @@ var qrcode = function() {
         }
         el.addEventListener('click', function (e) {
           var m = e.target.closest('[data-m]');
-          if (m) { st.method = m.dataset.m; draw(); if (st.method === 'cash') recv.focus(); if (st.method === 'due') $('#p-name', el).focus(); }
+          if (m) { st.method = m.dataset.m; draw(); if (st.method === 'cash') App.autoFocus(recv); if (st.method === 'due') $('#p-name', el).focus(); }
           var r = e.target.closest('[data-recv]');
           if (r) { st.received = Number(r.dataset.recv); recv.value = st.received; draw(); }
         });
@@ -4716,7 +4766,7 @@ var qrcode = function() {
           if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SUMMARY') { e.preventDefault(); finish(!!s.autoPrint); }
         });
         draw();
-        setTimeout(function () { recv.focus(); }, 30);
+        setTimeout(function () { App.autoFocus(recv); }, 30);
       }
     });
   }

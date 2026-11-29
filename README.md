@@ -18,6 +18,13 @@ Each item has a rate per kg, per 500 g, 250 g or 100 g, per litre, or per piece 
 
 Without installing anything, the same software also runs in Chrome or Edge: open `dist/FastFood-POS.html`. In this mode the data is stored in that browser.
 
+## Tablets
+
+- **Windows tablets** (Surface and similar): install the Windows app as above. Touch works, and buttons are enlarged automatically on touch screens.
+- **Android tablets and iPad**: the `.exe` does not run there; use the browser version. On these tablets it has to be opened from a web address (for example after uploading this folder to GitHub Pages, Vercel or any web hosting), not from a downloaded file. Open the address once in Chrome (Android) or Safari (iPad) with internet, then choose **Install app** or **Add to Home Screen**. After that it opens without internet and the data is stored on the tablet.
+- On touch screens the on-screen keyboard opens only when a field is tapped, so gram and amount buttons stay visible. In portrait, the bill opens as a full-screen panel from the **View bill** button.
+- **Printing from a tablet**: Android needs a print service for the receipt printer (usually the printer maker's app from the Play Store). iPad prints only to AirPrint printers; most small thermal printers are not AirPrint.
+
 ## Rates and quantities
 
 | Rate set in Products       | Customer asks for | Amount on the bill |

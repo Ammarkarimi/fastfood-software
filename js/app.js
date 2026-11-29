@@ -40,6 +40,8 @@
   };
 
   var App = {
+    // touch screen (tablet): do not pop up the on-screen keyboard unless the user taps a field
+    touch: !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches),
     pages: {},
     settings: Object.assign({}, DEFAULT_SETTINGS),
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
@@ -63,6 +65,12 @@
   App.num = function (v, fallback) {
     var n = parseFloat(String(v).replace(/,/g, ''));
     return isFinite(n) ? n : (fallback === undefined ? 0 : fallback);
+  };
+  /** Focus a field, except on touch screens where it would cover the screen with the keyboard. */
+  App.autoFocus = function (el) {
+    if (!el || App.touch) return;
+    el.focus();
+    if (el.select) el.select();
   };
   App.list = function (csv) {
     return String(csv || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
@@ -156,7 +164,7 @@
     requestAnimationFrame(function () {
       root.classList.add('in');
       var f = handle.el.querySelector('[autofocus]');
-      if (f) { f.focus(); if (f.select) f.select(); }
+      if (f && !(App.touch && f.hasAttribute('data-nokbd'))) { f.focus(); if (f.select) f.select(); }
     });
     return handle;
   };

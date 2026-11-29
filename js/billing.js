@@ -226,7 +226,7 @@
 
     el.innerHTML =
       '<div class="cart-head">' +
-        '<div class="cart-title"><span class="muted small">Bill No.</span> <b id="b-token">-</b>' + (cart.heldId ? ' <span class="tag">Resumed</span>' : '') + '</div>' +
+        '<div class="cart-title"><span class="muted small">Bill No.</span> <b id="b-token">' + esc(ui.nextNo || '') + '</b>' + (cart.heldId ? ' <span class="tag">Resumed</span>' : '') + '</div>' +
         '<select class="input input-sm" id="b-otype" aria-label="Order type">' + types.map(function (x) {
           return '<option ' + (x === cart.orderType ? 'selected' : '') + '>' + esc(x) + '</option>';
         }).join('') + '</select>' +
@@ -244,7 +244,11 @@
         '<button class="btn btn-pay" data-pay ' + (n ? '' : 'disabled') + ' title="Take payment"><span>Pay</span><b>' + esc(App.money(t.total)) + '</b><kbd>F2</kbd></button>' +
       '</div>';
 
-    App.peekBillNo().then(function (no) { var tk = $('#b-token', root); if (tk) tk.textContent = (App.settings.billPrefix || '') + no; });
+    App.peekBillNo().then(function (no) {
+      ui.nextNo = (App.settings.billPrefix || '') + no;
+      var tk = $('#b-token', root);
+      if (tk) tk.textContent = ui.nextNo;
+    });
 
     $('#b-otype', el).addEventListener('change', function (e) { cart.orderType = e.target.value; persist(); });
     $('#b-close', el).addEventListener('click', function () { $('.billing', root).classList.remove('show-cart'); });
@@ -403,11 +407,11 @@
             st.mode = b.dataset.mode;
             update();
             var f = st.mode === 'amount' ? aIn : qIn;
-            setTimeout(function () { f.focus(); f.select(); }, 0);
+            setTimeout(function () { App.autoFocus(f); }, 0);
           });
         });
         $$('[data-unit]', el).forEach(function (b) {
-          b.addEventListener('click', function () { st.bigUnit = b.dataset.unit === 'big'; setQtyInput(); update(); qIn.focus(); });
+          b.addEventListener('click', function () { st.bigUnit = b.dataset.unit === 'big'; setQtyInput(); update(); App.autoFocus(qIn); });
         });
         $$('[data-q]', el).forEach(function (b) {
           b.addEventListener('click', function () {
@@ -457,7 +461,7 @@
         setQtyInput();
         if (aIn && st.amount) aIn.value = st.amount;
         update();
-        setTimeout(function () { var f = st.mode === 'amount' ? aIn : qIn; f.focus(); f.select(); }, 30);
+        setTimeout(function () { App.autoFocus(st.mode === 'amount' ? aIn : qIn); }, 30);
       }
     });
   }
@@ -495,7 +499,7 @@
       size: 'sm',
       body:
         '<div class="seg"><button class="seg-btn" data-dt="flat">' + esc(App.settings.currency) + ' Amount</button><button class="seg-btn" data-dt="percent">% Percent</button></div>' +
-        '<input id="d-v" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" value="' + (cart.discountValue || '') + '" placeholder="0" autofocus>' +
+        '<input id="d-v" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" value="' + (cart.discountValue || '') + '" placeholder="0" autofocus data-nokbd>' +
         '<div class="chips" id="d-chips"></div>' +
         '<p class="muted small">Bill subtotal: ' + esc(App.money(t.subtotal)) + '</p>',
       footer: '<button class="btn" data-remove-d>Remove</button><button class="btn btn-primary" data-ok>Apply</button>',
@@ -517,7 +521,7 @@
         }
         el.addEventListener('click', function (e) {
           var b = e.target.closest('[data-dt]');
-          if (b) { type = b.dataset.dt; draw(); input.focus(); }
+          if (b) { type = b.dataset.dt; draw(); App.autoFocus(input); }
           var c = e.target.closest('[data-dv]');
           if (c) { input.value = c.dataset.dv; apply(); }
         });
@@ -672,7 +676,7 @@
         }
         el.addEventListener('click', function (e) {
           var m = e.target.closest('[data-m]');
-          if (m) { st.method = m.dataset.m; draw(); if (st.method === 'cash') recv.focus(); if (st.method === 'due') $('#p-name', el).focus(); }
+          if (m) { st.method = m.dataset.m; draw(); if (st.method === 'cash') App.autoFocus(recv); if (st.method === 'due') $('#p-name', el).focus(); }
           var r = e.target.closest('[data-recv]');
           if (r) { st.received = Number(r.dataset.recv); recv.value = st.received; draw(); }
         });
@@ -711,7 +715,7 @@
           if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SUMMARY') { e.preventDefault(); finish(!!s.autoPrint); }
         });
         draw();
-        setTimeout(function () { recv.focus(); }, 30);
+        setTimeout(function () { App.autoFocus(recv); }, 30);
       }
     });
   }

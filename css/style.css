@@ -625,6 +625,44 @@ textarea.input { resize: vertical; }
   .pay-qr, .qr-preview { flex-direction: column; align-items: flex-start; }
   #sb-storage, #sb-storage + .sb-sep { display: none; }
 }
+/* ------------------------------------------------------------------ touch screens (tablets) */
+@media (pointer: coarse) {
+  body { font-size: 15px; }
+  .btn { min-height: 44px; padding: 8px 14px; }
+  .btn-sm { min-height: 40px; }
+  .input, .input-sm { min-height: 44px; }
+  .search { min-height: 44px; }
+  .search input { height: 42px; }
+  .icon-btn { width: 42px; height: 42px; }
+  .tab { padding: 12px 18px; }
+  .chip { min-height: 44px; padding: 8px 14px; }
+  .chip-lg { min-height: 52px; padding: 10px 18px; font-size: 16px; }
+  .seg-btn { min-height: 46px; }
+  .pay-m { min-height: 50px; }
+  .tile { min-height: 100px; padding: 12px; }
+  .tile-name { font-size: 15px; }
+  .cart-cols, .line { grid-template-columns: minmax(0, 1fr) 128px 84px 42px; }
+  .line { padding: 8px 12px; }
+  .stepper button { width: 42px; height: 40px; }
+  .qty-chip { min-height: 40px; min-width: 96px; }
+  .btn-pay { min-height: 58px; }
+  .step-btn { width: 60px; }
+  .unit-toggle button { width: 60px; }
+  .input-xl { min-height: 58px; }
+  .nav-item { padding: 14px 16px; }
+  .side-btn { padding: 12px 10px; }
+  .settings-tab { padding: 12px 14px; }
+  .check input { width: 22px; height: 22px; margin-top: 0; }
+  .switch { width: 46px; height: 26px; }
+  .switch span { border-radius: 13px; }
+  .switch span::after { width: 22px; height: 22px; }
+  .switch input:checked + span::after { transform: translateX(20px); }
+  .table th, .table td { padding: 10px; }
+  .modal-head { padding-top: 8px; padding-bottom: 8px; }
+  /* no physical keyboard: hide function-key hints */
+  kbd, .sb-keys, .sb-keys + .sb-sep { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
