@@ -10,7 +10,7 @@
 
   function render(el) {
     root = el;
-    if (!ui.from) ui.from = ui.to = App.dateKey();
+    if (ui.preset) range(ui.preset); // presets follow the current date
     el.innerHTML =
       '<div class="page-head"><div><h1>Reports</h1></div>' +
         '<div class="head-actions"><button class="btn" id="r-csv">' + Icons.svg('download') + 'Item sales CSV</button><button class="btn btn-primary" id="r-print">' + Icons.svg('print') + 'Print summary</button></div></div>' +
@@ -38,9 +38,8 @@
     load();
   }
 
-  function preset(p) {
+  function range(p) {
     var t = App.dateKey();
-    ui.preset = p;
     if (p === 'today') ui.from = ui.to = t;
     else if (p === 'yesterday') ui.from = ui.to = App.addDays(t, -1);
     else if (p === '7') { ui.from = App.addDays(t, -6); ui.to = t; }
@@ -51,6 +50,11 @@
       first.setDate(0); // last day of previous month
       ui.to = App.dateKey(first); ui.from = ui.to.slice(0, 8) + '01';
     }
+  }
+
+  function preset(p) {
+    ui.preset = p;
+    range(p);
     Array.prototype.forEach.call(root.querySelectorAll('[data-preset]'), function (b) { b.classList.toggle('on', b.dataset.preset === p); });
     load();
   }

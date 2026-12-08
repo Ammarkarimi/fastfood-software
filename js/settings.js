@@ -83,7 +83,7 @@
         (desk ? '' : '<p class="muted small span-2">In the print dialog, select the receipt printer, set Margins to None and turn off Headers and footers.</p>')) +
 
       section('security', 'Owner PIN', 'With a PIN set, Products, Expenses, Reports, Settings and bill cancellation need the PIN. Billing and Orders stay open.',
-        '<div class="span-2 btn-row">' + (s.pin
+        '<div class="span-2 btn-row">' + (App.hasPin()
           ? '<button class="btn" id="s-pin">Change PIN</button><button class="btn btn-danger-ghost" id="s-pin-off">Remove PIN</button>'
           : '<button class="btn btn-primary" id="s-pin">Set PIN</button>') + '</div>') +
 
@@ -109,7 +109,7 @@
     var off = $('#s-pin-off', el);
     if (off) off.addEventListener('click', function () {
       App.confirm('Remove the owner PIN? Everyone will be able to open all screens.', { ok: 'Remove PIN', danger: true }).then(function (ok) {
-        if (ok) App.saveSettings({ pin: '' }).then(function () { App.toast('PIN removed'); App.refresh(); });
+        if (ok) App.clearPin().then(function () { App.toast('PIN removed'); App.refresh(); });
       });
     });
     drawQr();
@@ -166,7 +166,7 @@
         if (p2 === null) return;
         if (p1 !== p2) { App.toast('The PINs do not match.', 'warn'); return; }
         App.unlocked = true;
-        App.saveSettings({ pin: p1 }).then(function () { App.toast('PIN saved. Use "Lock owner screens" at the bottom of the menu to lock.', 'ok'); App.refresh(); });
+        App.setPin(p1).then(function () { App.toast('PIN saved. Use "Lock owner screens" at the bottom of the menu to lock.', 'ok'); App.refresh(); });
       });
     });
   }
@@ -229,15 +229,24 @@
       var dump;
       try { dump = JSON.parse(reader.result); } catch (err) { App.toast('The selected file is not a backup file.', 'warn'); return; }
       if (!dump || dump.app !== 'fastfood-pos' || !dump.data) { App.toast('The selected file is not a FastFood POS backup.', 'warn'); return; }
-      var d = dump.data;
-      App.confirm('Replace all current data with the backup from ' + (dump.exportedAt ? new Date(dump.exportedAt).toLocaleString() : 'this file') +
-        '? (' + (d.products || []).length + ' products, ' + (d.orders || []).length + ' bills)', { ok: 'Restore', danger: true, title: 'Restore backup' }).then(function (ok) {
+      var d = BackupCheck.clean(dump.data, App.DEFAULT_SETTINGS);
+      var when = new Date(dump.exportedAt);
+      App.confirm('Replace all current data with the backup from ' + (isNaN(when) ? 'this file' : when.toLocaleString()) +
+        '? (' + d.products.length + ' products, ' + d.orders.length + ' bills, ' + d.expenses.length + ' expenses' +
+        (d.skipped ? '; ' + d.skipped + ' damaged records will be skipped' : '') + ')', { ok: 'Restore', danger: true, title: 'Restore backup' }).then(function (ok) {
         if (!ok) return;
-        var chain = Promise.resolve();
-        DB.STORES.forEach(function (s) {
-          chain = chain.then(function () { return DB.clear(s); }).then(function () { return Array.isArray(d[s]) && d[s].length ? DB.putMany(s, d[s]) : null; });
-        });
-        chain.then(function () { DB.setKV('setupDone', true); App.toast('Backup restored', 'ok'); setTimeout(function () { location.reload(); }, 600); })
+        // The licence of this device is kept. A device without one takes only the code from the
+        // backup and must confirm it online, so a backup cannot carry an "already verified" state.
+        DB.getKV('licence', null).then(function (lic) {
+          lic = lic || {};
+          if (!lic.code && d.licenceCode) lic = { deviceId: lic.deviceId, code: d.licenceCode };
+          var chain = Promise.resolve();
+          DB.STORES.forEach(function (s) {
+            var rows = s === 'kv' ? d.kv : d[s];
+            chain = chain.then(function () { return DB.clear(s); }).then(function () { return rows.length ? DB.putMany(s, rows) : null; });
+          });
+          return chain.then(function () { return Promise.all([DB.setKV('licence', lic), DB.setKV('setupDone', true)]); });
+        }).then(function () { App.toast('Backup restored', 'ok'); setTimeout(function () { location.reload(); }, 600); })
           .catch(function (err) { App.toast('Restore failed: ' + (err && err.message), 'warn'); });
       });
     };

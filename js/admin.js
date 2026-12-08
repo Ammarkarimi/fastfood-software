@@ -184,7 +184,10 @@
     if (a === 'copy') {
       copy(s.code).then(function () { App.toast('Copied ' + s.code, 'ok'); });
     } else if (a === 'extend') {
-      run('extend', { code: s.code, months: 1 }, s.shopName + ': paid until ' + fmt(plusMonths(s.paidUntil >= st.data.today ? s.paidUntil : st.data.today, 1)));
+      if (st.busy) return; // a second click would add another month
+      st.busy = true;
+      var done = function () { st.busy = false; };
+      run('extend', { code: s.code, months: 1 }, s.shopName + ': paid until ' + fmt(plusMonths(s.paidUntil >= st.data.today ? s.paidUntil : st.data.today, 1))).then(done, done);
     } else if (a === 'block') {
       App.confirm('Block ' + s.shopName + '? Billing stops on their devices at the next licence check. They can still see old bills and take a backup.', { ok: 'Block', danger: true, title: 'Block shop' })
         .then(function (ok) { if (ok) run('block', { code: s.code }, s.shopName + ' blocked'); });
@@ -235,6 +238,7 @@
         });
         function save(e) {
           if (e) e.preventDefault();
+          if ($('#a-save', el).disabled) return; // Enter pressed twice: create one shop
           if (!f.reportValidity()) return;
           var p = { shopName: f.elements.shopName.value, phone: f.elements.phone.value, notes: f.elements.notes.value, paidUntil: f.elements.paidUntil.value };
           if (!isNew) p.code = s.code;
@@ -279,10 +283,13 @@
         '</form>',
       footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="a-vs">Save</button>',
       onOpen: function (el, h) {
+        var busy = false;
         function save(e) {
           if (e) e.preventDefault();
+          if (busy) return;
+          busy = true;
           var f = $('#a-v', el);
-          run('settings', { name: f.elements.name.value, phone: f.elements.phone.value }, 'Saved').then(function () { h.close(); });
+          run('settings', { name: f.elements.name.value, phone: f.elements.phone.value }, 'Saved').then(function () { h.close(); }, function () { busy = false; });
         }
         $('#a-vs', el).addEventListener('click', save);
         $('#a-v', el).addEventListener('submit', save);

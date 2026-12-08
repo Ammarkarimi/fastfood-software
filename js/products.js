@@ -68,7 +68,7 @@
       '<th>Item</th><th>Category</th><th>Code</th><th>Sold by</th><th class="num">Rate</th><th>Stock</th><th>Active</th><th></th></tr></thead><tbody>' +
       list.map(function (p) {
         return '<tr data-id="' + esc(p.id) + '" class="' + (p.active === false ? 'inactive' : '') + '">' +
-          '<td><span class="swatch-dot" style="--c:' + esc(p.color || '#c9a227') + '"></span><b>' + esc(p.name) + '</b></td>' +
+          '<td><span class="swatch-dot" style="--c:' + App.safeColor(p.color) + '"></span><b>' + esc(p.name) + '</b></td>' +
           '<td>' + esc(p.category || '-') + '</td>' +
           '<td>' + esc(p.code || '') + '</td>' +
           '<td>' + (p.type === 'weight' ? 'Weight' : p.type === 'volume' ? 'Volume' : 'Count') + '</td>' +
@@ -222,7 +222,9 @@
         });
         form.addEventListener('input', help);
 
+        var saving = false;
         function save(again) {
+          if (saving) return; // double click: create the item once
           if (!form.reportValidity()) return;
           var x = draft();
           var name = form.elements.name.value.trim();
@@ -242,6 +244,7 @@
             lowStock: Pricing.round2(App.num(form.elements.lowStock.value) * (measured ? 1000 : 1))
           });
           if (!prod.unit) delete prod.unit;
+          saving = true;
           App.saveProduct(prod).then(function () {
             App.toast((isNew ? 'Added ' : 'Saved ') + prod.name + ', ' + App.priceTag(prod) + (dup ? '. Another item has the same name.' : ''), dup ? 'warn' : 'ok');
             h.close();
@@ -296,11 +299,14 @@
       '</form>',
       footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" form="bp">Update prices</button>',
       onOpen: function (el, h) {
+        var busy = false;
         $('#bp', el).addEventListener('submit', function (e) {
           e.preventDefault();
+          if (busy) return; // apply the change only once
           var f = new FormData(e.target);
           var pct = App.num(f.get('pct')), r = Number(f.get('round')), cat = f.get('cat');
           if (!pct) return;
+          busy = true;
           var list = App.products.filter(function (p) { return !cat || p.category === cat; });
           list.forEach(function (p) {
             var v = p.price * (1 + pct / 100);

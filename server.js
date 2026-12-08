@@ -16,9 +16,15 @@ const types = {
 };
 
 const api = require('./server/handlers');
+// same security headers as the hosted version (vercel.json), so local testing shows CSP problems
+const HEADERS = {};
+try {
+  (require('./vercel.json').headers || []).filter((h) => h.source === '/(.*)').forEach((h) => h.headers.forEach((x) => { HEADERS[x.key] = x.value; }));
+} catch (e) { /* optional */ }
 
 http.createServer((req, res) => {
-  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  let p;
+  try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch (e) { res.writeHead(400); return res.end('Bad request'); }
   // licence API (same code as the Vercel functions in api/); data in .data/licences.json
   if (p === '/api/licence') return api.licence(req, res);
   if (p === '/api/admin') return api.admin(req, res);
@@ -28,7 +34,7 @@ http.createServer((req, res) => {
   if (!file.startsWith(root + path.sep) || file.includes(`${path.sep}.`)) { res.writeHead(403); return res.end('Forbidden'); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, Object.assign({ 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' }, HEADERS));
     res.end(data);
   });
 }).listen(port, () => console.log(`Fast Food POS running at http://localhost:${port}`));

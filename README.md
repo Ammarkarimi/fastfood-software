@@ -44,6 +44,17 @@ The admin password is the `ADMIN_PASSWORD` environment variable of the `fastfood
 
 The check runs in the app on the shop's device, so it stops normal use but cannot stop a technically skilled person who modifies the app.
 
+## Security notes
+
+- **Owner PIN** is stored as a salted hash (PBKDF2), not as text, so it is not readable in settings or backup files. After 5 wrong PINs the app waits 60 seconds before the next try.
+- **Admin panel**: after 10 wrong passwords from one address, the server refuses logins from that address for 15 minutes. Use a long password and change it if it has been shared.
+- **Licence server**: checks are read through a short cache, and a shop's record is written at most every 10 minutes (plus once a day), so repeated or fake checks cannot run up storage use.
+- **Backups**: a restored backup is checked record by record; damaged records are skipped. The licence state of the device is never taken from a backup, so a restored device confirms its licence online.
+- **CSV exports**: text that a spreadsheet would treat as a formula (starting with `=`, `+`, `-`, `@`) is prefixed with `'`.
+- **Website**: served with a strict Content-Security-Policy (scripts only from the app itself), no framing, and no camera, microphone or location access.
+- **Windows app**: the window cannot be navigated away from the app, only web, phone and mail links open outside it, developer tools are switched off in the installed app, and all device permissions are refused.
+- **Limits**: data is stored on the shop's device. A technically skilled person with access to the device can still change the stored data (in the browser version through the browser's developer tools). The Windows app makes this harder because its developer tools are switched off.
+
 ## Rates and quantities
 
 | Rate set in Products       | Customer asks for | Amount on the bill |

@@ -10,6 +10,11 @@ const TZ = process.env.LICENCE_TIMEZONE || 'Asia/Kolkata';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0, 1
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DEVICES = 20;
+// A new device is recorded at most this often per shop (the first check of each day always is),
+// so a leaked code cannot be used to force endless storage writes.
+const DEVICE_WRITE_GAP_MS = 10 * 60 * 1000;
+const DEVICE_ID_RE = /^[A-Za-z0-9]{8,64}$/;
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 function emptyData() {
   return { version: 1, shops: {}, settings: { vendor: { name: '', phone: '' } } };
@@ -77,13 +82,15 @@ function check(data, body, now) {
   }
   const status = statusOf(shop, today);
   let changed = false;
-  const deviceId = text(body.deviceId, 64);
+  const deviceId = DEVICE_ID_RE.test(String(body.deviceId || '')) ? String(body.deviceId) : '';
   const iso = new Date(now).toISOString();
-  if (!shop.lastSeenAt || shop.lastSeenAt.slice(0, 10) !== iso.slice(0, 10)) { shop.lastSeenAt = iso; changed = true; }
-  if (deviceId) {
-    shop.devices = shop.devices || {};
-    const dev = shop.devices[deviceId];
-    if (!dev || dev.lastSeenAt.slice(0, 10) !== iso.slice(0, 10)) {
+  const newDay = !shop.lastSeenAt || shop.lastSeenAt.slice(0, 10) !== iso.slice(0, 10);
+  if (newDay) { shop.lastSeenAt = iso; changed = true; }
+  const lastWrite = shop.lastWriteAt ? Date.parse(shop.lastWriteAt) : 0;
+  if (deviceId && (newDay || now - lastWrite >= DEVICE_WRITE_GAP_MS)) {
+    if (!shop.devices || typeof shop.devices !== 'object') shop.devices = {};
+    const dev = own(shop.devices, deviceId) ? shop.devices[deviceId] : null;
+    if (!dev || String(dev.lastSeenAt || '').slice(0, 10) !== iso.slice(0, 10)) {
       shop.devices[deviceId] = { lastSeenAt: iso, platform: text(body.platform, 20), shopName: text(body.shopName, 80) };
       const ids = Object.keys(shop.devices);
       if (ids.length > MAX_DEVICES) {
@@ -93,6 +100,7 @@ function check(data, body, now) {
       changed = true;
     }
   }
+  if (changed) shop.lastWriteAt = iso;
   return {
     changed,
     result: {

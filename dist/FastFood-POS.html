@@ -3254,6 +3254,161 @@ var qrcode = function() {
 </script>
   <script>
 /*
+ * Cleans a backup file before it is restored: keeps only well-formed records and known
+ * fields, so a damaged or hand-edited file cannot break the app or inject odd values.
+ * Licence state is never taken from a backup (see settings.js restore()).
+ * Works in the browser (window.BackupCheck) and in Node for tests.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./pricing.js'));
+  else root.BackupCheck = factory(root.Pricing);
+})(typeof self !== 'undefined' ? self : this, function (Pricing) {
+  'use strict';
+
+  var TYPES = ['weight', 'count', 'volume'];
+  var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+  function str(v, max) { return typeof v === 'string' ? v.slice(0, max || 200) : (typeof v === 'number' && isFinite(v) ? String(v).slice(0, max || 200) : ''); }
+  function num(v, def) { var n = Number(v); return typeof v !== 'boolean' && v !== null && v !== '' && isFinite(n) ? n : (def === undefined ? 0 : def); }
+  function bool(v, def) { return typeof v === 'boolean' ? v : !!def; }
+  function obj(v) { return v && typeof v === 'object' && !Array.isArray(v); }
+  function oneOf(v, list, def) { return list.indexOf(v) >= 0 ? v : def; }
+  function color(c) { return /^#[0-9a-f]{6}$/i.test(String(c || '')) ? c : '#c9a227'; }
+  function dateKey(t) { var d = new Date(t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+
+  function unitAndPer(type, unit, per) {
+    if (type === 'count') return { unit: Pricing.COUNT_UNITS[unit] ? unit : 'piece', per: 1 };
+    var bases = type === 'weight' ? Pricing.WEIGHT_BASES : Pricing.VOLUME_BASES;
+    return { unit: undefined, per: bases.indexOf(Number(per)) >= 0 ? Number(per) : 1000 };
+  }
+
+  function product(p) {
+    if (!obj(p) || !str(p.id, 64) || !str(p.name, 80).trim()) return null;
+    var type = oneOf(p.type, TYPES, 'count');
+    var up = unitAndPer(type, p.unit, p.per);
+    var out = {
+      id: str(p.id, 64), name: str(p.name, 80).trim(), category: str(p.category, 40), code: str(p.code, 12),
+      type: type, per: up.per, price: Math.max(0, num(p.price)), color: color(p.color),
+      active: p.active !== false, trackStock: bool(p.trackStock), stock: num(p.stock), lowStock: Math.max(0, num(p.lowStock)),
+      sort: num(p.sort), createdAt: num(p.createdAt, Date.now()), updatedAt: num(p.updatedAt, Date.now())
+    };
+    if (up.unit) out.unit = up.unit;
+    return out;
+  }
+
+  function line(it) {
+    if (!obj(it) || !str(it.name, 80)) return null;
+    var type = oneOf(it.type, TYPES, 'count');
+    var up = unitAndPer(type, it.unit, it.per);
+    var qty = num(it.qty);
+    if (!(qty > 0)) return null;
+    return {
+      productId: str(it.productId, 100), name: str(it.name, 80), type: type, per: up.per, unit: up.unit || 'piece',
+      price: Math.max(0, num(it.price)), qty: qty, amount: Math.max(0, num(it.amount)), note: str(it.note, 60),
+      lineId: str(it.lineId, 40) || undefined, byAmount: bool(it.byAmount)
+    };
+  }
+
+  function lines(arr) { return Array.isArray(arr) ? arr.map(line).filter(Boolean) : []; }
+
+  function order(o) {
+    if (!obj(o) || !str(o.id, 64)) return null;
+    var createdAt = num(o.createdAt, NaN);
+    if (!isFinite(createdAt) || createdAt <= 0) return null;
+    var items = lines(o.items);
+    if (!items.length) return null;
+    var status = oneOf(o.status, ['paid', 'due', 'cancelled'], 'paid');
+    var out = {
+      id: str(o.id, 64), billNo: typeof o.billNo === 'number' ? o.billNo : str(o.billNo, 20), serial: num(o.serial),
+      createdAt: createdAt, day: DATE_RE.test(o.day) ? o.day : dateKey(createdAt), items: items,
+      subtotal: num(o.subtotal), discountType: oneOf(o.discountType, ['flat', 'percent'], 'flat'), discountValue: Math.max(0, num(o.discountValue)),
+      discount: Math.max(0, num(o.discount)), taxRate: Math.max(0, num(o.taxRate)), taxInclusive: bool(o.taxInclusive, true),
+      taxLabel: str(o.taxLabel, 20), tax: Math.max(0, num(o.tax)), roundOff: num(o.roundOff), total: num(o.total),
+      payment: oneOf(o.payment, ['cash', 'upi', 'card', 'due'], 'cash'), status: status,
+      cashReceived: Math.max(0, num(o.cashReceived)), change: num(o.change),
+      customerName: str(o.customerName, 80), customerPhone: str(o.customerPhone, 20), orderType: str(o.orderType, 30), note: str(o.note, 200)
+    };
+    if (o.paidAt) out.paidAt = num(o.paidAt);
+    if (o.cancelledAt) out.cancelledAt = num(o.cancelledAt);
+    return out;
+  }
+
+  function expense(x) {
+    if (!obj(x) || !str(x.id, 64) || !DATE_RE.test(x.date)) return null;
+    return { id: str(x.id, 64), date: x.date, amount: Math.max(0, num(x.amount)), category: str(x.category, 40), method: str(x.method, 20), note: str(x.note, 200), createdAt: num(x.createdAt, Date.now()) };
+  }
+
+  function cart(c) {
+    if (!obj(c)) return null;
+    return {
+      items: lines(c.items), discountType: oneOf(c.discountType, ['flat', 'percent'], 'flat'), discountValue: Math.max(0, num(c.discountValue)),
+      customerName: str(c.customerName, 80), customerPhone: str(c.customerPhone, 20), note: str(c.note, 200),
+      orderType: str(c.orderType, 30), heldId: str(c.heldId, 64) || null
+    };
+  }
+
+  function settings(s, defaults) {
+    var out = {};
+    if (!obj(s)) return out;
+    Object.keys(defaults).forEach(function (k) {
+      if (!(k in s)) return;
+      var d = defaults[k], v = s[k];
+      if (typeof d === 'string' && typeof v === 'string') out[k] = v.slice(0, 500);
+      else if (typeof d === 'number' && typeof v === 'number' && isFinite(v)) out[k] = v;
+      else if (typeof d === 'boolean' && typeof v === 'boolean') out[k] = v;
+    });
+    if (out.pin && !/^\d{4,8}$/.test(out.pin)) delete out.pin;
+    if (out.pinHash && !/^pbkdf2\$\d+\$[0-9a-f]{32}\$[0-9a-f]{64}$/.test(out.pinHash)) delete out.pinHash;
+    return out;
+  }
+
+  /**
+   * Returns { products, orders, expenses, kv, skipped } ready for the database.
+   * `defaults` is App.DEFAULT_SETTINGS. The licence and device id are not included.
+   */
+  function clean(data, defaults) {
+    data = obj(data) ? data : {};
+    var skipped = 0;
+    function each(arr, fn) {
+      if (!Array.isArray(arr)) return [];
+      var out = [], seen = {};
+      arr.forEach(function (x) { var r = fn(x); if (r && !seen[r.id]) { seen[r.id] = 1; out.push(r); } else skipped++; });
+      return out;
+    }
+    var products = each(data.products, product);
+    var orders = each(data.orders, order);
+    var expenses = each(data.expenses, expense);
+    var kv = [];
+    (Array.isArray(data.kv) ? data.kv : []).forEach(function (e) {
+      if (!obj(e)) return;
+      var v = e.value;
+      switch (e.key) {
+        case 'settings': kv.push({ key: 'settings', value: settings(v, defaults) }); break;
+        case 'held':
+          if (Array.isArray(v)) kv.push({ key: 'held', value: v.filter(obj).map(function (h) {
+            var c = cart(h.cart);
+            return c && c.items.length ? { id: str(h.id, 64) || String(Math.random()).slice(2), label: str(h.label, 60), createdAt: num(h.createdAt, Date.now()), total: num(h.total), cart: c } : null;
+          }).filter(Boolean) });
+          break;
+        case 'cart': { var c = cart(v); if (c) kv.push({ key: 'cart', value: c }); break; }
+        case 'counter':
+          if (obj(v)) kv.push({ key: 'counter', value: { day: DATE_RE.test(v.day) ? v.day : '', n: Math.max(0, Math.floor(num(v.n))), total: Math.max(0, Math.floor(num(v.total))) } });
+          break;
+        case 'setupDone': kv.push({ key: 'setupDone', value: v === true }); break;
+        case 'lastOrderId': if (typeof v === 'string') kv.push({ key: 'lastOrderId', value: v.slice(0, 64) }); break;
+        default: break; // licence and anything unknown are ignored
+      }
+    });
+    var lic = (Array.isArray(data.kv) ? data.kv : []).filter(function (e) { return obj(e) && e.key === 'licence' && obj(e.value); })[0];
+    return { products: products, orders: orders, expenses: expenses, kv: kv, skipped: skipped, licenceCode: lic ? str(lic.value.code, 20) : '' };
+  }
+
+  return { clean: clean };
+});
+
+</script>
+  <script>
+/*
  * Storage layer. Everything is kept on this device, in the browser's IndexedDB.
  * If IndexedDB is unavailable (some browsers block it for files opened from disk),
  * it falls back to localStorage with the same API.
@@ -3467,7 +3622,8 @@ var qrcode = function() {
     defaultOrderType: 'Takeaway',
     orderTypes: 'Takeaway, Dine-in, Parcel, Delivery',
     theme: 'auto',               // 'auto' | 'light' | 'dark'
-    pin: '',                     // owner PIN (empty = no lock)
+    pin: '',                     // legacy plain PIN (converted to pinHash at start-up)
+    pinHash: '',                 // owner PIN, salted PBKDF2 hash (empty = no lock)
     silentPrint: false,          // desktop app: print straight to the printer
     printerName: '',             // desktop app: '' = system default printer
     lastBackupAt: 0
@@ -3506,6 +3662,8 @@ var qrcode = function() {
     el.focus();
     if (el.select) el.select();
   };
+  /** Only #rrggbb colours reach a style attribute (backup files can contain anything). */
+  App.safeColor = function (c) { return /^#[0-9a-f]{6}$/i.test(String(c || '')) ? c : '#c9a227'; };
   App.list = function (csv) {
     return String(csv || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
   };
@@ -3647,8 +3805,47 @@ var qrcode = function() {
   };
 
   /** Owner PIN gate. Resolves true if no PIN is set, already unlocked, or the right PIN is entered. */
+  // ---------------------------------------------------------------- owner PIN
+  // The PIN is stored as a salted hash, so it is not readable in settings or backup files.
+  var PIN_ITER = 100000;
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return (b < 16 ? '0' : '') + b.toString(16); }).join(''); }
+  function canHash() { return !!(window.crypto && window.crypto.subtle && window.TextEncoder); }
+  function pbkdf2(pin, saltHex) {
+    var enc = new TextEncoder();
+    var salt = new Uint8Array(saltHex.match(/../g).map(function (h) { return parseInt(h, 16); }));
+    return crypto.subtle.importKey('raw', enc.encode(String(pin)), 'PBKDF2', false, ['deriveBits']).then(function (key) {
+      return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: PIN_ITER }, key, 256);
+    }).then(hex);
+  }
+  App.hasPin = function () { return !!(App.settings.pinHash || App.settings.pin); };
+  /** Save a new owner PIN (hashed when the browser allows it). */
+  App.setPin = function (pin) {
+    if (!canHash()) return App.saveSettings({ pin: String(pin), pinHash: '' });
+    var salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+    return pbkdf2(pin, salt).then(function (h) { return App.saveSettings({ pinHash: 'pbkdf2$' + PIN_ITER + '$' + salt + '$' + h, pin: '' }); });
+  };
+  App.clearPin = function () { App.unlocked = false; return App.saveSettings({ pin: '', pinHash: '' }); };
+  function checkPin(input) {
+    var ph = App.settings.pinHash;
+    if (ph && canHash()) {
+      var parts = ph.split('$');
+      if (parts.length === 4 && parts[0] === 'pbkdf2') return pbkdf2(input, parts[2]).then(function (h) { return h === parts[3]; });
+      return Promise.resolve(false);
+    }
+    return Promise.resolve(!!App.settings.pin && String(input) === String(App.settings.pin));
+  }
+  // too many wrong PINs: wait before the next try (kept across reloads)
+  var PIN_MAX_TRIES = 5, PIN_WAIT_MS = 60000;
+  function pinLock(v) {
+    try {
+      if (v === undefined) return JSON.parse(localStorage.getItem('ffpos:pinlock') || '{"n":0,"until":0}');
+      localStorage.setItem('ffpos:pinlock', JSON.stringify(v));
+    } catch (e) { /* storage blocked */ }
+    return v || { n: 0, until: 0 };
+  }
+
   App.requirePin = function (reason) {
-    if (!App.settings.pin || App.unlocked) return Promise.resolve(true);
+    if (!App.hasPin() || App.unlocked) return Promise.resolve(true);
     return new Promise(function (resolve) {
       var done = false;
       App.modal({
@@ -3659,14 +3856,28 @@ var qrcode = function() {
           '<p class="field-error" hidden>Wrong PIN, try again.</p>',
         footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" data-ok>Unlock</button>',
         onOpen: function (el, h) {
-          var input = el.querySelector('input');
+          var input = el.querySelector('input'), err = el.querySelector('.field-error'), busy = false;
           function check(e) {
             if (e) e.preventDefault();
-            if (input.value === String(App.settings.pin)) {
-              App.unlocked = true; done = true; h.close(); updateLockBtn(); resolve(true);
-            } else {
-              el.querySelector('.field-error').hidden = false; input.value = ''; input.focus();
+            if (busy || done) return;
+            var lock = pinLock();
+            if (lock.until > Date.now()) {
+              err.textContent = 'Too many wrong PINs. Try again in ' + Math.ceil((lock.until - Date.now()) / 1000) + ' seconds.';
+              err.hidden = false; return;
             }
+            busy = true;
+            checkPin(input.value).then(function (ok) {
+              busy = false;
+              if (ok) {
+                pinLock({ n: 0, until: 0 });
+                App.unlocked = true; done = true; h.close(); updateLockBtn(); resolve(true);
+                return;
+              }
+              var n = (lock.n || 0) + 1;
+              pinLock({ n: n >= PIN_MAX_TRIES ? 0 : n, until: n >= PIN_MAX_TRIES ? Date.now() + PIN_WAIT_MS : 0 });
+              err.textContent = n >= PIN_MAX_TRIES ? 'Too many wrong PINs. Try again in ' + (PIN_WAIT_MS / 1000) + ' seconds.' : 'Wrong PIN, try again.';
+              err.hidden = false; input.value = ''; input.focus();
+            });
           }
           el.querySelector('[data-ok]').addEventListener('click', check);
           el.querySelector('[data-form]').addEventListener('submit', check);
@@ -3679,7 +3890,7 @@ var qrcode = function() {
   function updateLockBtn() {
     var b = App.$('#lock-btn');
     if (!b) return;
-    b.hidden = !App.settings.pin;
+    b.hidden = !App.hasPin();
     b.innerHTML = Icons.svg(App.unlocked ? 'unlock' : 'lock') + '<span>' + (App.unlocked ? 'Lock owner screens' : 'Owner screens locked') + '</span>';
     b.title = App.unlocked ? 'Lock Products, Reports and Settings' : 'Enter the owner PIN to unlock';
   }
@@ -3852,7 +4063,9 @@ var qrcode = function() {
     if (!m && (e.ctrlKey || e.metaKey) && !e.altKey && /^[1-6]$/.test(e.key)) {
       e.preventDefault(); App.go(NAV[Number(e.key) - 1].id); return;
     }
-    if (!m && App.current && App.pages[App.current].onKey) App.pages[App.current].onKey(e);
+    // no page shortcuts (F2 pay, F4 hold ...) while the page is replaced by the licence screen
+    var gated = window.Licence && Licence.GATED.indexOf(App.current) >= 0 && Licence.locked();
+    if (!m && !gated && App.current && App.pages[App.current].onKey) App.pages[App.current].onKey(e);
   });
 
   // ---------------------------------------------------------------- first run
@@ -3877,8 +4090,11 @@ var qrcode = function() {
       footer: '<button class="btn btn-primary" data-ok>Continue</button>',
       onOpen: function (el, h) {
         var form = el.querySelector('#welcome-form');
+        var started = false;
         function finish(e) {
           if (e) e.preventDefault();
+          if (started) return; // load the sample menu only once
+          started = true;
           var f = new FormData(form);
           var sample = f.get('menu') !== 'empty';
           var patch = { phone: (f.get('phone') || '').trim(), gstin: (f.get('gstin') || '').trim(), address: (f.get('address') || '').trim() };
@@ -3932,6 +4148,8 @@ var qrcode = function() {
       // earlier defaults
       if (App.settings.footer === 'Thank you! Visit again \ud83d\ude4f') App.settings.footer = DEFAULT_SETTINGS.footer;
       if (App.settings.tagline === 'Fresh & Hot') App.settings.tagline = '';
+      // PIN saved by an older version in plain text: store it hashed
+      if (App.settings.pin && !App.settings.pinHash && window.crypto && crypto.subtle) App.setPin(App.settings.pin);
       App.products = r[1] || [];
       App.held = r[2] || [];
       setupDone = !!r[3];
@@ -4060,7 +4278,9 @@ var qrcode = function() {
     if (s.status === 'blocked') return Object.assign(base, { mode: 'locked', reason: 'blocked' });
     if (s.status === 'invalid') return Object.assign(base, { mode: 'locked', reason: 'invalid' });
     if (s.status === 'expired' || (s.paidUntil && s.paidUntil < today)) return Object.assign(base, { mode: 'locked', reason: 'expired' });
-    if (!s.lastVerifiedAt || Date.now() - s.lastVerifiedAt > GRACE_DAYS * 864e5) return Object.assign(base, { mode: 'locked', reason: 'unverified' });
+    // a check time in the future (clock moved back, or edited data) does not count as verified
+    var since = Date.now() - (Number(s.lastVerifiedAt) || 0);
+    if (!s.lastVerifiedAt || since > GRACE_DAYS * 864e5 || since < -864e5) return Object.assign(base, { mode: 'locked', reason: 'unverified' });
     return Object.assign(base, { mode: daysLeft !== null && daysLeft <= 5 ? 'warn' : 'ok' });
   };
 
@@ -4354,7 +4574,6 @@ var qrcode = function() {
   var cart = emptyCart();
   var ui = { cat: 'All', q: '', lastOrder: null };
   var root = null;
-  var saveTimer = null;
 
   function emptyCart() {
     return {
@@ -4364,10 +4583,8 @@ var qrcode = function() {
     };
   }
 
-  function persist() {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () { DB.setKV('cart', cart); }, 250);
-  }
+  // saved on every change, so an open bill survives the app being closed
+  function persist() { DB.setKV('cart', cart); }
 
   function totals() {
     var s = App.settings;
@@ -4504,7 +4721,7 @@ var qrcode = function() {
       if (st <= 0) badge = '<span class="stock-badge out">Out of stock</span>';
       else if (p.lowStock && st <= p.lowStock) badge = '<span class="stock-badge low">' + esc(Pricing.formatQty(p.type, st, p.unit)) + ' left</span>';
     }
-    return '<button class="tile" data-id="' + esc(p.id) + '" style="--tile:' + esc(p.color || '#c9a227') + '">' +
+    return '<button class="tile" data-id="' + esc(p.id) + '" style="--tile:' + App.safeColor(p.color) + '">' +
       (p.code ? '<span class="tile-code">' + esc(p.code) + '</span>' : '') +
       '<span class="tile-name">' + esc(p.name) + '</span>' +
       '<span class="tile-foot"><span class="tile-price">' + esc(App.money(p.price, { auto: true })) + '</span><span class="tile-unit">/ ' + esc(Pricing.perLabel(p)) + '</span></span>' +
@@ -4665,7 +4882,7 @@ var qrcode = function() {
 
     var body =
       '<div class="qm">' +
-        '<div class="qm-head" style="--tile:' + esc(p.color || '#c9a227') + '">' +
+        '<div class="qm-head" style="--tile:' + App.safeColor(p.color) + '">' +
           '<div class="qm-name">' + esc(p.name) + '</div><div class="muted">Rate ' + esc(App.priceTag(p)) +
             (measured && Pricing.baseOf(p) !== 100 ? ' (' + esc(App.money(Pricing.amountFor(p, 100))) + ' per 100 ' + small + ')' : '') + '</div>' +
         '</div>' +
@@ -4783,6 +5000,7 @@ var qrcode = function() {
         $('#qm-note', el).addEventListener('input', function (e) { st.note = e.target.value.trim(); });
 
         function submit() {
+          if (h.closed) return; // Enter pressed twice
           var c = current();
           if (!(c.qty > 0 && c.amount > 0)) return;
           if (line) {
@@ -4822,6 +5040,7 @@ var qrcode = function() {
       onOpen: function (el, h) {
         $('#ci', el).addEventListener('submit', function (e) {
           e.preventDefault();
+          if (h.closed) return;
           var f = new FormData(e.target);
           var price = App.num(f.get('price')), qty = App.num(f.get('qty'), 1);
           var name = String(f.get('name') || '').trim();
@@ -5025,7 +5244,9 @@ var qrcode = function() {
         });
         recv.addEventListener('input', function () { st.received = Math.max(0, App.num(recv.value)); draw(); });
 
+        var saving = false;
         function finish(print) {
+          if (saving) return; // double click or Enter pressed twice: save only one bill
           var err = $('#p-err', el);
           var name = $('#p-name', el).value.trim();
           if (st.method === 'due' && !name) {
@@ -5040,6 +5261,7 @@ var qrcode = function() {
           cart.orderType = $('#p-type', el).value;
           cart.note = $('#p-note', el).value.trim();
           $('#p-save', el).disabled = $('#p-print', el).disabled = true;
+          saving = true;
           saveOrder(st, t).then(function (order) {
             h.close();
             if (print) Receipt.print(order);
@@ -5050,6 +5272,7 @@ var qrcode = function() {
             console.error(e2);
             err.textContent = 'Could not save the bill: ' + (e2 && e2.message); err.hidden = false;
             $('#p-save', el).disabled = $('#p-print', el).disabled = false;
+            saving = false;
           });
         }
         $('#p-save', el).addEventListener('click', function () { finish(false); });
@@ -5214,7 +5437,7 @@ var qrcode = function() {
       '<th>Item</th><th>Category</th><th>Code</th><th>Sold by</th><th class="num">Rate</th><th>Stock</th><th>Active</th><th></th></tr></thead><tbody>' +
       list.map(function (p) {
         return '<tr data-id="' + esc(p.id) + '" class="' + (p.active === false ? 'inactive' : '') + '">' +
-          '<td><span class="swatch-dot" style="--c:' + esc(p.color || '#c9a227') + '"></span><b>' + esc(p.name) + '</b></td>' +
+          '<td><span class="swatch-dot" style="--c:' + App.safeColor(p.color) + '"></span><b>' + esc(p.name) + '</b></td>' +
           '<td>' + esc(p.category || '-') + '</td>' +
           '<td>' + esc(p.code || '') + '</td>' +
           '<td>' + (p.type === 'weight' ? 'Weight' : p.type === 'volume' ? 'Volume' : 'Count') + '</td>' +
@@ -5368,7 +5591,9 @@ var qrcode = function() {
         });
         form.addEventListener('input', help);
 
+        var saving = false;
         function save(again) {
+          if (saving) return; // double click: create the item once
           if (!form.reportValidity()) return;
           var x = draft();
           var name = form.elements.name.value.trim();
@@ -5388,6 +5613,7 @@ var qrcode = function() {
             lowStock: Pricing.round2(App.num(form.elements.lowStock.value) * (measured ? 1000 : 1))
           });
           if (!prod.unit) delete prod.unit;
+          saving = true;
           App.saveProduct(prod).then(function () {
             App.toast((isNew ? 'Added ' : 'Saved ') + prod.name + ', ' + App.priceTag(prod) + (dup ? '. Another item has the same name.' : ''), dup ? 'warn' : 'ok');
             h.close();
@@ -5442,11 +5668,14 @@ var qrcode = function() {
       '</form>',
       footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" form="bp">Update prices</button>',
       onOpen: function (el, h) {
+        var busy = false;
         $('#bp', el).addEventListener('submit', function (e) {
           e.preventDefault();
+          if (busy) return; // apply the change only once
           var f = new FormData(e.target);
           var pct = App.num(f.get('pct')), r = Number(f.get('round')), cat = f.get('cat');
           if (!pct) return;
+          busy = true;
           var list = App.products.filter(function (p) { return !cat || p.category === cat; });
           list.forEach(function (p) {
             var v = p.price * (1 + pct / 100);
@@ -5473,12 +5702,12 @@ var qrcode = function() {
 (function () {
   'use strict';
   var esc = App.esc, $ = App.$;
-  var ui = { from: null, to: null, q: '', status: 'all', pay: 'all' };
+  var ui = { from: null, to: null, q: '', status: 'all', pay: 'all', preset: 'today' };
   var root = null, orders = [];
 
   function render(el) {
     root = el;
-    if (!ui.from) { ui.from = ui.to = App.dateKey(); }
+    if (ui.preset) range(ui.preset); // "Today" stays today when the app is left open overnight
     el.innerHTML =
       '<div class="page-head"><div><h1>Orders</h1></div>' +
         '<div class="head-actions"><button class="btn" id="o-csv">' + Icons.svg('download') + 'Export CSV</button></div></div>' +
@@ -5509,8 +5738,8 @@ var qrcode = function() {
       var row = e.target.closest('[data-oid]');
       if (row) { var o = orders.find(function (x) { return x.id === row.dataset.oid; }); if (o) openOrder(o); }
     });
-    $('#o-from', el).addEventListener('change', function (e) { ui.from = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.to = ui.from; load(); });
-    $('#o-to', el).addEventListener('change', function (e) { ui.to = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.from = ui.to; load(); });
+    $('#o-from', el).addEventListener('change', function (e) { ui.preset = ''; ui.from = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.to = ui.from; load(); });
+    $('#o-to', el).addEventListener('change', function (e) { ui.preset = ''; ui.to = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.from = ui.to; load(); });
     $('#o-status', el).addEventListener('change', function (e) { ui.status = e.target.value; draw(); });
     $('#o-pay', el).addEventListener('change', function (e) { ui.pay = e.target.value; draw(); });
     $('#o-q', el).addEventListener('input', function (e) { ui.q = e.target.value; draw(); });
@@ -5520,14 +5749,19 @@ var qrcode = function() {
 
   function opt(v, label, cur) { return '<option value="' + v + '" ' + (v === cur ? 'selected' : '') + '>' + esc(label) + '</option>'; }
 
-  function preset(p) {
+  function range(p) {
     var today = App.dateKey();
-    ui.status = 'all';
     if (p === 'today') ui.from = ui.to = today;
     else if (p === 'yesterday') ui.from = ui.to = App.addDays(today, -1);
     else if (p === '7') { ui.from = App.addDays(today, -6); ui.to = today; }
     else if (p === 'month') { ui.from = today.slice(0, 8) + '01'; ui.to = today; }
-    else if (p === 'due') { ui.from = '2000-01-01'; ui.to = today; ui.status = 'due'; }
+    else if (p === 'due') { ui.from = '2000-01-01'; ui.to = today; }
+  }
+
+  function preset(p) {
+    ui.preset = p;
+    range(p);
+    ui.status = p === 'due' ? 'due' : 'all';
     $('#o-status', root).value = ui.status;
     load();
   }
@@ -5649,7 +5883,10 @@ var qrcode = function() {
   // ------------------------------------------------------------------ CSV
   function csvCell(v) {
     var s = String(v == null ? '' : v);
-    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    // Text that Excel would run as a formula (=, +, -, @ ...) is prefixed with ' so it stays text.
+    // Real numbers (also negative ones) are left alone.
+    if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   App.downloadFile = function (name, content, type) {
     var blob = new Blob([content], { type: type || 'text/plain' });
@@ -5714,20 +5951,24 @@ var qrcode = function() {
         '</div>' +
       '</div>';
 
+    var busy = false;
     $('#e-form', el).addEventListener('submit', function (e) {
       e.preventDefault();
+      if (busy) return; // Enter pressed twice
       var f = new FormData(e.target);
       var amt = App.num(f.get('amount'));
       if (!(amt > 0)) return;
+      busy = true;
       var x = { id: App.uid(), date: f.get('date') || App.dateKey(), amount: Pricing.round2(amt), category: f.get('category'), method: f.get('method'), note: String(f.get('note') || '').trim(), createdAt: Date.now() };
       DB.put('expenses', x).then(function () {
+        busy = false;
         App.toast('Expense saved: ' + App.money(x.amount), 'ok');
         e.target.elements.amount.value = ''; e.target.elements.note.value = '';
         e.target.elements.amount.focus();
         if (x.date < ui.from) ui.from = x.date;
         if (x.date > ui.to) ui.to = x.date;
         load();
-      });
+      }).catch(function (err) { busy = false; App.toast('Could not save the expense: ' + (err && err.message), 'warn'); });
     });
     $('#e-from', el).addEventListener('change', function (e) { ui.from = e.target.value || ui.from; load(); });
     $('#e-to', el).addEventListener('change', function (e) { ui.to = e.target.value || ui.to; load(); });
@@ -5792,7 +6033,7 @@ var qrcode = function() {
 
   function render(el) {
     root = el;
-    if (!ui.from) ui.from = ui.to = App.dateKey();
+    if (ui.preset) range(ui.preset); // presets follow the current date
     el.innerHTML =
       '<div class="page-head"><div><h1>Reports</h1></div>' +
         '<div class="head-actions"><button class="btn" id="r-csv">' + Icons.svg('download') + 'Item sales CSV</button><button class="btn btn-primary" id="r-print">' + Icons.svg('print') + 'Print summary</button></div></div>' +
@@ -5820,9 +6061,8 @@ var qrcode = function() {
     load();
   }
 
-  function preset(p) {
+  function range(p) {
     var t = App.dateKey();
-    ui.preset = p;
     if (p === 'today') ui.from = ui.to = t;
     else if (p === 'yesterday') ui.from = ui.to = App.addDays(t, -1);
     else if (p === '7') { ui.from = App.addDays(t, -6); ui.to = t; }
@@ -5833,6 +6073,11 @@ var qrcode = function() {
       first.setDate(0); // last day of previous month
       ui.to = App.dateKey(first); ui.from = ui.to.slice(0, 8) + '01';
     }
+  }
+
+  function preset(p) {
+    ui.preset = p;
+    range(p);
     Array.prototype.forEach.call(root.querySelectorAll('[data-preset]'), function (b) { b.classList.toggle('on', b.dataset.preset === p); });
     load();
   }
@@ -6221,7 +6466,7 @@ var qrcode = function() {
         (desk ? '' : '<p class="muted small span-2">In the print dialog, select the receipt printer, set Margins to None and turn off Headers and footers.</p>')) +
 
       section('security', 'Owner PIN', 'With a PIN set, Products, Expenses, Reports, Settings and bill cancellation need the PIN. Billing and Orders stay open.',
-        '<div class="span-2 btn-row">' + (s.pin
+        '<div class="span-2 btn-row">' + (App.hasPin()
           ? '<button class="btn" id="s-pin">Change PIN</button><button class="btn btn-danger-ghost" id="s-pin-off">Remove PIN</button>'
           : '<button class="btn btn-primary" id="s-pin">Set PIN</button>') + '</div>') +
 
@@ -6247,7 +6492,7 @@ var qrcode = function() {
     var off = $('#s-pin-off', el);
     if (off) off.addEventListener('click', function () {
       App.confirm('Remove the owner PIN? Everyone will be able to open all screens.', { ok: 'Remove PIN', danger: true }).then(function (ok) {
-        if (ok) App.saveSettings({ pin: '' }).then(function () { App.toast('PIN removed'); App.refresh(); });
+        if (ok) App.clearPin().then(function () { App.toast('PIN removed'); App.refresh(); });
       });
     });
     drawQr();
@@ -6304,7 +6549,7 @@ var qrcode = function() {
         if (p2 === null) return;
         if (p1 !== p2) { App.toast('The PINs do not match.', 'warn'); return; }
         App.unlocked = true;
-        App.saveSettings({ pin: p1 }).then(function () { App.toast('PIN saved. Use "Lock owner screens" at the bottom of the menu to lock.', 'ok'); App.refresh(); });
+        App.setPin(p1).then(function () { App.toast('PIN saved. Use "Lock owner screens" at the bottom of the menu to lock.', 'ok'); App.refresh(); });
       });
     });
   }
@@ -6367,15 +6612,24 @@ var qrcode = function() {
       var dump;
       try { dump = JSON.parse(reader.result); } catch (err) { App.toast('The selected file is not a backup file.', 'warn'); return; }
       if (!dump || dump.app !== 'fastfood-pos' || !dump.data) { App.toast('The selected file is not a FastFood POS backup.', 'warn'); return; }
-      var d = dump.data;
-      App.confirm('Replace all current data with the backup from ' + (dump.exportedAt ? new Date(dump.exportedAt).toLocaleString() : 'this file') +
-        '? (' + (d.products || []).length + ' products, ' + (d.orders || []).length + ' bills)', { ok: 'Restore', danger: true, title: 'Restore backup' }).then(function (ok) {
+      var d = BackupCheck.clean(dump.data, App.DEFAULT_SETTINGS);
+      var when = new Date(dump.exportedAt);
+      App.confirm('Replace all current data with the backup from ' + (isNaN(when) ? 'this file' : when.toLocaleString()) +
+        '? (' + d.products.length + ' products, ' + d.orders.length + ' bills, ' + d.expenses.length + ' expenses' +
+        (d.skipped ? '; ' + d.skipped + ' damaged records will be skipped' : '') + ')', { ok: 'Restore', danger: true, title: 'Restore backup' }).then(function (ok) {
         if (!ok) return;
-        var chain = Promise.resolve();
-        DB.STORES.forEach(function (s) {
-          chain = chain.then(function () { return DB.clear(s); }).then(function () { return Array.isArray(d[s]) && d[s].length ? DB.putMany(s, d[s]) : null; });
-        });
-        chain.then(function () { DB.setKV('setupDone', true); App.toast('Backup restored', 'ok'); setTimeout(function () { location.reload(); }, 600); })
+        // The licence of this device is kept. A device without one takes only the code from the
+        // backup and must confirm it online, so a backup cannot carry an "already verified" state.
+        DB.getKV('licence', null).then(function (lic) {
+          lic = lic || {};
+          if (!lic.code && d.licenceCode) lic = { deviceId: lic.deviceId, code: d.licenceCode };
+          var chain = Promise.resolve();
+          DB.STORES.forEach(function (s) {
+            var rows = s === 'kv' ? d.kv : d[s];
+            chain = chain.then(function () { return DB.clear(s); }).then(function () { return rows.length ? DB.putMany(s, rows) : null; });
+          });
+          return chain.then(function () { return Promise.all([DB.setKV('licence', lic), DB.setKV('setupDone', true)]); });
+        }).then(function () { App.toast('Backup restored', 'ok'); setTimeout(function () { location.reload(); }, 600); })
           .catch(function (err) { App.toast('Restore failed: ' + (err && err.message), 'warn'); });
       });
     };
@@ -6397,6 +6651,10 @@ var qrcode = function() {
 })();
 
 </script>
-  <script>App.boot();</script>
+  <script>
+/* Start the app (kept in a file so the page can use a strict Content-Security-Policy). */
+App.boot();
+
+</script>
 </body>
 </html>

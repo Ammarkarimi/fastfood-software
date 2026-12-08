@@ -91,7 +91,9 @@
     if (s.status === 'blocked') return Object.assign(base, { mode: 'locked', reason: 'blocked' });
     if (s.status === 'invalid') return Object.assign(base, { mode: 'locked', reason: 'invalid' });
     if (s.status === 'expired' || (s.paidUntil && s.paidUntil < today)) return Object.assign(base, { mode: 'locked', reason: 'expired' });
-    if (!s.lastVerifiedAt || Date.now() - s.lastVerifiedAt > GRACE_DAYS * 864e5) return Object.assign(base, { mode: 'locked', reason: 'unverified' });
+    // a check time in the future (clock moved back, or edited data) does not count as verified
+    var since = Date.now() - (Number(s.lastVerifiedAt) || 0);
+    if (!s.lastVerifiedAt || since > GRACE_DAYS * 864e5 || since < -864e5) return Object.assign(base, { mode: 'locked', reason: 'unverified' });
     return Object.assign(base, { mode: daysLeft !== null && daysLeft <= 5 ? 'warn' : 'ok' });
   };
 

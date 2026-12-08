@@ -11,7 +11,6 @@
   var cart = emptyCart();
   var ui = { cat: 'All', q: '', lastOrder: null };
   var root = null;
-  var saveTimer = null;
 
   function emptyCart() {
     return {
@@ -21,10 +20,8 @@
     };
   }
 
-  function persist() {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () { DB.setKV('cart', cart); }, 250);
-  }
+  // saved on every change, so an open bill survives the app being closed
+  function persist() { DB.setKV('cart', cart); }
 
   function totals() {
     var s = App.settings;
@@ -161,7 +158,7 @@
       if (st <= 0) badge = '<span class="stock-badge out">Out of stock</span>';
       else if (p.lowStock && st <= p.lowStock) badge = '<span class="stock-badge low">' + esc(Pricing.formatQty(p.type, st, p.unit)) + ' left</span>';
     }
-    return '<button class="tile" data-id="' + esc(p.id) + '" style="--tile:' + esc(p.color || '#c9a227') + '">' +
+    return '<button class="tile" data-id="' + esc(p.id) + '" style="--tile:' + App.safeColor(p.color) + '">' +
       (p.code ? '<span class="tile-code">' + esc(p.code) + '</span>' : '') +
       '<span class="tile-name">' + esc(p.name) + '</span>' +
       '<span class="tile-foot"><span class="tile-price">' + esc(App.money(p.price, { auto: true })) + '</span><span class="tile-unit">/ ' + esc(Pricing.perLabel(p)) + '</span></span>' +
@@ -322,7 +319,7 @@
 
     var body =
       '<div class="qm">' +
-        '<div class="qm-head" style="--tile:' + esc(p.color || '#c9a227') + '">' +
+        '<div class="qm-head" style="--tile:' + App.safeColor(p.color) + '">' +
           '<div class="qm-name">' + esc(p.name) + '</div><div class="muted">Rate ' + esc(App.priceTag(p)) +
             (measured && Pricing.baseOf(p) !== 100 ? ' (' + esc(App.money(Pricing.amountFor(p, 100))) + ' per 100 ' + small + ')' : '') + '</div>' +
         '</div>' +
@@ -440,6 +437,7 @@
         $('#qm-note', el).addEventListener('input', function (e) { st.note = e.target.value.trim(); });
 
         function submit() {
+          if (h.closed) return; // Enter pressed twice
           var c = current();
           if (!(c.qty > 0 && c.amount > 0)) return;
           if (line) {
@@ -479,6 +477,7 @@
       onOpen: function (el, h) {
         $('#ci', el).addEventListener('submit', function (e) {
           e.preventDefault();
+          if (h.closed) return;
           var f = new FormData(e.target);
           var price = App.num(f.get('price')), qty = App.num(f.get('qty'), 1);
           var name = String(f.get('name') || '').trim();
@@ -682,7 +681,9 @@
         });
         recv.addEventListener('input', function () { st.received = Math.max(0, App.num(recv.value)); draw(); });
 
+        var saving = false;
         function finish(print) {
+          if (saving) return; // double click or Enter pressed twice: save only one bill
           var err = $('#p-err', el);
           var name = $('#p-name', el).value.trim();
           if (st.method === 'due' && !name) {
@@ -697,6 +698,7 @@
           cart.orderType = $('#p-type', el).value;
           cart.note = $('#p-note', el).value.trim();
           $('#p-save', el).disabled = $('#p-print', el).disabled = true;
+          saving = true;
           saveOrder(st, t).then(function (order) {
             h.close();
             if (print) Receipt.print(order);
@@ -707,6 +709,7 @@
             console.error(e2);
             err.textContent = 'Could not save the bill: ' + (e2 && e2.message); err.hidden = false;
             $('#p-save', el).disabled = $('#p-print', el).disabled = false;
+            saving = false;
           });
         }
         $('#p-save', el).addEventListener('click', function () { finish(false); });

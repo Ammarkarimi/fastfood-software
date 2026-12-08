@@ -33,7 +33,8 @@
     defaultOrderType: 'Takeaway',
     orderTypes: 'Takeaway, Dine-in, Parcel, Delivery',
     theme: 'auto',               // 'auto' | 'light' | 'dark'
-    pin: '',                     // owner PIN (empty = no lock)
+    pin: '',                     // legacy plain PIN (converted to pinHash at start-up)
+    pinHash: '',                 // owner PIN, salted PBKDF2 hash (empty = no lock)
     silentPrint: false,          // desktop app: print straight to the printer
     printerName: '',             // desktop app: '' = system default printer
     lastBackupAt: 0
@@ -72,6 +73,8 @@
     el.focus();
     if (el.select) el.select();
   };
+  /** Only #rrggbb colours reach a style attribute (backup files can contain anything). */
+  App.safeColor = function (c) { return /^#[0-9a-f]{6}$/i.test(String(c || '')) ? c : '#c9a227'; };
   App.list = function (csv) {
     return String(csv || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
   };
@@ -213,8 +216,47 @@
   };
 
   /** Owner PIN gate. Resolves true if no PIN is set, already unlocked, or the right PIN is entered. */
+  // ---------------------------------------------------------------- owner PIN
+  // The PIN is stored as a salted hash, so it is not readable in settings or backup files.
+  var PIN_ITER = 100000;
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return (b < 16 ? '0' : '') + b.toString(16); }).join(''); }
+  function canHash() { return !!(window.crypto && window.crypto.subtle && window.TextEncoder); }
+  function pbkdf2(pin, saltHex) {
+    var enc = new TextEncoder();
+    var salt = new Uint8Array(saltHex.match(/../g).map(function (h) { return parseInt(h, 16); }));
+    return crypto.subtle.importKey('raw', enc.encode(String(pin)), 'PBKDF2', false, ['deriveBits']).then(function (key) {
+      return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: PIN_ITER }, key, 256);
+    }).then(hex);
+  }
+  App.hasPin = function () { return !!(App.settings.pinHash || App.settings.pin); };
+  /** Save a new owner PIN (hashed when the browser allows it). */
+  App.setPin = function (pin) {
+    if (!canHash()) return App.saveSettings({ pin: String(pin), pinHash: '' });
+    var salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+    return pbkdf2(pin, salt).then(function (h) { return App.saveSettings({ pinHash: 'pbkdf2$' + PIN_ITER + '$' + salt + '$' + h, pin: '' }); });
+  };
+  App.clearPin = function () { App.unlocked = false; return App.saveSettings({ pin: '', pinHash: '' }); };
+  function checkPin(input) {
+    var ph = App.settings.pinHash;
+    if (ph && canHash()) {
+      var parts = ph.split('$');
+      if (parts.length === 4 && parts[0] === 'pbkdf2') return pbkdf2(input, parts[2]).then(function (h) { return h === parts[3]; });
+      return Promise.resolve(false);
+    }
+    return Promise.resolve(!!App.settings.pin && String(input) === String(App.settings.pin));
+  }
+  // too many wrong PINs: wait before the next try (kept across reloads)
+  var PIN_MAX_TRIES = 5, PIN_WAIT_MS = 60000;
+  function pinLock(v) {
+    try {
+      if (v === undefined) return JSON.parse(localStorage.getItem('ffpos:pinlock') || '{"n":0,"until":0}');
+      localStorage.setItem('ffpos:pinlock', JSON.stringify(v));
+    } catch (e) { /* storage blocked */ }
+    return v || { n: 0, until: 0 };
+  }
+
   App.requirePin = function (reason) {
-    if (!App.settings.pin || App.unlocked) return Promise.resolve(true);
+    if (!App.hasPin() || App.unlocked) return Promise.resolve(true);
     return new Promise(function (resolve) {
       var done = false;
       App.modal({
@@ -225,14 +267,28 @@
           '<p class="field-error" hidden>Wrong PIN, try again.</p>',
         footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" data-ok>Unlock</button>',
         onOpen: function (el, h) {
-          var input = el.querySelector('input');
+          var input = el.querySelector('input'), err = el.querySelector('.field-error'), busy = false;
           function check(e) {
             if (e) e.preventDefault();
-            if (input.value === String(App.settings.pin)) {
-              App.unlocked = true; done = true; h.close(); updateLockBtn(); resolve(true);
-            } else {
-              el.querySelector('.field-error').hidden = false; input.value = ''; input.focus();
+            if (busy || done) return;
+            var lock = pinLock();
+            if (lock.until > Date.now()) {
+              err.textContent = 'Too many wrong PINs. Try again in ' + Math.ceil((lock.until - Date.now()) / 1000) + ' seconds.';
+              err.hidden = false; return;
             }
+            busy = true;
+            checkPin(input.value).then(function (ok) {
+              busy = false;
+              if (ok) {
+                pinLock({ n: 0, until: 0 });
+                App.unlocked = true; done = true; h.close(); updateLockBtn(); resolve(true);
+                return;
+              }
+              var n = (lock.n || 0) + 1;
+              pinLock({ n: n >= PIN_MAX_TRIES ? 0 : n, until: n >= PIN_MAX_TRIES ? Date.now() + PIN_WAIT_MS : 0 });
+              err.textContent = n >= PIN_MAX_TRIES ? 'Too many wrong PINs. Try again in ' + (PIN_WAIT_MS / 1000) + ' seconds.' : 'Wrong PIN, try again.';
+              err.hidden = false; input.value = ''; input.focus();
+            });
           }
           el.querySelector('[data-ok]').addEventListener('click', check);
           el.querySelector('[data-form]').addEventListener('submit', check);
@@ -245,7 +301,7 @@
   function updateLockBtn() {
     var b = App.$('#lock-btn');
     if (!b) return;
-    b.hidden = !App.settings.pin;
+    b.hidden = !App.hasPin();
     b.innerHTML = Icons.svg(App.unlocked ? 'unlock' : 'lock') + '<span>' + (App.unlocked ? 'Lock owner screens' : 'Owner screens locked') + '</span>';
     b.title = App.unlocked ? 'Lock Products, Reports and Settings' : 'Enter the owner PIN to unlock';
   }
@@ -418,7 +474,9 @@
     if (!m && (e.ctrlKey || e.metaKey) && !e.altKey && /^[1-6]$/.test(e.key)) {
       e.preventDefault(); App.go(NAV[Number(e.key) - 1].id); return;
     }
-    if (!m && App.current && App.pages[App.current].onKey) App.pages[App.current].onKey(e);
+    // no page shortcuts (F2 pay, F4 hold ...) while the page is replaced by the licence screen
+    var gated = window.Licence && Licence.GATED.indexOf(App.current) >= 0 && Licence.locked();
+    if (!m && !gated && App.current && App.pages[App.current].onKey) App.pages[App.current].onKey(e);
   });
 
   // ---------------------------------------------------------------- first run
@@ -443,8 +501,11 @@
       footer: '<button class="btn btn-primary" data-ok>Continue</button>',
       onOpen: function (el, h) {
         var form = el.querySelector('#welcome-form');
+        var started = false;
         function finish(e) {
           if (e) e.preventDefault();
+          if (started) return; // load the sample menu only once
+          started = true;
           var f = new FormData(form);
           var sample = f.get('menu') !== 'empty';
           var patch = { phone: (f.get('phone') || '').trim(), gstin: (f.get('gstin') || '').trim(), address: (f.get('address') || '').trim() };
@@ -498,6 +559,8 @@
       // earlier defaults
       if (App.settings.footer === 'Thank you! Visit again \ud83d\ude4f') App.settings.footer = DEFAULT_SETTINGS.footer;
       if (App.settings.tagline === 'Fresh & Hot') App.settings.tagline = '';
+      // PIN saved by an older version in plain text: store it hashed
+      if (App.settings.pin && !App.settings.pinHash && window.crypto && crypto.subtle) App.setPin(App.settings.pin);
       App.products = r[1] || [];
       App.held = r[2] || [];
       setupDone = !!r[3];

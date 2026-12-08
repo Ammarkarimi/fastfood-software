@@ -36,7 +36,7 @@ test('licence codes', () => {
 
 test('check: active, expired, blocked, unknown', () => {
   const { data, code } = withShop();
-  let r = core.check(data, { code, deviceId: 'dev1', platform: 'web' }, NOW).result;
+  let r = core.check(data, { code, deviceId: 'device0001', platform: 'web' }, NOW).result;
   assert.equal(r.status, 'active');
   assert.equal(r.shopName, 'Jay Ambe Khaman');
   assert.equal(r.daysLeft, 32);
@@ -61,10 +61,10 @@ test('paid until the last day, inclusive', () => {
 
 test('check records the device once per day', () => {
   const { data, code } = withShop();
-  assert.equal(core.check(data, { code, deviceId: 'dev1' }, NOW).changed, true);
-  assert.equal(core.check(data, { code, deviceId: 'dev1' }, NOW + 3600e3).changed, false);
-  assert.equal(core.check(data, { code, deviceId: 'dev2' }, NOW + 3600e3).changed, true);
-  assert.equal(core.check(data, { code, deviceId: 'dev1' }, NOW + 86400e3).changed, true);
+  assert.equal(core.check(data, { code, deviceId: 'device0001' }, NOW).changed, true);
+  assert.equal(core.check(data, { code, deviceId: 'device0001' }, NOW + 3600e3).changed, false);
+  assert.equal(core.check(data, { code, deviceId: 'device0002' }, NOW + 3600e3).changed, true);
+  assert.equal(core.check(data, { code, deviceId: 'device0001' }, NOW + 86400e3).changed, true);
   const list = core.admin(data, 'list', {}, NOW).result;
   assert.equal(list.shops[0].deviceCount, 2);
 });

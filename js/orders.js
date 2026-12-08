@@ -4,12 +4,12 @@
 (function () {
   'use strict';
   var esc = App.esc, $ = App.$;
-  var ui = { from: null, to: null, q: '', status: 'all', pay: 'all' };
+  var ui = { from: null, to: null, q: '', status: 'all', pay: 'all', preset: 'today' };
   var root = null, orders = [];
 
   function render(el) {
     root = el;
-    if (!ui.from) { ui.from = ui.to = App.dateKey(); }
+    if (ui.preset) range(ui.preset); // "Today" stays today when the app is left open overnight
     el.innerHTML =
       '<div class="page-head"><div><h1>Orders</h1></div>' +
         '<div class="head-actions"><button class="btn" id="o-csv">' + Icons.svg('download') + 'Export CSV</button></div></div>' +
@@ -40,8 +40,8 @@
       var row = e.target.closest('[data-oid]');
       if (row) { var o = orders.find(function (x) { return x.id === row.dataset.oid; }); if (o) openOrder(o); }
     });
-    $('#o-from', el).addEventListener('change', function (e) { ui.from = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.to = ui.from; load(); });
-    $('#o-to', el).addEventListener('change', function (e) { ui.to = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.from = ui.to; load(); });
+    $('#o-from', el).addEventListener('change', function (e) { ui.preset = ''; ui.from = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.to = ui.from; load(); });
+    $('#o-to', el).addEventListener('change', function (e) { ui.preset = ''; ui.to = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.from = ui.to; load(); });
     $('#o-status', el).addEventListener('change', function (e) { ui.status = e.target.value; draw(); });
     $('#o-pay', el).addEventListener('change', function (e) { ui.pay = e.target.value; draw(); });
     $('#o-q', el).addEventListener('input', function (e) { ui.q = e.target.value; draw(); });
@@ -51,14 +51,19 @@
 
   function opt(v, label, cur) { return '<option value="' + v + '" ' + (v === cur ? 'selected' : '') + '>' + esc(label) + '</option>'; }
 
-  function preset(p) {
+  function range(p) {
     var today = App.dateKey();
-    ui.status = 'all';
     if (p === 'today') ui.from = ui.to = today;
     else if (p === 'yesterday') ui.from = ui.to = App.addDays(today, -1);
     else if (p === '7') { ui.from = App.addDays(today, -6); ui.to = today; }
     else if (p === 'month') { ui.from = today.slice(0, 8) + '01'; ui.to = today; }
-    else if (p === 'due') { ui.from = '2000-01-01'; ui.to = today; ui.status = 'due'; }
+    else if (p === 'due') { ui.from = '2000-01-01'; ui.to = today; }
+  }
+
+  function preset(p) {
+    ui.preset = p;
+    range(p);
+    ui.status = p === 'due' ? 'due' : 'all';
     $('#o-status', root).value = ui.status;
     load();
   }
@@ -180,7 +185,10 @@
   // ------------------------------------------------------------------ CSV
   function csvCell(v) {
     var s = String(v == null ? '' : v);
-    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    // Text that Excel would run as a formula (=, +, -, @ ...) is prefixed with ' so it stays text.
+    // Real numbers (also negative ones) are left alone.
+    if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   App.downloadFile = function (name, content, type) {
     var blob = new Blob([content], { type: type || 'text/plain' });

@@ -33,20 +33,24 @@
         '</div>' +
       '</div>';
 
+    var busy = false;
     $('#e-form', el).addEventListener('submit', function (e) {
       e.preventDefault();
+      if (busy) return; // Enter pressed twice
       var f = new FormData(e.target);
       var amt = App.num(f.get('amount'));
       if (!(amt > 0)) return;
+      busy = true;
       var x = { id: App.uid(), date: f.get('date') || App.dateKey(), amount: Pricing.round2(amt), category: f.get('category'), method: f.get('method'), note: String(f.get('note') || '').trim(), createdAt: Date.now() };
       DB.put('expenses', x).then(function () {
+        busy = false;
         App.toast('Expense saved: ' + App.money(x.amount), 'ok');
         e.target.elements.amount.value = ''; e.target.elements.note.value = '';
         e.target.elements.amount.focus();
         if (x.date < ui.from) ui.from = x.date;
         if (x.date > ui.to) ui.to = x.date;
         load();
-      });
+      }).catch(function (err) { busy = false; App.toast('Could not save the expense: ' + (err && err.message), 'warn'); });
     });
     $('#e-from', el).addEventListener('change', function (e) { ui.from = e.target.value || ui.from; load(); });
     $('#e-to', el).addEventListener('change', function (e) { ui.to = e.target.value || ui.to; load(); });
