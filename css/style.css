@@ -194,7 +194,7 @@ kbd {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 32px; padding: 5px 12px; border-radius: var(--r);
   border: 1px solid var(--line-strong); background: var(--panel); color: var(--text);
-  font-weight: 500; white-space: nowrap;
+  font-weight: 500; white-space: nowrap; text-decoration: none;
 }
 .btn:hover { background: var(--panel-3); }
 .btn:active { background: var(--line); }
@@ -598,6 +598,8 @@ textarea.input { resize: vertical; }
 .lic-form { display: flex; gap: 8px; margin: 16px 0 4px; }
 .lic-input { flex: 1; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
 .vendor-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 16px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel-2); }
+.download-box { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; margin-top: 18px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel-2); }
+.download-box > div:first-child { flex: 1 1 260px; }
 .lock-actions { margin: 16px 0 8px; }
 .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .03em; }
 .kv-table { border-collapse: collapse; margin-bottom: 14px; }

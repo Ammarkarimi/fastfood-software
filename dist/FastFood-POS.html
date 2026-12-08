@@ -208,7 +208,7 @@ kbd {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 32px; padding: 5px 12px; border-radius: var(--r);
   border: 1px solid var(--line-strong); background: var(--panel); color: var(--text);
-  font-weight: 500; white-space: nowrap;
+  font-weight: 500; white-space: nowrap; text-decoration: none;
 }
 .btn:hover { background: var(--panel-3); }
 .btn:active { background: var(--line); }
@@ -612,6 +612,8 @@ textarea.input { resize: vertical; }
 .lic-form { display: flex; gap: 8px; margin: 16px 0 4px; }
 .lic-input { flex: 1; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
 .vendor-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 16px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel-2); }
+.download-box { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; margin-top: 18px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel-2); }
+.download-box > div:first-child { flex: 1 1 260px; }
 .lock-actions { margin: 16px 0 8px; }
 .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .03em; }
 .kv-table { border-collapse: collapse; margin-bottom: 14px; }
@@ -4503,6 +4505,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           '<button class="btn btn-primary btn-lg">Activate</button></form>' +
           '<p class="field-error" id="lic-err" hidden></p>' +
           '<p class="muted small">An internet connection is needed for activation. After that the app also works offline.</p>' +
+          L.downloadHtml() +
         '</div></div>';
       var form = el.querySelector('#lic-form');
       form.addEventListener('submit', function (e) {
@@ -4563,9 +4566,18 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   };
 
   /** Settings > Licence */
+  // Windows app download (GitHub release of this project). Not shown inside the desktop app itself.
+  var DOWNLOAD = 'https://github.com/Ammarkarimi/fastfood-software/releases/latest/download/';
+  L.downloadHtml = function () {
+    if (window.desktopApp) return '';
+    return '<div class="download-box"><div><b>Windows computer?</b><br><span class="muted small">Install the desktop app. It works without internet after activation, and uses the same licence code.</span></div>' +
+      '<div class="btn-row"><a class="btn btn-primary" href="' + DOWNLOAD + 'FastFood-POS-Setup.exe" rel="noopener">' + Icons.svg('download') + 'Download for Windows</a>' +
+      '<a class="btn" href="' + DOWNLOAD + 'FastFood-POS-Portable.exe" rel="noopener">No-install version</a></div></div>';
+  };
+
   L.renderSettings = function (box) {
     var i = L.info(), st = L.statusText();
-    box.innerHTML = i.mode === 'none' ? '<p>Not activated.</p><div class="btn-row"><button class="btn btn-primary" data-ls="code">Enter licence code</button></div>' :
+    box.innerHTML = i.mode === 'none' ? '<p>Not activated.</p><div class="btn-row"><button class="btn btn-primary" data-ls="code">Enter licence code</button></div>' + L.downloadHtml() :
       '<table class="kv-table">' +
         '<tr><th>Status</th><td><span class="badge ' + (st.cls || 'good') + '">' + esc(st.text) + '</span></td></tr>' +
         '<tr><th>Licence code</th><td class="mono">' + esc(i.code) + '</td></tr>' +
@@ -4575,7 +4587,8 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         (i.vendor && (i.vendor.name || i.vendor.phone) ? '<tr><th>Provider</th><td>' + esc([i.vendor.name, i.vendor.phone].filter(Boolean).join(', ')) + '</td></tr>' : '') +
       '</table>' +
       '<div class="btn-row"><button class="btn" data-ls="check">' + Icons.svg('reprint') + 'Check now</button><button class="btn" data-ls="code">Change licence code</button></div>' +
-      '<p class="muted small">The app checks the licence whenever it is online. Without internet it keeps working for ' + GRACE_DAYS + ' days after the last check.</p>';
+      '<p class="muted small">The app checks the licence whenever it is online. Without internet it keeps working for ' + GRACE_DAYS + ' days after the last check.</p>' +
+      L.downloadHtml();
     box.onclick = function (e) {
       var b = e.target.closest('[data-ls]');
       if (!b) return;

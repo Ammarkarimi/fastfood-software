@@ -139,6 +139,7 @@
           '<button class="btn btn-primary btn-lg">Activate</button></form>' +
           '<p class="field-error" id="lic-err" hidden></p>' +
           '<p class="muted small">An internet connection is needed for activation. After that the app also works offline.</p>' +
+          L.downloadHtml() +
         '</div></div>';
       var form = el.querySelector('#lic-form');
       form.addEventListener('submit', function (e) {
@@ -199,9 +200,18 @@
   };
 
   /** Settings > Licence */
+  // Windows app download (GitHub release of this project). Not shown inside the desktop app itself.
+  var DOWNLOAD = 'https://github.com/Ammarkarimi/fastfood-software/releases/latest/download/';
+  L.downloadHtml = function () {
+    if (window.desktopApp) return '';
+    return '<div class="download-box"><div><b>Windows computer?</b><br><span class="muted small">Install the desktop app. It works without internet after activation, and uses the same licence code.</span></div>' +
+      '<div class="btn-row"><a class="btn btn-primary" href="' + DOWNLOAD + 'FastFood-POS-Setup.exe" rel="noopener">' + Icons.svg('download') + 'Download for Windows</a>' +
+      '<a class="btn" href="' + DOWNLOAD + 'FastFood-POS-Portable.exe" rel="noopener">No-install version</a></div></div>';
+  };
+
   L.renderSettings = function (box) {
     var i = L.info(), st = L.statusText();
-    box.innerHTML = i.mode === 'none' ? '<p>Not activated.</p><div class="btn-row"><button class="btn btn-primary" data-ls="code">Enter licence code</button></div>' :
+    box.innerHTML = i.mode === 'none' ? '<p>Not activated.</p><div class="btn-row"><button class="btn btn-primary" data-ls="code">Enter licence code</button></div>' + L.downloadHtml() :
       '<table class="kv-table">' +
         '<tr><th>Status</th><td><span class="badge ' + (st.cls || 'good') + '">' + esc(st.text) + '</span></td></tr>' +
         '<tr><th>Licence code</th><td class="mono">' + esc(i.code) + '</td></tr>' +
@@ -211,7 +221,8 @@
         (i.vendor && (i.vendor.name || i.vendor.phone) ? '<tr><th>Provider</th><td>' + esc([i.vendor.name, i.vendor.phone].filter(Boolean).join(', ')) + '</td></tr>' : '') +
       '</table>' +
       '<div class="btn-row"><button class="btn" data-ls="check">' + Icons.svg('reprint') + 'Check now</button><button class="btn" data-ls="code">Change licence code</button></div>' +
-      '<p class="muted small">The app checks the licence whenever it is online. Without internet it keeps working for ' + GRACE_DAYS + ' days after the last check.</p>';
+      '<p class="muted small">The app checks the licence whenever it is online. Without internet it keeps working for ' + GRACE_DAYS + ' days after the last check.</p>' +
+      L.downloadHtml();
     box.onclick = function (e) {
       var b = e.target.closest('[data-ls]');
       if (!b) return;

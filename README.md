@@ -11,8 +11,8 @@ Each item has a rate per kg, per 500 g, 250 g or 100 g, per litre, or per piece 
 ## Installation (Windows)
 
 1. Open the **Releases** page of this repository (or **Actions > Windows build > latest run > Artifacts**) and download one of:
-   - `FastFood-POS-Setup-<version>.exe`: installer. Creates a desktop and Start menu shortcut.
-   - `FastFood-POS-<version>-portable.exe`: runs without installing, for example from a pen drive.
+   - `FastFood-POS-Setup.exe`: installer. Creates a desktop and Start menu shortcut.
+   - `FastFood-POS-Portable.exe`: runs without installing, for example from a pen drive.
 2. Run the file. The app is not code-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info > Run anyway**.
 3. On first start, enter the licence code (see Licences below), then the shop details, and choose either the sample farsan menu or an empty menu.
 
@@ -148,4 +148,4 @@ npm run dist:win    # Windows installer and portable exe in release/
 
 The web version is hosted on Vercel (project `fastfood-pos`). Vercel runs `node build-web.js` and publishes the `www/` folder, as set in `vercel.json`.
 
-The **Windows build** workflow in GitHub Actions builds the installer on a Windows machine. Run it from the Actions tab, or push a tag such as `v1.1.0` to attach the files to a GitHub release.
+The **Windows build** workflow in GitHub Actions builds the installer on a Windows machine. Run it from the Actions tab, or push a tag such as `v1.2.0` to attach the files to a GitHub release. The website's "Download for Windows" button always points to the newest release.
