@@ -12,6 +12,18 @@
       "destination": "/admin.html"
     }
   ],
+  "redirects": [
+    {
+      "source": "/download/windows",
+      "destination": "https://github.com/Ammarkarimi/fastfood-software/releases/latest/download/FastFood-POS-Setup.exe",
+      "permanent": false
+    },
+    {
+      "source": "/download/windows-portable",
+      "destination": "https://github.com/Ammarkarimi/fastfood-software/releases/latest/download/FastFood-POS-Portable.exe",
+      "permanent": false
+    }
+  ],
   "headers": [
     {
       "source": "/sw.js",

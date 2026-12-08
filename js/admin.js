@@ -8,6 +8,7 @@
   var esc = App.esc, $ = App.$, $$ = App.$$;
   var KEY = 'ffp-admin-pw';
   var APP_URL = location.origin + '/';
+  var DESKTOP_URL = APP_URL + 'download/windows'; // redirects to the newest Windows installer (vercel.json)
   var st = { pw: '', data: null, q: '', filter: 'all' };
   try { st.pw = sessionStorage.getItem(KEY) || ''; } catch (e) { /* private mode */ }
 
@@ -88,9 +89,21 @@
     if (digits.length === 10) digits = '91' + digits;
     var msg = 'FastFood POS licence for ' + s.shopName + '\n' +
       'Open: ' + APP_URL + '\n' +
+      (s.desktop ? 'Windows desktop app: ' + DESKTOP_URL + '\n' : '') +
       'Licence code: ' + s.code + '\n' +
       'Valid until: ' + fmt(s.paidUntil);
     return 'https://wa.me/' + digits + '?text=' + encodeURIComponent(msg);
+  }
+  var PLATFORM = { windows: 'Windows app', tablet: 'tablet or phone', browser: 'web browser' };
+  /** "1 Windows app, 2 tablet or phone" from the devices the licence server has seen. */
+  function devicesText(s) {
+    var by = {}, order = [];
+    Object.keys(s.devices || {}).forEach(function (id) {
+      var p = String((s.devices[id] || {}).platform || '') || 'other';
+      if (!by[p]) { by[p] = 0; order.push(p); }
+      by[p]++;
+    });
+    return order.map(function (p) { return by[p] + ' ' + (PLATFORM[p] || p); }).join(', ');
   }
   function plusMonths(dateStr, n) {
     var d = App.parseDateKey(dateStr), day = d.getDate();
@@ -104,8 +117,8 @@
   function draw() {
     $('#a-logout').hidden = $('#a-settings').hidden = false;
     var shops = st.data.shops || [];
-    var counts = { all: shops.length, active: 0, soon: 0, expired: 0, blocked: 0 };
-    shops.forEach(function (s) { counts[statusOf(s).key]++; });
+    var counts = { all: shops.length, active: 0, soon: 0, expired: 0, blocked: 0, desktop: 0 };
+    shops.forEach(function (s) { counts[statusOf(s).key]++; if (s.desktop) counts.desktop++; });
     var vendor = (st.data.settings && st.data.settings.vendor) || {};
     var main = $('#a-main');
     main.innerHTML =
@@ -116,10 +129,11 @@
         kpi('Shops', counts.all) + kpi('Active', counts.active + counts.soon, 'good') +
         kpi('Ending within 7 days', counts.soon, counts.soon ? 'warn' : '') +
         kpi('Expired', counts.expired, counts.expired ? 'bad' : '') + kpi('Blocked', counts.blocked, counts.blocked ? 'bad' : '') +
+        kpi('With desktop app', counts.desktop) +
       '</div>' +
       '<div class="toolbar wrap">' +
         '<label class="search">' + Icons.svg('search') + '<input id="a-q" type="search" placeholder="Search shop, phone or code" value="' + esc(st.q) + '"></label>' +
-        '<div class="chips" id="a-filter">' + [['all', 'All'], ['active', 'Active'], ['soon', 'Ending soon'], ['expired', 'Expired'], ['blocked', 'Blocked']].map(function (f) {
+        '<div class="chips" id="a-filter">' + [['all', 'All'], ['active', 'Active'], ['soon', 'Ending soon'], ['expired', 'Expired'], ['blocked', 'Blocked'], ['desktop', 'Desktop app']].map(function (f) {
           return '<button class="chip ' + (st.filter === f[0] ? 'on' : '') + '" data-f="' + f[0] + '">' + f[1] + '</button>';
         }).join('') + '</div>' +
       '</div>' +
@@ -134,6 +148,7 @@
       drawList();
     });
     main.onclick = onClick;
+    main.onchange = onChange;
   }
 
   function kpi(label, value, cls) { return '<div class="kpi ' + (cls || '') + '"><span>' + esc(label) + '</span><b>' + value + '</b></div>'; }
@@ -142,15 +157,16 @@
     var q = st.q.trim().toLowerCase();
     var list = (st.data.shops || []).filter(function (s) {
       var k = statusOf(s).key;
-      if (st.filter === 'active' && !(k === 'active' || k === 'soon')) return false;
-      if (st.filter !== 'all' && st.filter !== 'active' && k !== st.filter) return false;
+      if (st.filter === 'desktop') { if (!s.desktop) return false; }
+      else if (st.filter === 'active') { if (!(k === 'active' || k === 'soon')) return false; }
+      else if (st.filter !== 'all' && k !== st.filter) return false;
       return !q || [s.shopName, s.phone, s.code, s.notes].join(' ').toLowerCase().indexOf(q) >= 0;
     });
     var box = $('#a-list');
     if (!st.data.shops.length) { box.innerHTML = '<div class="empty"><h2>No shops yet</h2><p class="muted">Create a licence for each shop with "New shop", then send them the code.</p></div>'; return; }
     if (!list.length) { box.innerHTML = '<div class="empty small">No matching shops.</div>'; return; }
     box.innerHTML = '<div class="table-wrap"><table class="table admin-table"><thead><tr>' +
-      '<th>Shop</th><th>Licence code</th><th>Paid until</th><th>Status</th><th>Last used</th><th></th></tr></thead><tbody>' +
+      '<th>Shop</th><th>Licence code</th><th>Paid until</th><th>Status</th><th>Desktop app</th><th>Last used</th><th></th></tr></thead><tbody>' +
       list.map(function (s) {
         var so = statusOf(s);
         return '<tr data-code="' + esc(s.code) + '">' +
@@ -158,7 +174,8 @@
           '<td><span class="mono">' + esc(s.code) + '</span> <button class="icon-btn" data-a="copy" title="Copy code">' + Icons.svg('copy') + '</button></td>' +
           '<td class="nowrap">' + esc(fmt(s.paidUntil)) + '</td>' +
           '<td><span class="badge ' + so.cls + '">' + esc(so.label) + '</span></td>' +
-          '<td class="nowrap">' + esc(ago(s.lastSeenAt)) + (s.deviceCount ? '<div class="muted small">' + s.deviceCount + ' device' + (s.deviceCount === 1 ? '' : 's') + '</div>' : '') + '</td>' +
+          '<td><label class="switch" title="Windows desktop app for ' + esc(s.shopName) + '"><input type="checkbox" data-desk aria-label="Windows desktop app for ' + esc(s.shopName) + '" ' + (s.desktop ? 'checked' : '') + '><span></span></label></td>' +
+          '<td>' + esc(ago(s.lastSeenAt)) + (s.deviceCount ? '<div class="muted small">' + esc(devicesText(s)) + '</div>' : '') + '</td>' +
           '<td class="row-actions"><div class="acts">' +
             '<button class="btn btn-sm" data-a="extend">+1 month</button> ' +
             (s.blocked ? '<button class="btn btn-sm" data-a="unblock">Unblock</button> ' : '<button class="btn btn-sm btn-danger-ghost" data-a="block">Block</button> ') +
@@ -167,7 +184,8 @@
             '<button class="icon-btn" data-a="del" title="Delete">' + Icons.svg('trash') + '</button>' +
           '</div></td></tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p class="muted small table-note">Shops are checked when their app is online. A block or a new date reaches the shop at its next check (when the app opens, every 6 hours, or when the internet comes back).</p>';
+      '<p class="muted small table-note">Every licence works on the website, tablets and phones. Turn on "Desktop app" for shops that also want the Windows app; it uses the same licence code. ' +
+      'Shops are checked when their app is online. A block, a new date or a desktop change reaches the shop at its next check (when the app opens, every 6 hours, or when the internet comes back).</p>';
   }
 
   function findShop(code) { return (st.data.shops || []).find(function (s) { return s.code === code; }); }
@@ -201,6 +219,42 @@
     }
   }
 
+  // "Desktop app" switch in the shop list
+  function onChange(e) {
+    var t = e.target;
+    if (!t.matches || !t.matches('[data-desk]')) return;
+    var tr = t.closest('tr[data-code]'), s = tr && findShop(tr.dataset.code);
+    if (!s) return;
+    var on = t.checked;
+    var undo = function () { t.checked = !on; t.disabled = false; };
+    var ask = on ? Promise.resolve(true) : App.confirm('Remove the Windows desktop app for ' + s.shopName + '? Billing stops in their Windows app at the next licence check. The website, tablets and phones keep working.', { ok: 'Remove', danger: true, title: 'Remove desktop app' });
+    ask.then(function (ok) {
+      if (!ok) return undo();
+      t.disabled = true;
+      run('update', { code: s.code, desktop: on }, on ? '' : s.shopName + ': desktop app removed').then(function () {
+        if (on) desktopAdded(findShop(s.code));
+      }, undo);
+    });
+  }
+
+  function desktopAdded(s) {
+    if (!s) return;
+    App.modal({
+      title: 'Desktop app added',
+      size: 'md',
+      body: '<p><b>' + esc(s.shopName) + '</b> can now use the Windows desktop app with the same licence code. Send them the download link.</p>' +
+        '<table class="kv-table"><tr><th>Windows app</th><td>' + esc(DESKTOP_URL) + '</td></tr>' +
+        '<tr><th>Licence code</th><td class="mono big-code">' + esc(s.code) + '</td></tr>' +
+        '<tr><th>Valid until</th><td>' + esc(fmt(s.paidUntil)) + '</td></tr></table>' +
+        '<p class="muted small">If the shop already has the app open, it unlocks at its next licence check, or straight away when they press Check again.</p>',
+      footer: '<button class="btn" data-copy>' + Icons.svg('copy') + 'Copy link</button>' +
+        '<a class="btn btn-primary" target="_blank" rel="noopener" href="' + esc(waLink(s)) + '">Send on WhatsApp</a>',
+      onOpen: function (el) {
+        $('[data-copy]', el).addEventListener('click', function () { copy(DESKTOP_URL).then(function () { App.toast('Link copied', 'ok'); }); });
+      }
+    });
+  }
+
   function copy(text) {
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
     var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
@@ -213,7 +267,7 @@
   function editShop(s) {
     var isNew = !s;
     var today = st.data.today;
-    var d = s || { shopName: '', phone: '', notes: '', paidUntil: plusMonths(today, 1) };
+    var d = s || { shopName: '', phone: '', notes: '', paidUntil: plusMonths(today, 1), desktop: false };
     App.modal({
       title: isNew ? 'New shop' : 'Edit ' + d.shopName,
       size: 'md',
@@ -225,6 +279,10 @@
           '<button type="button" class="chip" data-m="1">1 month</button><button type="button" class="chip" data-m="3">3 months</button>' +
           '<button type="button" class="chip" data-m="6">6 months</button><button type="button" class="chip" data-m="12">1 year</button>' +
           '<span class="muted small" style="align-self:center">from today</span>' +
+        '</div>' +
+        '<div class="span-2 field"><span>Where they can use it</span>' +
+          '<p class="muted small use-always">Website, tablets and phones: always included</p>' +
+          '<label class="check desk-check"><input type="checkbox" name="desktop" ' + (d.desktop ? 'checked' : '') + '> <span><b>Windows desktop app</b><br><span class="muted small">Same licence code. The shop installs the app on its computer and it works without internet.</span></span></label>' +
         '</div>' +
         '<label class="field span-2"><span>Notes</span><input class="input" name="notes" value="' + esc(d.notes || '') + '" placeholder="e.g. city, monthly fee"></label>' +
         (isNew ? '' : '<p class="muted small span-2">Licence code: <span class="mono">' + esc(s.code) + '</span></p>') +
@@ -240,12 +298,13 @@
           if (e) e.preventDefault();
           if ($('#a-save', el).disabled) return; // Enter pressed twice: create one shop
           if (!f.reportValidity()) return;
-          var p = { shopName: f.elements.shopName.value, phone: f.elements.phone.value, notes: f.elements.notes.value, paidUntil: f.elements.paidUntil.value };
+          var p = { shopName: f.elements.shopName.value, phone: f.elements.phone.value, notes: f.elements.notes.value, paidUntil: f.elements.paidUntil.value, desktop: f.elements.desktop.checked };
           if (!isNew) p.code = s.code;
           $('#a-save', el).disabled = true;
           run(isNew ? 'create' : 'update', p, isNew ? '' : 'Saved').then(function (res) {
             h.close();
             if (isNew) created(findShop(res.created));
+            else if (p.desktop && !s.desktop) desktopAdded(findShop(s.code));
           }).catch(function () { $('#a-save', el).disabled = false; });
         }
         $('#a-save', el).addEventListener('click', save);
@@ -259,8 +318,9 @@
     App.modal({
       title: 'Licence created',
       size: 'md',
-      body: '<p>Send these details to <b>' + esc(s.shopName) + '</b>. They open the app link, enter the code, and can start billing.</p>' +
+      body: '<p>Send these details to <b>' + esc(s.shopName) + '</b>. They open the app link' + (s.desktop ? ' (or install the Windows app)' : '') + ', enter the code, and can start billing.</p>' +
         '<table class="kv-table"><tr><th>App link</th><td>' + esc(APP_URL) + '</td></tr>' +
+        (s.desktop ? '<tr><th>Windows app</th><td>' + esc(DESKTOP_URL) + '</td></tr>' : '') +
         '<tr><th>Licence code</th><td class="mono big-code">' + esc(s.code) + '</td></tr>' +
         '<tr><th>Valid until</th><td>' + esc(fmt(s.paidUntil)) + '</td></tr></table>',
       footer: '<button class="btn" data-copy>' + Icons.svg('copy') + 'Copy code</button>' +

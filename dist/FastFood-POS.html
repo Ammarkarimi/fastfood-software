@@ -6,7 +6,7 @@
   <meta name="description" content="Billing software for fast food and farsan shops. Sell by kg, by 100 g or per piece.">
   <meta name="theme-color" content="#1f2a36">
   <title>FastFood POS</title>
-  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4KICA8cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9Ijk2IiBmaWxsPSIjMWY1ZmFlIi8+CiAgPHBhdGggZD0iTTE1MiA5NmgyMDh2MzIwbC0zNC43LTIyLTM0LjYgMjItMzQuNy0yMi0zNC43IDIyLTM0LjYtMjJMMTUyIDQxNnoiIGZpbGw9IiNmZmZmZmYiLz4KICA8cmVjdCB4PSIxOTIiIHk9IjE0OCIgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxOCIgcng9IjkiIGZpbGw9IiMxZjVmYWUiLz4KICA8cmVjdCB4PSIxOTIiIHk9IjE5NiIgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxOCIgcng9IjkiIGZpbGw9IiM5ZmJiZTAiLz4KICA8cmVjdCB4PSIxOTIiIHk9IjI0NCIgd2lkdGg9Ijg4IiBoZWlnaHQ9IjE4IiByeD0iOSIgZmlsbD0iIzlmYmJlMCIvPgogIDxyZWN0IHg9IjE5MiIgeT0iMzA0IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjI2IiByeD0iNiIgZmlsbD0iIzFkN2E0NSIvPgo8L3N2Zz4K" type="image/svg+xml">
+  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4NCiAgPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSI5NiIgZmlsbD0iIzFmNWZhZSIvPg0KICA8cGF0aCBkPSJNMTUyIDk2aDIwOHYzMjBsLTM0LjctMjItMzQuNiAyMi0zNC43LTIyLTM0LjcgMjItMzQuNi0yMkwxNTIgNDE2eiIgZmlsbD0iI2ZmZmZmZiIvPg0KICA8cmVjdCB4PSIxOTIiIHk9IjE0OCIgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxOCIgcng9IjkiIGZpbGw9IiMxZjVmYWUiLz4NCiAgPHJlY3QgeD0iMTkyIiB5PSIxOTYiIHdpZHRoPSIxMjgiIGhlaWdodD0iMTgiIHJ4PSI5IiBmaWxsPSIjOWZiYmUwIi8+DQogIDxyZWN0IHg9IjE5MiIgeT0iMjQ0IiB3aWR0aD0iODgiIGhlaWdodD0iMTgiIHJ4PSI5IiBmaWxsPSIjOWZiYmUwIi8+DQogIDxyZWN0IHg9IjE5MiIgeT0iMzA0IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjI2IiByeD0iNiIgZmlsbD0iIzFkN2E0NSIvPg0KPC9zdmc+DQo=" type="image/svg+xml">
   <link rel="apple-touch-icon" href="data:image/png;base64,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">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -618,7 +618,7 @@ textarea.input { resize: vertical; }
 .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .03em; }
 .kv-table { border-collapse: collapse; margin-bottom: 14px; }
 .kv-table th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; padding: 5px 24px 5px 0; white-space: nowrap; }
-.kv-table td { padding: 5px 0; }
+.kv-table td { padding: 5px 0; overflow-wrap: anywhere; }
 
 /* ------------------------------------------------------------------ admin panel (admin.html) */
 body.admin { overflow: hidden; }
@@ -630,9 +630,13 @@ body.admin { overflow: hidden; }
 .admin-main { overflow: auto; padding: 16px 20px 32px; }
 .admin-main > * { max-width: 1200px; margin-left: auto; margin-right: auto; }
 .notice { padding: 10px 14px; margin-bottom: 12px; border-radius: var(--r); background: var(--warn-soft); color: var(--text); border: 1px solid var(--line); }
+.admin-table .mono { white-space: nowrap; }
 .admin-table .acts { display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
 .admin-table .icon-btn .ico, .admin-table .icon-btn svg { width: 15px; height: 15px; }
 .big-code { font-size: 20px; font-weight: 700; }
+.use-always { margin: 2px 0 4px; }
+.desk-check { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel-2); }
+.download-off { margin-top: 14px; }
 
 /* ------------------------------------------------------------------ receipt */
 #print-area { display: none; }
@@ -4427,9 +4431,11 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       var now = Date.now();
       L.state = Object.assign({}, L.state, {
         code: res.code || useCode,
-        status: res.status,
+        // the server answers "blocked" + reason "desktop" when the licence does not include the Windows app
+        status: res.reason === 'desktop' ? 'desktop' : res.status,
         shopName: res.shopName || '',
         paidUntil: res.paidUntil || '',
+        desktop: typeof res.desktop === 'boolean' ? res.desktop : null,
         vendor: res.vendor || L.state.vendor || null,
         lastVerifiedAt: now
       });
@@ -4455,6 +4461,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     var daysLeft = s.paidUntil ? Math.round((App.parseDateKey(s.paidUntil) - App.parseDateKey(today)) / 864e5) : null;
     var base = { code: s.code, paidUntil: s.paidUntil, daysLeft: daysLeft, vendor: s.vendor || null, shopName: s.shopName, lastVerifiedAt: s.lastVerifiedAt };
     if (s.status === 'blocked') return Object.assign(base, { mode: 'locked', reason: 'blocked' });
+    if (s.status === 'desktop') return Object.assign(base, { mode: 'locked', reason: 'desktop' });
     if (s.status === 'invalid') return Object.assign(base, { mode: 'locked', reason: 'invalid' });
     if (s.status === 'expired' || (s.paidUntil && s.paidUntil < today)) return Object.assign(base, { mode: 'locked', reason: 'expired' });
     // a check time in the future (clock moved back, or edited data) does not count as verified
@@ -4472,7 +4479,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     if (i.mode === 'none') return { text: 'Licence: not activated', cls: 'bad' };
     if (i.mode === 'ok') return { text: 'Licence valid till ' + fmt(i.paidUntil), cls: '' };
     if (i.mode === 'warn') return { text: 'Licence ends ' + (i.daysLeft === 0 ? 'today' : 'in ' + i.daysLeft + ' day' + (i.daysLeft === 1 ? '' : 's')) + ' (' + fmt(i.paidUntil) + ')', cls: 'warn' };
-    return { text: { blocked: 'Licence blocked', expired: 'Licence expired', invalid: 'Licence not valid', unverified: 'Licence not verified' }[i.reason], cls: 'bad' };
+    return { text: { blocked: 'Licence blocked', desktop: 'Desktop app not in licence', expired: 'Licence expired', invalid: 'Licence not valid', unverified: 'Licence not verified' }[i.reason], cls: 'bad' };
   };
 
   function changed(before) {
@@ -4513,7 +4520,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         var btn = form.querySelector('button'), err = el.querySelector('#lic-err');
         btn.disabled = true; err.hidden = true;
         L.activate(form.elements.code.value).then(function (res) {
-          App.toast('Licence activated' + (res.shopName ? ' for ' + res.shopName : ''), 'ok');
+          activatedToast(res);
           App.afterActivation(res);
         }).catch(function (e2) {
           err.textContent = e2.message; err.hidden = false; btn.disabled = false;
@@ -4522,6 +4529,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       return;
     }
     if (i.reason === 'blocked') { title = 'Licence blocked'; msg = 'The licence for this shop has been blocked by the software provider.'; }
+    else if (i.reason === 'desktop') { title = 'Desktop app not included'; msg = 'The licence ' + i.code + ' is for the website, tablet and phone only. Ask your software provider to add the Windows desktop app, then press Check again.'; }
     else if (i.reason === 'expired') { title = 'Licence expired'; msg = 'The paid period ended on ' + fmt(i.paidUntil) + '.'; }
     else if (i.reason === 'invalid') { title = 'Licence not valid'; msg = 'The licence code ' + i.code + ' is no longer valid.'; }
     else { title = 'Licence check needed'; msg = 'The licence could not be checked for more than ' + GRACE_DAYS + ' days. Connect to the internet and press Check again.'; }
@@ -4555,11 +4563,16 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     });
   };
 
+  function activatedToast(res) {
+    if (res.reason === 'desktop') App.toast('This licence does not include the Windows desktop app yet. Ask your software provider to add it.', 'warn');
+    else App.toast('Licence activated' + (res.shopName ? ' for ' + res.shopName : ''), 'ok');
+  }
+
   L.askCode = function () {
     App.prompt('Licence code', { title: 'Enter licence code', placeholder: 'FFP-XXXX-XXXX', ok: 'Activate' }).then(function (v) {
       if (!v) return;
       L.activate(v).then(function (res) {
-        App.toast('Licence activated' + (res.shopName ? ' for ' + res.shopName : ''), 'ok');
+        activatedToast(res);
         App.refresh();
       }).catch(function (e) { App.toast(e.message, 'warn'); });
     });
@@ -4570,7 +4583,10 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   var DOWNLOAD = 'https://github.com/Ammarkarimi/fastfood-software/releases/latest/download/';
   L.downloadHtml = function () {
     if (window.desktopApp) return '';
-    return '<div class="download-box"><div><b>Windows computer?</b><br><span class="muted small">Install the desktop app. It works without internet after activation, and uses the same licence code.</span></div>' +
+    if (L.state && L.state.desktop === false) {
+      return '<p class="muted small download-off">The Windows desktop app is not included in this licence. Ask your software provider if you want it.</p>';
+    }
+    return '<div class="download-box"><div><b>Windows computer?</b><br><span class="muted small">Install the desktop app. It works without internet after activation, with the same licence code if your licence includes the desktop app.</span></div>' +
       '<div class="btn-row"><a class="btn btn-primary" href="' + DOWNLOAD + 'FastFood-POS-Setup.exe" rel="noopener">' + Icons.svg('download') + 'Download for Windows</a>' +
       '<a class="btn" href="' + DOWNLOAD + 'FastFood-POS-Portable.exe" rel="noopener">No-install version</a></div></div>';
   };
@@ -4583,6 +4599,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         '<tr><th>Licence code</th><td class="mono">' + esc(i.code) + '</td></tr>' +
         (i.shopName ? '<tr><th>Licensed to</th><td>' + esc(i.shopName) + '</td></tr>' : '') +
         '<tr><th>Paid until</th><td>' + esc(fmt(i.paidUntil) || '-') + '</td></tr>' +
+        (typeof L.state.desktop === 'boolean' ? '<tr><th>Windows desktop app</th><td>' + (L.state.desktop ? 'Included' : 'Not included') + '</td></tr>' : '') +
         '<tr><th>Last checked</th><td>' + esc(i.lastVerifiedAt ? App.fmtDateTime(i.lastVerifiedAt) : 'never') + '</td></tr>' +
         (i.vendor && (i.vendor.name || i.vendor.phone) ? '<tr><th>Provider</th><td>' + esc([i.vendor.name, i.vendor.phone].filter(Boolean).join(', ')) + '</td></tr>' : '') +
       '</table>' +

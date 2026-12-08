@@ -69,6 +69,46 @@ test('check records the device once per day', () => {
   assert.equal(list.shops[0].deviceCount, 2);
 });
 
+test('desktop app: off for new shops unless ticked, switchable, on for older shops', () => {
+  const { data, code } = withShop();
+  assert.equal(data.shops[code].desktop, false);
+  let r = core.check(data, { code, platform: 'windows' }, NOW).result;
+  assert.equal(r.status, 'blocked');
+  assert.equal(r.reason, 'desktop');
+  assert.equal(r.desktop, false);
+  // website, tablet and phone always work
+  for (const platform of ['browser', 'tablet', undefined]) {
+    r = core.check(data, { code, platform }, NOW).result;
+    assert.equal(r.status, 'active');
+    assert.equal(r.reason, undefined);
+  }
+
+  core.admin(data, 'update', { code, desktop: true }, NOW);
+  assert.equal(data.shops[code].shopName, 'Jay Ambe Khaman'); // partial update keeps the rest
+  r = core.check(data, { code, platform: 'windows' }, NOW).result;
+  assert.equal(r.status, 'active');
+  assert.equal(r.desktop, true);
+
+  // a real block or expiry is reported as such, not as "desktop"
+  core.admin(data, 'update', { code, desktop: false }, NOW);
+  core.admin(data, 'block', { code }, NOW);
+  r = core.check(data, { code, platform: 'windows' }, NOW).result;
+  assert.equal(r.status, 'blocked');
+  assert.equal(r.reason, undefined);
+
+  const withDesktop = withShop({ desktop: true });
+  assert.equal(core.check(withDesktop.data, { code: withDesktop.code, platform: 'windows' }, NOW).result.status, 'active');
+  // only a real true counts
+  const odd = withShop({ desktop: 'yes' });
+  assert.equal(odd.data.shops[odd.code].desktop, false);
+
+  // shops saved before the option existed have no field: desktop stays allowed
+  const old = withShop();
+  delete old.data.shops[old.code].desktop;
+  assert.equal(core.check(old.data, { code: old.code, platform: 'windows' }, NOW).result.status, 'active');
+  assert.equal(core.admin(old.data, 'list', {}, NOW).result.shops[0].desktop, true);
+});
+
 test('extend renews from today when expired, from the end date when still active', () => {
   const { data, code } = withShop({ paidUntil: '2026-12-31' });
   core.admin(data, 'extend', { code, months: 1 }, NOW);

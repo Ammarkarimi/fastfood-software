@@ -18,8 +18,11 @@ const types = {
 const api = require('./server/handlers');
 // same security headers as the hosted version (vercel.json), so local testing shows CSP problems
 const HEADERS = {};
+const REDIRECTS = {};
 try {
-  (require('./vercel.json').headers || []).filter((h) => h.source === '/(.*)').forEach((h) => h.headers.forEach((x) => { HEADERS[x.key] = x.value; }));
+  const cfg = require('./vercel.json');
+  (cfg.headers || []).filter((h) => h.source === '/(.*)').forEach((h) => h.headers.forEach((x) => { HEADERS[x.key] = x.value; }));
+  (cfg.redirects || []).forEach((r) => { REDIRECTS[r.source] = r.destination; });
 } catch (e) { /* optional */ }
 
 http.createServer((req, res) => {
@@ -28,6 +31,7 @@ http.createServer((req, res) => {
   // licence API (same code as the Vercel functions in api/); data in .data/licences.json
   if (p === '/api/licence') return api.licence(req, res);
   if (p === '/api/admin') return api.admin(req, res);
+  if (Object.prototype.hasOwnProperty.call(REDIRECTS, p)) { res.writeHead(302, { Location: REDIRECTS[p] }); return res.end(); }
   if (p === '/admin') p = '/admin.html';
   if (p === '/') p = '/index.html';
   const file = path.normalize(path.join(root, p));

@@ -61,9 +61,11 @@
       var now = Date.now();
       L.state = Object.assign({}, L.state, {
         code: res.code || useCode,
-        status: res.status,
+        // the server answers "blocked" + reason "desktop" when the licence does not include the Windows app
+        status: res.reason === 'desktop' ? 'desktop' : res.status,
         shopName: res.shopName || '',
         paidUntil: res.paidUntil || '',
+        desktop: typeof res.desktop === 'boolean' ? res.desktop : null,
         vendor: res.vendor || L.state.vendor || null,
         lastVerifiedAt: now
       });
@@ -89,6 +91,7 @@
     var daysLeft = s.paidUntil ? Math.round((App.parseDateKey(s.paidUntil) - App.parseDateKey(today)) / 864e5) : null;
     var base = { code: s.code, paidUntil: s.paidUntil, daysLeft: daysLeft, vendor: s.vendor || null, shopName: s.shopName, lastVerifiedAt: s.lastVerifiedAt };
     if (s.status === 'blocked') return Object.assign(base, { mode: 'locked', reason: 'blocked' });
+    if (s.status === 'desktop') return Object.assign(base, { mode: 'locked', reason: 'desktop' });
     if (s.status === 'invalid') return Object.assign(base, { mode: 'locked', reason: 'invalid' });
     if (s.status === 'expired' || (s.paidUntil && s.paidUntil < today)) return Object.assign(base, { mode: 'locked', reason: 'expired' });
     // a check time in the future (clock moved back, or edited data) does not count as verified
@@ -106,7 +109,7 @@
     if (i.mode === 'none') return { text: 'Licence: not activated', cls: 'bad' };
     if (i.mode === 'ok') return { text: 'Licence valid till ' + fmt(i.paidUntil), cls: '' };
     if (i.mode === 'warn') return { text: 'Licence ends ' + (i.daysLeft === 0 ? 'today' : 'in ' + i.daysLeft + ' day' + (i.daysLeft === 1 ? '' : 's')) + ' (' + fmt(i.paidUntil) + ')', cls: 'warn' };
-    return { text: { blocked: 'Licence blocked', expired: 'Licence expired', invalid: 'Licence not valid', unverified: 'Licence not verified' }[i.reason], cls: 'bad' };
+    return { text: { blocked: 'Licence blocked', desktop: 'Desktop app not in licence', expired: 'Licence expired', invalid: 'Licence not valid', unverified: 'Licence not verified' }[i.reason], cls: 'bad' };
   };
 
   function changed(before) {
@@ -147,7 +150,7 @@
         var btn = form.querySelector('button'), err = el.querySelector('#lic-err');
         btn.disabled = true; err.hidden = true;
         L.activate(form.elements.code.value).then(function (res) {
-          App.toast('Licence activated' + (res.shopName ? ' for ' + res.shopName : ''), 'ok');
+          activatedToast(res);
           App.afterActivation(res);
         }).catch(function (e2) {
           err.textContent = e2.message; err.hidden = false; btn.disabled = false;
@@ -156,6 +159,7 @@
       return;
     }
     if (i.reason === 'blocked') { title = 'Licence blocked'; msg = 'The licence for this shop has been blocked by the software provider.'; }
+    else if (i.reason === 'desktop') { title = 'Desktop app not included'; msg = 'The licence ' + i.code + ' is for the website, tablet and phone only. Ask your software provider to add the Windows desktop app, then press Check again.'; }
     else if (i.reason === 'expired') { title = 'Licence expired'; msg = 'The paid period ended on ' + fmt(i.paidUntil) + '.'; }
     else if (i.reason === 'invalid') { title = 'Licence not valid'; msg = 'The licence code ' + i.code + ' is no longer valid.'; }
     else { title = 'Licence check needed'; msg = 'The licence could not be checked for more than ' + GRACE_DAYS + ' days. Connect to the internet and press Check again.'; }
@@ -189,11 +193,16 @@
     });
   };
 
+  function activatedToast(res) {
+    if (res.reason === 'desktop') App.toast('This licence does not include the Windows desktop app yet. Ask your software provider to add it.', 'warn');
+    else App.toast('Licence activated' + (res.shopName ? ' for ' + res.shopName : ''), 'ok');
+  }
+
   L.askCode = function () {
     App.prompt('Licence code', { title: 'Enter licence code', placeholder: 'FFP-XXXX-XXXX', ok: 'Activate' }).then(function (v) {
       if (!v) return;
       L.activate(v).then(function (res) {
-        App.toast('Licence activated' + (res.shopName ? ' for ' + res.shopName : ''), 'ok');
+        activatedToast(res);
         App.refresh();
       }).catch(function (e) { App.toast(e.message, 'warn'); });
     });
@@ -204,7 +213,10 @@
   var DOWNLOAD = 'https://github.com/Ammarkarimi/fastfood-software/releases/latest/download/';
   L.downloadHtml = function () {
     if (window.desktopApp) return '';
-    return '<div class="download-box"><div><b>Windows computer?</b><br><span class="muted small">Install the desktop app. It works without internet after activation, and uses the same licence code.</span></div>' +
+    if (L.state && L.state.desktop === false) {
+      return '<p class="muted small download-off">The Windows desktop app is not included in this licence. Ask your software provider if you want it.</p>';
+    }
+    return '<div class="download-box"><div><b>Windows computer?</b><br><span class="muted small">Install the desktop app. It works without internet after activation, with the same licence code if your licence includes the desktop app.</span></div>' +
       '<div class="btn-row"><a class="btn btn-primary" href="' + DOWNLOAD + 'FastFood-POS-Setup.exe" rel="noopener">' + Icons.svg('download') + 'Download for Windows</a>' +
       '<a class="btn" href="' + DOWNLOAD + 'FastFood-POS-Portable.exe" rel="noopener">No-install version</a></div></div>';
   };
@@ -217,6 +229,7 @@
         '<tr><th>Licence code</th><td class="mono">' + esc(i.code) + '</td></tr>' +
         (i.shopName ? '<tr><th>Licensed to</th><td>' + esc(i.shopName) + '</td></tr>' : '') +
         '<tr><th>Paid until</th><td>' + esc(fmt(i.paidUntil) || '-') + '</td></tr>' +
+        (typeof L.state.desktop === 'boolean' ? '<tr><th>Windows desktop app</th><td>' + (L.state.desktop ? 'Included' : 'Not included') + '</td></tr>' : '') +
         '<tr><th>Last checked</th><td>' + esc(i.lastVerifiedAt ? App.fmtDateTime(i.lastVerifiedAt) : 'never') + '</td></tr>' +
         (i.vendor && (i.vendor.name || i.vendor.phone) ? '<tr><th>Provider</th><td>' + esc([i.vendor.name, i.vendor.phone].filter(Boolean).join(', ')) + '</td></tr>' : '') +
       '</table>' +

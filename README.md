@@ -35,6 +35,7 @@ Every shop needs a licence code to bill. You manage the codes in the admin panel
 2. **Send on WhatsApp** sends the app link, the code and the end date to the owner.
 3. The owner opens the app, enters the code, and can bill until the paid-until date.
 4. When they pay again, press **+1 month** (or edit the date). If they do not pay, the licence stops at the end date by itself, or press **Block** to stop it at once. **Unblock** turns it back on.
+5. **Desktop app**: every licence works on the website, tablets and phones. For a shop that also wants the Windows app, tick **Windows desktop app** when creating the shop, or turn on the **Desktop app** switch in the list later. It uses the same code. The WhatsApp message then includes the download link `https://fastfood-pos-xi.vercel.app/download/windows`. Turning the switch off stops billing in their Windows app at its next check; the website keeps working. Shops created before this switch existed have the desktop app on.
 
 When a licence is blocked, expired or deleted, the shop's app stops billing and shows your name and phone (set them in **Your details**). Orders, reports and backup stay available, so the shop keeps its records.
 

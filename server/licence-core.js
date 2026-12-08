@@ -68,6 +68,9 @@ function statusOf(shop, today) {
   return 'active';
 }
 
+/** Windows desktop app allowed? Shops created before this option existed keep it. */
+function desktopOn(shop) { return shop.desktop !== false; }
+
 function text(v, max) { return String(v == null ? '' : v).trim().slice(0, max); }
 
 /** Licence check from a shop's app. Returns { result, changed }. */
@@ -101,16 +104,21 @@ function check(data, body, now) {
     }
   }
   if (changed) shop.lastWriteAt = iso;
-  return {
-    changed,
-    result: {
-      ok: true, status, code,
-      shopName: shop.shopName, phone: shop.phone,
-      paidUntil: shop.paidUntil,
-      daysLeft: shop.paidUntil ? daysBetween(today, shop.paidUntil) : null,
-      vendor, serverDate: today
-    }
+  const result = {
+    ok: true, status, code,
+    shopName: shop.shopName, phone: shop.phone,
+    paidUntil: shop.paidUntil,
+    daysLeft: shop.paidUntil ? daysBetween(today, shop.paidUntil) : null,
+    desktop: desktopOn(shop),
+    vendor, serverDate: today
   };
+  // Desktop app on a licence without it: "blocked" so that older app versions also stop billing;
+  // newer versions read the reason and explain it.
+  if (status === 'active' && body.platform === 'windows' && !desktopOn(shop)) {
+    result.status = 'blocked';
+    result.reason = 'desktop';
+  }
+  return { changed, result };
 }
 
 class InputError extends Error {}
@@ -127,6 +135,8 @@ function shopFields(input, partial) {
     if (!isDate(input.paidUntil)) throw new InputError('Paid until must be a valid date.');
     out.paidUntil = input.paidUntil;
   }
+  // new shops get the desktop app only when it is ticked
+  if (!partial || 'desktop' in input) out.desktop = input.desktop === true;
   return out;
 }
 
@@ -147,7 +157,7 @@ function admin(data, action, p, now) {
     today,
     settings: data.settings,
     shops: Object.values(data.shops)
-      .map((s) => Object.assign({}, s, { status: statusOf(s, today), daysLeft: s.paidUntil ? daysBetween(today, s.paidUntil) : null, deviceCount: Object.keys(s.devices || {}).length }))
+      .map((s) => Object.assign({}, s, { status: statusOf(s, today), daysLeft: s.paidUntil ? daysBetween(today, s.paidUntil) : null, deviceCount: Object.keys(s.devices || {}).length, desktop: desktopOn(s) }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   });
 
