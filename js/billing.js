@@ -158,7 +158,9 @@
       if (st <= 0) badge = '<span class="stock-badge out">Out of stock</span>';
       else if (p.lowStock && st <= p.lowStock) badge = '<span class="stock-badge low">' + esc(Pricing.formatQty(p.type, st, p.unit)) + ' left</span>';
     }
-    return '<button class="tile" data-id="' + esc(p.id) + '" style="--tile:' + App.safeColor(p.color) + '">' +
+    var photos = App.settings.showPhotos !== false;
+    return '<button class="tile' + (photos ? ' with-photo' : '') + '" data-id="' + esc(p.id) + '" style="--tile:' + App.safeColor(p.color) + '">' +
+      (photos ? App.photoHtml(p, 'tile-ph') : '') +
       (p.code ? '<span class="tile-code">' + esc(p.code) + '</span>' : '') +
       '<span class="tile-name">' + esc(p.name) + '</span>' +
       '<span class="tile-foot"><span class="tile-price">' + esc(App.money(p.price, { auto: true })) + '</span><span class="tile-unit">/ ' + esc(Pricing.perLabel(p)) + '</span></span>' +
@@ -174,8 +176,13 @@
     } else if (!list.length) {
       html = '<div class="empty small">No item found for "' + esc(ui.q || ui.cat) + '".</div>';
     }
-    html += '<button class="tile tile-custom" data-custom="1"><span class="tile-name">Other item</span><span class="tile-foot"><span class="tile-unit">Enter name and price</span></span></button>';
-    $('#b-grid', root).innerHTML = html;
+    var photos = App.settings.showPhotos !== false;
+    html += '<button class="tile tile-custom' + (photos ? ' with-photo' : '') + '" data-custom="1">' +
+      (photos ? '<span class="ph tile-ph ph-plus">' + Icons.svg('plus') + '</span>' : '') +
+      '<span class="tile-name">Other item</span><span class="tile-foot"><span class="tile-unit">Enter name and price</span></span></button>';
+    var grid = $('#b-grid', root);
+    grid.classList.toggle('photos', photos);
+    grid.innerHTML = html;
     renderGridBadges();
   }
 
@@ -205,9 +212,10 @@
         : '<button class="qty-chip" data-edit title="Change quantity">' + esc(Pricing.formatQty(it.type, it.qty, it.unit)) + '</button>';
       return '<div class="line ' + (it.lineId === flashId ? 'flash' : '') + '" data-line="' + esc(it.lineId) + '">' +
         '<button class="line-main" data-edit title="Change quantity">' +
-          '<span class="line-name">' + esc(it.name) + '</span>' +
+          (App.settings.showPhotos !== false ? App.photoHtml(App.productById(it.productId) || { name: it.name }, 'line-ph') : '') +
+          '<span class="line-text"><span class="line-name">' + esc(it.name) + '</span>' +
           '<span class="line-meta">@ ' + esc(App.money(it.price, { auto: true })) + ' / ' + esc(Pricing.perLabel(it)) +
-            (it.note ? ', ' + esc(it.note) : '') + '</span>' +
+            (it.note ? ', ' + esc(it.note) : '') + '</span></span>' +
         '</button>' +
         qtyCtl +
         '<span class="line-amt">' + esc(App.money(it.amount)) + '</span>' +
@@ -320,8 +328,9 @@
     var body =
       '<div class="qm">' +
         '<div class="qm-head" style="--tile:' + App.safeColor(p.color) + '">' +
-          '<div class="qm-name">' + esc(p.name) + '</div><div class="muted">Rate ' + esc(App.priceTag(p)) +
-            (measured && Pricing.baseOf(p) !== 100 ? ' (' + esc(App.money(Pricing.amountFor(p, 100))) + ' per 100 ' + small + ')' : '') + '</div>' +
+          (App.settings.showPhotos !== false ? App.photoHtml(App.productById(p.id) || p, 'qm-ph') : '') +
+          '<div><div class="qm-name">' + esc(p.name) + '</div><div class="muted">Rate ' + esc(App.priceTag(p)) +
+            (measured && Pricing.baseOf(p) !== 100 ? ' (' + esc(App.money(Pricing.amountFor(p, 100))) + ' per 100 ' + small + ')' : '') + '</div></div>' +
         '</div>' +
         (measured ?
           '<div class="seg" role="tablist">' +

@@ -27,6 +27,13 @@
     return { unit: undefined, per: bases.indexOf(Number(per)) >= 0 ? Number(per) : 1000 };
   }
 
+  var DATA_IMG = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
+  function image(v) {
+    var s = typeof v === 'string' ? v : '';
+    if (/^lib:[a-z0-9-]{1,40}$/.test(s)) return s;
+    return s.length < 600000 && DATA_IMG.test(s) ? s : '';
+  }
+
   function product(p) {
     if (!obj(p) || !str(p.id, 64) || !str(p.name, 80).trim()) return null;
     var type = oneOf(p.type, TYPES, 'count');
@@ -35,7 +42,8 @@
       id: str(p.id, 64), name: str(p.name, 80).trim(), category: str(p.category, 40), code: str(p.code, 12),
       type: type, per: up.per, price: Math.max(0, num(p.price)), color: color(p.color),
       active: p.active !== false, trackStock: bool(p.trackStock), stock: num(p.stock), lowStock: Math.max(0, num(p.lowStock)),
-      sort: num(p.sort), createdAt: num(p.createdAt, Date.now()), updatedAt: num(p.updatedAt, Date.now())
+      sort: num(p.sort), createdAt: num(p.createdAt, Date.now()), updatedAt: num(p.updatedAt, Date.now()),
+      image: image(p.image)
     };
     if (up.unit) out.unit = up.unit;
     return out;

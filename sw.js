@@ -1,11 +1,17 @@
 /* Offline support: caches the app so it opens without internet once installed. */
-var CACHE = 'ffpos-v5';
+var CACHE = 'ffpos-v6';
 var FILES = [
   './', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './css/style.css',
-  './js/vendor/qrcode.js', './js/icons.js', './js/pricing.js', './js/backup-check.js', './js/boot.js', './js/db.js', './js/sample-data.js', './js/app.js', './js/licence.js',
+  './js/vendor/qrcode.js', './js/icons.js', './js/pricing.js', './js/backup-check.js', './js/boot.js', './js/db.js', './js/sample-data.js', './js/photo-library.js', './js/app.js', './js/licence.js',
   './js/receipt.js', './js/billing.js', './js/products.js', './js/orders.js', './js/expenses.js',
   './js/reports.js', './js/settings.js'
 ];
+
+// built-in item photos are cached too, so the billing screen shows them offline
+try {
+  importScripts('./js/photo-library.js');
+  FILES = FILES.concat((self.PHOTO_LIBRARY || []).map(function (x) { return './' + x.file; }));
+} catch (e) { /* photos then load when first shown */ }
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));

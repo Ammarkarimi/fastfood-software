@@ -24,7 +24,9 @@
     percent:  '<path d="M18 6 6 18"/><circle cx="7.5" cy="7.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/>',
     check:    '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
     reprint:  '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/>',
-    trend:    '<path d="M4 17l6-6 4 4 6-7"/><path d="M15 8h5v5"/>'
+    trend:    '<path d="M4 17l6-6 4 4 6-7"/><path d="M15 8h5v5"/>',
+    camera:   '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    image:    '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>'
   };
   window.Icons = {
     svg: function (name, cls) {

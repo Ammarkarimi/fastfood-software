@@ -30,6 +30,7 @@
     quickWeights: '50, 100, 200, 250, 500, 750, 1000, 2000',
     quickAmounts: '10, 20, 30, 50, 100, 200, 500',
     quickAddCount: true,         // tap a piece item = add 1 instantly
+    showPhotos: true,            // item photos on the billing screen
     defaultOrderType: 'Takeaway',
     orderTypes: 'Takeaway, Dine-in, Parcel, Delivery',
     theme: 'auto',               // 'auto' | 'light' | 'dark'
@@ -73,6 +74,87 @@
     el.focus();
     if (el.select) el.select();
   };
+  // ---------------------------------------------------------------- item photos
+  // product.image is 'lib:<id>' (built-in photo, see photo-library.js) or a JPEG/PNG/WebP data URL.
+  var LIB = {};
+  (window.PHOTO_LIBRARY || []).forEach(function (x) { LIB[x.id] = x; });
+  var DATA_IMG = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
+  App.photoSrc = function (image) {
+    var s = String(image || '');
+    if (s.indexOf('lib:') === 0) return LIB[s.slice(4)] ? LIB[s.slice(4)].file : '';
+    return s.length < 600000 && DATA_IMG.test(s) ? s : '';
+  };
+  /** Photo of a product, or its initials on its colour when it has none. */
+  App.photoHtml = function (p, cls) {
+    var src = App.photoSrc(p && p.image);
+    var words = String((p && p.name) || '').split(/\s+/).filter(Boolean);
+    var ini = ((words[0] || '?')[0] + (words[1] ? words[1][0] : '')).toUpperCase();
+    return '<span class="ph ' + (cls || '') + '" style="--tile:' + App.safeColor(p && p.color) + '">' +
+      (src ? '<img src="' + App.esc(src) + '" alt="" loading="lazy" decoding="async">' : '<b aria-hidden="true">' + App.esc(ini) + '</b>') + '</span>';
+  };
+  /** Built-in photo for an item name ('Samosa' -> 'lib:samosa'), or ''. */
+  App.libraryMatch = function (name) {
+    var n = String(name || '').trim().toLowerCase();
+    var hit = (window.PHOTO_LIBRARY || []).find(function (x) { return x.match.indexOf(n) >= 0; });
+    return hit ? 'lib:' + hit.id : '';
+  };
+  /** Give items without a photo the built-in photo that matches their name. Returns how many changed. */
+  App.matchLibraryPhotos = function () {
+    var changed = App.products.filter(function (p) {
+      if (App.photoSrc(p.image)) return false;
+      var m = App.libraryMatch(p.name);
+      if (m) { p.image = m; return true; }
+      return false;
+    });
+    return (changed.length ? DB.putMany('products', changed) : Promise.resolve()).then(function () { return changed.length; });
+  };
+  /** Read a photo file, crop it to a square and shrink it to 400 x 400 JPEG. */
+  App.imageFromFile = function (file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !/^image\//.test(file.type || '')) return reject(new Error('Please choose a photo (JPG or PNG).'));
+      if (file.size > 30 * 1024 * 1024) return reject(new Error('This photo is too large.'));
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('This photo could not be read.')); };
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = function () { reject(new Error('This photo could not be read.')); };
+        img.onload = function () {
+          var size = 400, c = document.createElement('canvas');
+          c.width = c.height = size;
+          var s = Math.min(img.naturalWidth, img.naturalHeight);
+          var g = c.getContext('2d');
+          g.fillStyle = '#ffffff'; g.fillRect(0, 0, size, size);
+          g.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
+          resolve(c.toDataURL('image/jpeg', 0.82));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+  /** Choose one of the built-in photos. Resolves 'lib:<id>' or null. */
+  App.pickLibraryPhoto = function (suggest) {
+    return new Promise(function (resolve) {
+      var done = false;
+      App.modal({
+        title: 'Photo library',
+        size: 'lg',
+        body: '<div class="lib-grid">' + (window.PHOTO_LIBRARY || []).map(function (x) {
+          return '<button type="button" class="lib-item ' + ('lib:' + x.id === suggest ? 'on' : '') + '" data-lib="' + App.esc(x.id) + '">' +
+            '<img src="' + App.esc(x.file) + '" alt="" loading="lazy"><span>' + App.esc(x.name) + '</span></button>';
+        }).join('') + '</div>',
+        onOpen: function (el, h) {
+          el.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-lib]');
+            if (!b) return;
+            done = true; h.close(); resolve('lib:' + b.dataset.lib);
+          });
+        },
+        onClose: function () { if (!done) resolve(null); }
+      });
+    });
+  };
+
   /** Only #rrggbb colours reach a style attribute (backup files can contain anything). */
   App.safeColor = function (c) { return /^#[0-9a-f]{6}$/i.test(String(c || '')) ? c : '#c9a227'; };
   App.list = function (csv) {
@@ -346,7 +428,7 @@
   App.loadSample = function () {
     var now = Date.now();
     var list = window.SAMPLE_PRODUCTS.map(function (s, i) {
-      return Object.assign({ id: App.uid() + i, active: true, trackStock: false, stock: 0, lowStock: 0, createdAt: now, updatedAt: now, sort: i }, s);
+      return Object.assign({ id: App.uid() + i, active: true, trackStock: false, stock: 0, lowStock: 0, createdAt: now, updatedAt: now, sort: i, image: App.libraryMatch(s.name) }, s);
     });
     App.products = App.products.concat(list);
     return DB.putMany('products', list);
@@ -564,6 +646,14 @@
       App.products = r[1] || [];
       App.held = r[2] || [];
       setupDone = !!r[3];
+      // shops set up before item photos existed get the built-in photos once
+      DB.getKV('photosMatched', false).then(function (done) {
+        if (done) return;
+        return App.matchLibraryPhotos().then(function (n) {
+          DB.setKV('photosMatched', true);
+          if (n && App.current === 'billing') App.refresh();
+        });
+      });
       applyTheme();
       updateBrand();
       updateLockBtn();

@@ -17,6 +17,9 @@ html = html.replace(/href="icons\/icon.svg"/g, `href="${icon}"`);
 const png = 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'icons/icon-192.png')).toString('base64');
 html = html.replace(/href="icons\/icon-192.png"/g, `href="${png}"`);
 
+// built-in item photos become data URLs, so the single file still shows them
+html = html.replace(/'(img\/items\/[a-z0-9-]+\.jpg)'/g, (_, file) => "'data:image/jpeg;base64," + fs.readFileSync(path.join(root, file)).toString('base64') + "'");
+
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 const out = path.join(root, 'dist', 'FastFood-POS.html');
 fs.writeFileSync(out, html);

@@ -29,6 +29,7 @@
       "css/**",
       "js/**",
       "icons/**",
+      "img/**",
       "electron/**",
       "build/icon.png",
       "!**/*.map"

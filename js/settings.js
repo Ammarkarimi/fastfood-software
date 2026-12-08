@@ -59,7 +59,8 @@
         text('defaultOrderType', 'Default order type') +
         select('tokenReset', 'Bill numbers', [['daily', 'Start from 1 every day'], ['never', 'Continue without reset']]) +
         text('billPrefix', 'Bill number prefix', { ph: 'Optional, e.g. A-' }) +
-        check('quickAddCount', 'Add count items with a single click', 'when off, the quantity window opens for every item')) +
+        check('quickAddCount', 'Add count items with a single click', 'when off, the quantity window opens for every item') +
+        check('showPhotos', 'Show item photos on the billing screen', 'helps staff who find pictures easier than names')) +
 
       section('tax', 'Tax', '',
         check('taxEnabled', 'Apply tax on bills') +

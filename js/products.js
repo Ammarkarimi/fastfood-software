@@ -15,6 +15,7 @@
       '<div class="page-head">' +
         '<div><h1>Products</h1></div>' +
         '<div class="head-actions">' +
+          '<button class="btn" id="p-photos" title="Give built-in photos to items that have none">' + Icons.svg('image') + 'Add missing photos</button>' +
           '<button class="btn" id="p-bulk">' + Icons.svg('trend') + 'Revise prices</button>' +
           '<button class="btn btn-primary" id="p-add">' + Icons.svg('plus') + 'New item</button>' +
         '</div>' +
@@ -28,6 +29,14 @@
     $('#p-bulk', el).addEventListener('click', bulkPrice);
     $('#p-q', el).addEventListener('input', function (e) { ui.q = e.target.value; drawList(); });
     $('#p-cat', el).addEventListener('change', function (e) { ui.cat = e.target.value; drawList(); });
+    $('#p-photos', el).addEventListener('click', function () {
+      App.matchLibraryPhotos().then(function (n) {
+        var left = App.products.filter(function (p) { return !App.photoSrc(p.image); }).length;
+        App.toast(n ? 'Photos added to ' + n + ' item' + (n === 1 ? '' : 's') + '.' + (left ? ' ' + left + ' still without a photo: open them to add one.' : '')
+          : (left ? 'No built-in photo matches the remaining items. Open an item to take or choose a photo.' : 'All items have a photo.'), n ? 'ok' : '');
+        drawList();
+      });
+    });
     $('#p-list', el).addEventListener('click', onListClick);
     $('#p-list', el).addEventListener('change', onListChange);
     drawList();
@@ -68,7 +77,7 @@
       '<th>Item</th><th>Category</th><th>Code</th><th>Sold by</th><th class="num">Rate</th><th>Stock</th><th>Active</th><th></th></tr></thead><tbody>' +
       list.map(function (p) {
         return '<tr data-id="' + esc(p.id) + '" class="' + (p.active === false ? 'inactive' : '') + '">' +
-          '<td><span class="swatch-dot" style="--c:' + App.safeColor(p.color) + '"></span><b>' + esc(p.name) + '</b></td>' +
+          '<td><button class="item-cell" data-act="edit" title="Edit">' + App.photoHtml(p, 'list-ph') + '<b>' + esc(p.name) + '</b></button></td>' +
           '<td>' + esc(p.category || '-') + '</td>' +
           '<td>' + esc(p.code || '') + '</td>' +
           '<td>' + (p.type === 'weight' ? 'Weight' : p.type === 'volume' ? 'Volume' : 'Count') + '</td>' +
@@ -148,6 +157,15 @@
           '<select class="input input-lg" name="per" id="pf-per"></select>' +
         '</div><div class="price-help" id="pf-help"></div></div>' +
 
+        '<div class="field span-2"><span>Photo</span><div class="photo-row">' +
+          '<div id="pf-photo"></div>' +
+          '<div class="photo-actions">' +
+            (App.touch ? '<label class="btn">' + Icons.svg('camera') + 'Take photo<input type="file" accept="image/*" capture="environment" data-photo hidden></label>' : '') +
+            '<label class="btn">' + Icons.svg('upload') + (App.touch ? 'From gallery' : 'Choose photo') + '<input type="file" accept="image/*" data-photo hidden></label>' +
+            '<button type="button" class="btn" data-lib>' + Icons.svg('image') + 'Photo library</button>' +
+            '<button type="button" class="btn btn-danger-ghost" data-nophoto>Remove</button>' +
+            '<small class="muted">Shown on the billing screen, so staff can find the item without reading.</small>' +
+          '</div></div></div>' +
         '<div class="field span-2"><span>Button colour</span><div class="swatches">' + COLORS.map(function (c) {
           return '<label class="swatch" style="--c:' + c + '"><input type="radio" name="color" value="' + c + '" ' + (c === d.color ? 'checked' : '') + '><span></span></label>';
         }).join('') + '</div></div>' +
@@ -207,6 +225,34 @@
           $('#pf-help', el).innerHTML = out ? '<span class="muted">Amount for:</span>' + out : '';
         }
         fillPer(d.type === 'count' ? d.unit : d.per);
+
+        // photo: a typed name that matches a built-in photo fills it in, until the owner picks one
+        var photo = App.photoSrc(d.image) ? d.image : '';
+        var photoAuto = !photo;
+        if (!photo && d.name) photo = App.libraryMatch(d.name);
+        function drawPhoto() {
+          $('#pf-photo', el).innerHTML = App.photoHtml({ name: form.elements.name.value || '?', color: (form.querySelector('[name=color]:checked') || {}).value || d.color, image: photo }, 'photo-big');
+          $('[data-nophoto]', el).hidden = !photo;
+        }
+        form.elements.name.addEventListener('input', function () {
+          if (photoAuto) photo = App.libraryMatch(form.elements.name.value);
+          drawPhoto();
+        });
+        el.querySelectorAll('[data-photo]').forEach(function (inp) {
+          inp.addEventListener('change', function () {
+            var file = inp.files && inp.files[0];
+            inp.value = '';
+            if (!file) return;
+            App.imageFromFile(file).then(function (src) { photo = src; photoAuto = false; drawPhoto(); })
+              .catch(function (err) { App.toast(err.message, 'warn'); });
+          });
+        });
+        $('[data-lib]', el).addEventListener('click', function () {
+          App.pickLibraryPhoto(photo).then(function (id) { if (id) { photo = id; photoAuto = false; drawPhoto(); } });
+        });
+        $('[data-nophoto]', el).addEventListener('click', function () { photo = ''; photoAuto = false; drawPhoto(); });
+        form.addEventListener('change', function (e) { if (e.target.name === 'color') drawPhoto(); });
+        drawPhoto();
         help();
 
         form.addEventListener('change', function (e) {
@@ -238,6 +284,7 @@
             type: x.type, per: x.per, unit: x.type === 'count' ? x.unit : undefined,
             price: Pricing.round2(x.price),
             color: (form.querySelector('[name=color]:checked') || {}).value || d.color,
+            image: photo,
             active: form.elements.active.checked,
             trackStock: form.elements.trackStock.checked,
             stock: Pricing.round2(App.num(form.elements.stock.value) * (measured ? 1000 : 1)),
