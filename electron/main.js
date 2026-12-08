@@ -117,12 +117,25 @@ ipcMain.handle('printers:list', async (event) => {
   return list.map((p) => ({ name: p.name, displayName: p.displayName, isDefault: !!p.isDefault }));
 });
 
-ipcMain.handle('print', (event, opts) => new Promise((resolve) => {
-  if (!fromApp(event)) return resolve({ ok: false, error: 'not allowed' });
-  const options = { silent: true, printBackground: false, margins: { marginType: 'none' } };
-  if (opts && opts.deviceName) options.deviceName = String(opts.deviceName);
-  event.sender.print(options, (ok, error) => resolve({ ok, error: ok ? '' : String(error || '') }));
-}));
+// Windows "printers" that save a file and ask for a file name on every bill.
+const SAVES_FILE = /pdf|xps|onenote|fax|document writer/i;
+
+ipcMain.handle('print', async (event, opts) => {
+  if (!fromApp(event)) return { ok: false, error: 'not allowed' };
+  const list = await event.sender.getPrintersAsync();
+  const want = opts && opts.deviceName ? String(opts.deviceName) : '';
+  const target = want ? list.find((p) => p.name === want) : list.find((p) => p.isDefault);
+  if (!target) return { ok: false, code: 'no-printer', error: want ? 'printer "' + want + '" not found' : 'no printer' };
+  // No printer chosen and Windows' default is "Microsoft Print to PDF" or similar: do not open a
+  // save-file window for every bill; the shop has to choose the receipt printer once.
+  if (!want && (SAVES_FILE.test(target.name) || SAVES_FILE.test(target.displayName || ''))) {
+    return { ok: false, code: 'virtual', error: target.displayName || target.name };
+  }
+  return new Promise((resolve) => {
+    const options = { silent: true, printBackground: false, margins: { marginType: 'none' }, deviceName: target.name };
+    event.sender.print(options, (ok, error) => resolve({ ok, error: ok ? '' : String(error || '') }));
+  });
+});
 
 app.setAppUserModelId('com.fastfoodpos.app');
 app.whenReady().then(() => {

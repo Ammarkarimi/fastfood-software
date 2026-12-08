@@ -249,6 +249,8 @@ textarea.input { resize: vertical; }
 .field.inline { flex-direction: row; align-items: center; gap: 6px; }
 .field small { font-size: 12px; }
 .field-error { color: var(--bad); font-weight: 600; margin: 8px 0 0; }
+.field-warn { color: var(--bad); font-weight: 600; }
+.foot-note { margin-right: auto; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
 .form-grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .span-2 { grid-column: 1 / -1; }
@@ -373,6 +375,10 @@ textarea.input { resize: vertical; }
 .stepper button:hover { background: var(--panel-3); color: var(--text); }
 .stepper .ico { width: 14px; height: 14px; }
 .stepper > span { min-width: 28px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* weight items: size of one packet, number of packets below it */
+.qty-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.qty-stack .qty-chip { align-self: stretch; }
+.stepper-packs > span { min-width: 34px; }
 
 .cart-sum { padding: 8px 12px; border-top: 1px solid var(--line-strong); background: var(--panel-2); }
 .sum-row { display: flex; justify-content: space-between; padding: 2px 0; font-variant-numeric: tabular-nums; }
@@ -411,6 +417,11 @@ textarea.input { resize: vertical; }
 .qm-r-eq { color: var(--muted); }
 .qm-r-amt { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .qm-note { margin-top: 10px; }
+.qm-packs { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 2px; }
+.qm-packs-label { font-weight: 600; min-width: 64px; }
+.stepper-lg button { width: 48px; height: 44px; }
+.stepper-lg .ico { width: 18px; height: 18px; }
+.stepper-lg > span { min-width: 48px; font-size: 18px; }
 .qm-note summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-bottom: 6px; }
 
 /* payment window */
@@ -665,6 +676,10 @@ body.admin { overflow: hidden; }
 .r-qr { text-align: center; margin-top: 8px; }
 .r-qr svg { width: 34mm; height: 34mm; }
 .r-foot { margin-top: 8px; }
+.k-title { font-size: 1.5em; font-weight: 700; letter-spacing: .2em; font-family: Arial, var(--font); }
+.k-items td { font-size: 1.15em; font-weight: 700; }
+.k-note { font-size: .9em; font-weight: 400; }
+.page-break { break-after: page; page-break-after: always; height: 0; }
 .receipt-preview { background: var(--panel-3); border-radius: var(--r); padding: 14px 8px; display: flex; justify-content: center; }
 .receipt-preview .receipt { box-shadow: 0 1px 4px rgba(0, 0, 0, .2); padding: 4mm; max-width: 100%; }
 
@@ -735,6 +750,7 @@ body.admin { overflow: hidden; }
   .cart-cols, .line { grid-template-columns: minmax(0, 1fr) 128px 84px 42px; }
   .line { padding: 8px 12px; }
   .stepper button { width: 42px; height: 40px; }
+  .stepper-lg button { width: 56px; height: 52px; }
   .qty-chip { min-height: 40px; min-width: 96px; }
   .btn-pay { min-height: 58px; }
   .step-btn { width: 60px; }
@@ -3218,6 +3234,38 @@ var qrcode = function() {
     return trimNum(qty, 2) + ' ' + (qty === 1 ? u.one : u.many);
   }
 
+  /**
+   * Packets on a bill line: "3 fafda of 100 g each" is one line with qty 300 (total grams) and packs 3.
+   * Only weight / volume lines have packets; anything else counts as 1.
+   */
+  function packsOf(line) {
+    if (!line || !isMeasured(line.type)) return 1;
+    var n = Math.floor(Number(line.packs));
+    return n > 1 ? Math.min(n, 999) : 1;
+  }
+
+  /** Quantity of a bill line as printed: "250 g", "100 g x 3", "3 pieces". */
+  function lineQty(line) {
+    var n = packsOf(line);
+    if (n === 1) return formatQty(line.type, line.qty, line.unit);
+    return formatQty(line.type, (Number(line.qty) || 0) / n, line.unit) + ' x ' + n;
+  }
+
+  /**
+   * Change the number of packets of a weight / volume line, keeping the size of one packet.
+   * A line sold "by amount" (Rs 20 of khaman per packet) keeps the amount of one packet.
+   */
+  function setPacks(line, n) {
+    var old = packsOf(line);
+    n = Math.max(1, Math.min(999, Math.floor(Number(n)) || 1));
+    var eachQty = (Number(line.qty) || 0) / old;
+    var eachAmt = line.byAmount ? (Number(line.amount) || 0) / old : amountFor(line, eachQty);
+    line.packs = n;
+    line.qty = round2(eachQty * n);
+    line.amount = round2(eachAmt * n);
+    return line;
+  }
+
   /** "kg", "100 g", "L", "250 ml", "piece": the label after "per". */
   function perLabel(product) {
     var per = baseOf(product);
@@ -3293,6 +3341,9 @@ var qrcode = function() {
     amountFor: amountFor,
     qtyForAmount: qtyForAmount,
     formatQty: formatQty,
+    packsOf: packsOf,
+    lineQty: lineQty,
+    setPacks: setPacks,
     perLabel: perLabel,
     calcTotals: calcTotals,
     cashSuggestions: cashSuggestions,
@@ -3362,7 +3413,8 @@ var qrcode = function() {
     return {
       productId: str(it.productId, 100), name: str(it.name, 80), type: type, per: up.per, unit: up.unit || 'piece',
       price: Math.max(0, num(it.price)), qty: qty, amount: Math.max(0, num(it.amount)), note: str(it.note, 60),
-      lineId: str(it.lineId, 40) || undefined, byAmount: bool(it.byAmount)
+      lineId: str(it.lineId, 40) || undefined, byAmount: bool(it.byAmount),
+      packs: type === 'count' ? 1 : Math.max(1, Math.min(999, Math.floor(num(it.packs)) || 1))
     };
   }
 
@@ -3718,7 +3770,8 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     theme: 'auto',               // 'auto' | 'light' | 'dark'
     pin: '',                     // legacy plain PIN (converted to pinHash at start-up)
     pinHash: '',                 // owner PIN, salted PBKDF2 hash (empty = no lock)
-    silentPrint: false,          // desktop app: print straight to the printer
+    directPrint: true,           // desktop app: print straight to the printer, no print dialog
+    printKot: true,              // print a kitchen order ticket when a bill is saved
     printerName: '',             // desktop app: '' = system default printer
     lastBackupAt: 0
   };
@@ -4692,7 +4745,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     o.items.forEach(function (it) {
       h += '<tr><td class="l">' + esc(it.name) +
         '<div class="r-small">@ ' + esc(App.money(it.price, { auto: true })) + '/' + esc(Pricing.perLabel(it)) + '</div></td>' +
-        '<td>' + esc(Pricing.formatQty(it.type, it.qty, it.unit)) + '</td>' +
+        '<td>' + esc(Pricing.lineQty(it)) + '</td>' +
         '<td>' + m(it.amount) + '</td></tr>';
       if (it.note) h += '<tr><td class="l r-small" colspan="3">(' + esc(it.note) + ')</td></tr>';
     });
@@ -4729,6 +4782,31 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     return h;
   }
 
+  /** Kitchen order ticket (KOT): what to make and how much. No prices. */
+  function kotHtml(o, opts) {
+    opts = opts || {};
+    var s = App.settings;
+    var h = '<div class="receipt kot w-' + esc(s.paperWidth) + '">';
+    h += '<div class="r-center k-title">KOT</div>';
+    if (o.status === 'cancelled') h += '<div class="r-center r-cancel">*** CANCELLED ***</div>';
+    if (opts.copy) h += '<div class="r-center r-small">(' + esc(opts.copy) + ')</div>';
+    h += '<div class="r-token"><span>BILL NO.</span><b>' + esc((s.billPrefix || '') + o.billNo) + '</b></div>';
+    h += line(esc(o.orderType || ''), esc(App.fmtDate(o.createdAt)) + ' ' + esc(App.fmtTime(o.createdAt)));
+    if (o.customerName) h += line('Customer', esc(o.customerName));
+    h += '<div class="r-hr"></div>';
+    h += '<table class="r-items k-items"><thead><tr><th class="l">Item</th><th>Qty</th></tr></thead><tbody>';
+    o.items.forEach(function (it) {
+      h += '<tr><td class="l">' + esc(it.name) + (it.note ? '<div class="k-note">(' + esc(it.note) + ')</div>' : '') + '</td>' +
+        '<td>' + esc(Pricing.lineQty(it)) + '</td></tr>';
+    });
+    h += '</tbody></table>';
+    h += '<div class="r-hr"></div>';
+    h += line('Items', String(o.items.length));
+    if (o.note) h += '<div class="k-note">Note: ' + esc(o.note) + '</div>';
+    h += '</div>';
+    return h;
+  }
+
   function setPage(width) {
     var st = document.getElementById('print-page-style');
     if (!st) { st = document.createElement('style'); st.id = 'print-page-style'; document.head.appendChild(st); }
@@ -4737,29 +4815,71 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       : '@page { size: ' + width + 'mm auto; margin: 2mm; }';
   }
 
-  /** Print any HTML through the hidden print area. */
-  function printHtml(html, width) {
+  function show(html, width) {
     var area = document.getElementById('print-area');
     area.innerHTML = html;
     area.dataset.width = width;
     setPage(width);
-    // Let the layout settle before printing.
-    setTimeout(function () {
-      if (window.desktopApp && App.settings.silentPrint) {
-        window.desktopApp.print({ deviceName: App.settings.printerName || '' }).then(function (r) {
-          if (r && !r.ok) App.toast('Could not print: ' + (r.error || 'printer not available'), 'warn');
-        });
-      } else window.print();
-    }, 60);
   }
 
-  function printOrder(o, opts) {
-    printHtml(receiptHtml(o, opts), App.settings.paperWidth || '80');
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  /** The desktop app prints straight to the printer unless the owner switched it off. */
+  function direct() { return !!(window.desktopApp && App.settings.directPrint !== false); }
+
+  function printProblem(r) {
+    if (r.code === 'virtual') return 'Not printed: the default printer is "' + r.error + '", which saves a file. Select the receipt printer in Settings, Printing.';
+    if (r.code === 'no-printer') return 'Not printed: no printer found. Connect the receipt printer and select it in Settings, Printing.';
+    return 'Could not print: ' + (r.error || 'printer not available');
+  }
+
+  var queue = Promise.resolve();
+
+  /**
+   * Print one or more tickets (KOT, bill) one after the other.
+   * Desktop app: each ticket is its own print job, sent straight to the printer, so the printer cuts
+   * between them. Browser: it can only open its print dialog, so all tickets go in one dialog, one page each.
+   */
+  function printDocs(docs, width) {
+    docs = docs.filter(Boolean);
+    width = width || App.settings.paperWidth || '80';
+    if (!docs.length) return Promise.resolve();
+    var job = queue.then(function () {
+      if (!direct()) {
+        show(docs.join('<div class="page-break"></div>'), width);
+        return wait(60).then(function () { window.print(); });
+      }
+      var problem = '';
+      return docs.reduce(function (p, html) {
+        return p.then(function () {
+          if (problem) return;
+          show(html, width);
+          // let the layout settle before printing
+          return wait(60).then(function () {
+            return window.desktopApp.print({ deviceName: App.settings.printerName || '' });
+          }).then(function (r) { if (r && !r.ok) problem = printProblem(r); });
+        });
+      }, Promise.resolve()).then(function () { if (problem) App.toast(problem, 'warn'); });
+    }).catch(function (e) { App.toast('Could not print: ' + (e && e.message || e), 'warn'); });
+    queue = job;
+    return job;
+  }
+
+  function printHtml(html, width) { return printDocs([html], width); }
+  function printOrder(o, opts) { return printDocs([receiptHtml(o, opts)]); }
+  function printKot(o, opts) { return printDocs([kotHtml(o, opts)]); }
+
+  /** After a bill is saved: the KOT, the customer bill, or both. */
+  function printSaved(o, what) {
+    return printDocs([what.kot ? kotHtml(o) : '', what.bill ? receiptHtml(o) : '']);
   }
 
   window.Receipt = {
     html: receiptHtml,
+    kotHtml: kotHtml,
     print: printOrder,
+    printKot: printKot,
+    printSaved: printSaved,
     printHtml: printHtml,
     upiLink: upiLink,
     qrSvg: qrSvg
@@ -4807,19 +4927,36 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   }
 
   // ------------------------------------------------------------------ cart ops
-  function makeLine(p, qty, amount, byAmount, note) {
+  function makeLine(p, qty, amount, byAmount, note, packs) {
     return {
       lineId: App.uid(), productId: p.id, name: p.name, type: p.type,
       per: Pricing.baseOf(p), unit: p.unit || 'piece', price: Number(p.price) || 0,
       qty: qty, amount: amount != null ? Pricing.round2(amount) : Pricing.amountFor(p, qty),
-      byAmount: !!byAmount, note: note || ''
+      byAmount: !!byAmount, note: note || '', packs: Pricing.isMeasured(p.type) ? (packs || 1) : 1
     };
   }
 
-  function addToCart(p, qty, amount, byAmount, note) {
+  /**
+   * qty and amount are for the whole line; packs = number of packets of qty / packs each.
+   * The same item again: single packets add up (250 g + 100 g = 350 g); packets of the same size
+   * add packets (100 g x 2 + 100 g = 100 g x 3); packets of another size get their own line.
+   */
+  function addToCart(p, qty, amount, byAmount, note, packs) {
     if (!(qty > 0)) return;
-    var ex = cart.items.find(function (it) { return it.productId === p.id && (it.note || '') === (note || '') && it.price === Number(p.price); });
-    if (ex) {
+    packs = Pricing.isMeasured(p.type) && packs > 1 ? packs : 1;
+    var each = qty / packs;
+    var ex = cart.items.find(function (it) {
+      if (it.productId !== p.id || (it.note || '') !== (note || '') || it.price !== Number(p.price)) return false;
+      var ip = Pricing.packsOf(it);
+      if (ip === 1 && packs === 1) return true;
+      return Math.abs(it.qty / ip - each) < 0.01 && !!it.byAmount === !!byAmount;
+    });
+    if (ex && (Pricing.packsOf(ex) > 1 || packs > 1)) {
+      ex.packs = Pricing.packsOf(ex) + packs;
+      ex.qty = Pricing.round2(ex.qty + qty);
+      ex.amount = Pricing.round2(ex.amount + (amount != null ? amount : Pricing.amountFor(p, qty)));
+      flashLine(ex.lineId);
+    } else if (ex) {
       ex.qty = Pricing.round2(ex.qty + qty);
       if (ex.byAmount || byAmount) {
         ex.amount = Pricing.round2(ex.amount + (amount != null ? amount : Pricing.amountFor(p, qty)));
@@ -4827,7 +4964,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       } else ex.amount = Pricing.amountFor(ex, ex.qty);
       flashLine(ex.lineId);
     } else {
-      var line = makeLine(p, qty, amount, byAmount, note);
+      var line = makeLine(p, qty, amount, byAmount, note, packs);
       cart.items.push(line);
       flashLine(line.lineId);
     }
@@ -4977,9 +5114,18 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     if (types.indexOf(cart.orderType) < 0 && cart.orderType) types.unshift(cart.orderType);
 
     var lines = cart.items.map(function (it) {
-      var qtyCtl = it.type === 'count'
-        ? '<span class="stepper"><button data-dec aria-label="One less">' + Icons.svg('minus') + '</button><span>' + esc(Pricing.trimNum(it.qty, 2)) + '</span><button data-inc aria-label="One more">' + Icons.svg('plus') + '</button></span>'
-        : '<button class="qty-chip" data-edit title="Change quantity">' + esc(Pricing.formatQty(it.type, it.qty, it.unit)) + '</button>';
+      var qtyCtl;
+      if (it.type === 'count') {
+        qtyCtl = '<span class="stepper"><button data-dec aria-label="One less">' + Icons.svg('minus') + '</button><span>' + esc(Pricing.trimNum(it.qty, 2)) + '</span><button data-inc aria-label="One more">' + Icons.svg('plus') + '</button></span>';
+      } else {
+        // weight / volume: size of one packet, and the number of packets below it
+        var packs = Pricing.packsOf(it);
+        qtyCtl = '<span class="qty-stack">' +
+          '<button class="qty-chip" data-edit title="Change quantity">' + esc(Pricing.formatQty(it.type, it.qty / packs, it.unit)) + '</button>' +
+          '<span class="stepper stepper-packs" title="Number of packets"><button data-dec aria-label="One packet less">' + Icons.svg('minus') + '</button>' +
+            '<span>&times;' + packs + '</span><button data-inc aria-label="One packet more">' + Icons.svg('plus') + '</button></span>' +
+        '</span>';
+      }
       return '<div class="line ' + (it.lineId === flashId ? 'flash' : '') + '" data-line="' + esc(it.lineId) + '">' +
         '<button class="line-main" data-edit title="Change quantity">' +
           (App.settings.showPhotos !== false ? App.photoHtml(App.productById(it.productId) || { name: it.name }, 'line-ph') : '') +
@@ -5031,6 +5177,12 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       var lineEl = e.target.closest('[data-line]');
       var it = lineEl && cart.items.find(function (x) { return x.lineId === lineEl.dataset.line; });
       if (e.target.closest('[data-remove]') && it) { cart.items.splice(cart.items.indexOf(it), 1); changed(); return; }
+      if (e.target.closest('[data-inc]') && it && Pricing.isMeasured(it.type)) { Pricing.setPacks(it, Pricing.packsOf(it) + 1); flashLine(it.lineId); changed(); return; }
+      if (e.target.closest('[data-dec]') && it && Pricing.isMeasured(it.type)) {
+        if (Pricing.packsOf(it) <= 1) cart.items.splice(cart.items.indexOf(it), 1);
+        else Pricing.setPacks(it, Pricing.packsOf(it) - 1);
+        changed(); return;
+      }
       if (e.target.closest('[data-inc]') && it) { it.qty = Pricing.round2(it.qty + 1); it.amount = Pricing.amountFor(it, it.qty); it.byAmount = false; changed(); return; }
       if (e.target.closest('[data-dec]') && it) {
         it.qty = Pricing.round2(it.qty - 1);
@@ -5084,10 +5236,12 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     var measured = Pricing.isMeasured(p.type);
     var small = p.type === 'weight' ? 'g' : 'ml';
     var big = p.type === 'weight' ? 'kg' : 'L';
+    var linePacks = line ? Pricing.packsOf(line) : 1;
     var st = {
       mode: line && line.byAmount ? 'amount' : 'qty',
-      qty: line ? line.qty : (measured ? 0 : 1),
-      amount: line && line.byAmount ? line.amount : 0,
+      qty: line ? Pricing.round2(line.qty / linePacks) : (measured ? 0 : 1), // one packet
+      amount: line && line.byAmount ? Pricing.round2(line.amount / linePacks) : 0,
+      packs: linePacks,
       bigUnit: false,
       note: line ? line.note : ''
     };
@@ -5137,6 +5291,13 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           '<div class="chips">' + amounts.map(function (a) { return '<button class="chip chip-lg" data-a="' + a + '">' + esc(App.money(a, { auto: true })) + '</button>'; }).join('') + '</div>' +
         '</div>' : '') +
 
+        (measured ?
+        '<div class="qm-packs">' +
+          '<span class="qm-packs-label">Packets</span>' +
+          '<span class="stepper stepper-lg"><button data-pk="-1" aria-label="One packet less">' + Icons.svg('minus') + '</button><span id="qm-pk"></span><button data-pk="1" aria-label="One packet more">' + Icons.svg('plus') + '</button></span>' +
+          '<span class="muted small">of the same size, e.g. 3 packets of 100 g</span>' +
+        '</div>' : '') +
+
         '<div class="qm-result" id="qm-result"></div>' +
         '<details class="qm-note" ' + (st.note ? 'open' : '') + '><summary>Note for this item</summary><input id="qm-note" class="input" maxlength="60" value="' + esc(st.note) + '"></details>' +
       '</div>';
@@ -5157,12 +5318,15 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           if (!st.qty) { qIn.value = ''; return; }
           qIn.value = measured && st.bigUnit ? Pricing.trimNum(st.qty / 1000, 3) : Pricing.trimNum(st.qty, 2);
         }
+        /** One packet ({ qty, amount, byAmount }) and the whole line (eachQty, packs, qty, amount). */
         function current() {
+          var c;
           if (st.mode === 'amount') {
             var a = Pricing.round2(st.amount);
-            return { qty: Pricing.qtyForAmount(p, a), amount: a, byAmount: true };
-          }
-          return { qty: st.qty, amount: Pricing.amountFor(p, st.qty), byAmount: false };
+            c = { qty: Pricing.qtyForAmount(p, a), amount: a, byAmount: true };
+          } else c = { qty: st.qty, amount: Pricing.amountFor(p, st.qty), byAmount: false };
+          var n = measured ? st.packs : 1;
+          return { eachQty: c.qty, packs: n, qty: Pricing.round2(c.qty * n), amount: Pricing.round2(c.amount * n), byAmount: c.byAmount };
         }
         function update() {
           $$('.seg-btn', el).forEach(function (b) { b.classList.toggle('on', b.dataset.mode === st.mode); });
@@ -5172,8 +5336,10 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           $$('[data-a]', el).forEach(function (b) { b.classList.toggle('on', st.mode === 'amount' && Number(b.dataset.a) === st.amount); });
           var c = current();
           var ok = c.qty > 0 && c.amount > 0;
+          var pk = $('#qm-pk', el);
+          if (pk) pk.textContent = st.packs;
           $('#qm-result', el).innerHTML = ok
-            ? '<span class="qm-r-qty">' + esc(Pricing.formatQty(p.type, c.qty, p.unit)) + '</span><span class="qm-r-eq">=</span><span class="qm-r-amt">' + esc(App.money(c.amount)) + '</span>'
+            ? '<span class="qm-r-qty">' + esc(Pricing.formatQty(p.type, c.eachQty, p.unit)) + (c.packs > 1 ? ' &times; ' + c.packs : '') + '</span><span class="qm-r-eq">=</span><span class="qm-r-amt">' + esc(App.money(c.amount)) + '</span>'
             : '<span class="muted">' + (st.mode === 'amount' ? 'Enter the amount' : (measured ? 'Enter or select the ' + (p.type === 'weight' ? 'weight' : 'volume') : 'Enter the quantity')) + '</span>';
           $('#qm-ok', el).disabled = !ok;
         }
@@ -5211,6 +5377,9 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
             setQtyInput(); update();
           });
         });
+        $$('[data-pk]', el).forEach(function (b) {
+          b.addEventListener('click', function () { st.packs = Math.max(1, Math.min(999, st.packs + Number(b.dataset.pk))); update(); });
+        });
         qIn.addEventListener('input', function () { st.qty = Math.max(0, qtyFromInput()); update(); });
         if (aIn) aIn.addEventListener('input', function () { st.amount = Math.max(0, App.num(aIn.value)); update(); });
         $('#qm-note', el).addEventListener('input', function (e) { st.note = e.target.value.trim(); });
@@ -5220,11 +5389,11 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           var c = current();
           if (!(c.qty > 0 && c.amount > 0)) return;
           if (line) {
-            line.qty = c.qty; line.amount = c.amount; line.byAmount = c.byAmount; line.note = st.note;
+            line.qty = c.qty; line.amount = c.amount; line.byAmount = c.byAmount; line.note = st.note; line.packs = c.packs;
             flashLine(line.lineId);
             changed();
           } else {
-            addToCart(p, c.qty, c.amount, c.byAmount, st.note);
+            addToCart(p, c.qty, c.amount, c.byAmount, st.note, c.packs);
           }
           h.close();
           var s = $('#b-search', root);
@@ -5426,9 +5595,11 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           '</div>' +
         '</div>' +
         '<p class="field-error" id="p-err" hidden></p>',
-      footer: s.autoPrint
-        ? '<button class="btn" data-close>Cancel</button><button class="btn" id="p-save">Save without printing</button><button class="btn btn-primary" id="p-print">Save and print <kbd>Enter</kbd></button>'
-        : '<button class="btn" data-close>Cancel</button><button class="btn" id="p-print">Save and print</button><button class="btn btn-primary" id="p-save">Save bill <kbd>Enter</kbd></button>',
+      // "Save bill" prints the KOT (when switched on); "Save and print bill" also prints the customer bill
+      footer: (s.printKot ? '<span class="muted small foot-note">KOT prints automatically</span>' : '') +
+        (s.autoPrint
+        ? '<button class="btn" data-close>Cancel</button><button class="btn" id="p-save">Save bill</button><button class="btn btn-primary" id="p-print">Save and print bill <kbd>Enter</kbd></button>'
+        : '<button class="btn" data-close>Cancel</button><button class="btn" id="p-print">Save and print bill</button><button class="btn btn-primary" id="p-save">Save bill <kbd>Enter</kbd></button>'),
       onOpen: function (el, h) {
         var recv = $('#p-recv', el);
         function draw() {
@@ -5480,10 +5651,10 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           saving = true;
           saveOrder(st, t).then(function (order) {
             h.close();
-            if (print) Receipt.print(order);
             var msg = 'Bill ' + (App.settings.billPrefix || '') + order.billNo + ' saved.';
             if (order.payment === 'cash' && order.change > 0) msg += ' Change: ' + App.money(order.change);
             App.toast(msg, 'ok');
+            Receipt.printSaved(order, { bill: print, kot: !!App.settings.printKot });
           }).catch(function (e2) {
             console.error(e2);
             err.textContent = 'Could not save the bill: ' + (e2 && e2.message); err.hidden = false;
@@ -5515,7 +5686,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         createdAt: now,
         day: App.dateKey(now),
         items: cart.items.map(function (it) {
-          return { productId: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price, qty: it.qty, amount: it.amount, note: it.note || '' };
+          return { productId: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price, qty: it.qty, amount: it.amount, note: it.note || '', packs: Pricing.packsOf(it) };
         }),
         subtotal: t.subtotal,
         discountType: cart.discountType, discountValue: cart.discountValue, discount: t.discount,
@@ -6068,7 +6239,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     box.innerHTML = '<div class="table-wrap"><table class="table orders-table"><thead><tr>' +
       '<th>Bill No.</th><th>Time</th><th>Items</th><th>Customer</th><th>Payment</th><th class="num">Total</th><th>Status</th></tr></thead><tbody>' +
       list.map(function (o) {
-        var items = o.items.map(function (i) { return i.name + ' ' + Pricing.formatQty(i.type, i.qty, i.unit); }).join(', ');
+        var items = o.items.map(function (i) { return i.name + ' ' + Pricing.lineQty(i); }).join(', ');
         return '<tr class="clickable ' + (o.status === 'cancelled' ? 'inactive' : '') + '" data-oid="' + esc(o.id) + '" tabindex="0">' +
           '<td><b>' + esc((App.settings.billPrefix || '') + o.billNo) + '</b></td>' +
           '<td class="nowrap">' + esc(ui.from === ui.to ? App.fmtTime(o.createdAt) : App.fmtDateTime(o.createdAt)) + '</td>' +
@@ -6094,10 +6265,12 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         (o.status !== 'cancelled' ? '<button class="btn btn-danger-ghost" data-cancel>Cancel bill</button>' : '') +
         '<span class="spacer"></span>' +
         (o.status === 'due' ? '<button class="btn" data-paid>Receive payment</button>' : '') +
-        '<button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print</button>',
+        '<button class="btn" data-kot>' + Icons.svg('print') + 'Print KOT</button>' +
+        '<button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print bill</button>',
       onOpen: function (el, h) {
         el.addEventListener('click', function (e) {
           if (e.target.closest('[data-print]')) Receipt.print(o, { copy: 'Duplicate' });
+          if (e.target.closest('[data-kot]')) Receipt.printKot(o, { copy: 'Reprint' });
           if (e.target.closest('[data-paid]')) markPaid(o, h);
           if (e.target.closest('[data-cancel]')) cancelOrder(o, h);
         });
@@ -6168,7 +6341,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     var rows = [['Date', 'Time', 'Token', 'Serial', 'Status', 'Payment', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Note']];
     list.slice().reverse().forEach(function (o) {
       rows.push([o.day || App.dateKey(o.createdAt), App.fmtTime(o.createdAt), o.billNo, o.serial || '', o.status, o.payment, o.orderType, o.customerName, o.customerPhone,
-        o.items.map(function (i) { return i.name + ' ' + Pricing.formatQty(i.type, i.qty, i.unit) + ' = ' + i.amount; }).join('; '),
+        o.items.map(function (i) { return i.name + ' ' + Pricing.lineQty(i) + ' = ' + i.amount; }).join('; '),
         o.subtotal, o.discount, o.tax, o.roundOff, o.total, o.note]);
     });
     App.downloadFile('bills_' + ui.from + '_to_' + ui.to + '.csv', App.toCsv(rows), 'text/csv;charset=utf-8');
@@ -6722,12 +6895,15 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
 
       section('printing', 'Printing', '',
         select('paperWidth', 'Paper size', [['58', '58 mm thermal'], ['80', '80 mm thermal'], ['a4', 'A4']]) +
-        '<div class="field"><span>&nbsp;</span><button class="btn" id="s-test">' + Icons.svg('print') + 'Print test bill</button></div>' +
-        (desk ? '<label class="field"><span>Printer</span><select class="input" data-k="printerName" id="s-printer"><option value="">System default printer</option></select></label>' +
-          check('silentPrint', 'Print bills directly, without the print dialog') : '') +
-        check('autoPrint', 'Make "Save and print" the default action', 'Enter key saves and prints') +
+        '<div class="field"><span>&nbsp;</span><div class="btn-row"><button class="btn" id="s-test">' + Icons.svg('print') + 'Print test bill</button>' +
+          '<button class="btn" id="s-test-kot">' + Icons.svg('print') + 'Print test KOT</button></div></div>' +
+        (desk ? '<label class="field"><span>Receipt printer</span><select class="input" data-k="printerName" id="s-printer"><option value="">System default printer</option></select>' +
+            '<small class="field-warn" id="s-printer-hint" hidden></small></label>' +
+          check('directPrint', 'Print straight to the printer, without the print dialog', 'recommended') : '') +
+        check('printKot', 'Print a KOT (kitchen order ticket) when a bill is saved', 'item names and quantities, no prices') +
+        check('autoPrint', 'Make "Save and print bill" the default action', 'Enter key saves the bill and prints the KOT and the customer bill') +
         check('printTokenBig', 'Print the bill number in large type') +
-        (desk ? '' : '<p class="muted small span-2">In the print dialog, select the receipt printer, set Margins to None and turn off Headers and footers.</p>')) +
+        (desk ? '' : '<p class="muted small span-2">A web browser always shows its print dialog. Select the receipt printer in it once; the browser remembers it. Set Margins to None and turn off Headers and footers. To print without the dialog, use the Windows desktop app.</p>')) +
 
       section('security', 'Owner PIN', 'With a PIN set, Products, Expenses, Reports, Settings and bill cancellation need the PIN. Billing and Orders stay open.',
         '<div class="span-2 btn-row">' + (App.hasPin()
@@ -6752,6 +6928,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     if (window.Licence) Licence.renderSettings($('#s-lic', el));
     el.addEventListener('change', onChange);
     $('#s-test', el).addEventListener('click', testPrint);
+    $('#s-test-kot', el).addEventListener('click', function () { Receipt.printKot(demoBill(), { copy: 'Test print' }); });
     $('#s-pin', el).addEventListener('click', setPin);
     var off = $('#s-pin-off', el);
     if (off) off.addEventListener('click', function () {
@@ -6768,15 +6945,35 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       (intro ? '<p class="muted panel-intro">' + intro + '</p>' : '') + '<div class="form-grid">' + inner + '</div></section>';
   }
 
+  var printers = [];
+  var SAVES_FILE = /pdf|xps|onenote|fax|document writer/i;
+
   function fillPrinters() {
     window.desktopApp.getPrinters().then(function (list) {
+      printers = list || [];
       var sel = $('#s-printer', root);
       if (!sel) return;
-      sel.innerHTML = '<option value="">System default printer</option>' + list.map(function (p) {
+      sel.innerHTML = '<option value="">System default printer</option>' + printers.map(function (p) {
         return '<option value="' + esc(p.name) + '">' + esc(p.displayName || p.name) + (p.isDefault ? ' (default)' : '') + '</option>';
       }).join('');
       sel.value = App.settings.printerName || '';
+      printerHint();
     }).catch(function () { /* printer list is optional */ });
+  }
+
+  /** Warn when bills would go to "Microsoft Print to PDF" or a missing printer. */
+  function printerHint() {
+    var hint = $('#s-printer-hint', root);
+    if (!hint) return;
+    var msg = '';
+    var name = App.settings.printerName || '';
+    var def = printers.find(function (p) { return p.isDefault; });
+    if (!printers.length) msg = 'No printer found on this computer. Connect the receipt printer and install its driver.';
+    else if (name && !printers.some(function (p) { return p.name === name; })) msg = 'This printer is not connected.';
+    else if (!name && (!def || SAVES_FILE.test(def.name))) msg = 'The system default printer ' + (def ? '(' + (def.displayName || def.name) + ') saves a file' : 'is not set') + '. Select the receipt printer here.';
+    else if (name && SAVES_FILE.test(name)) msg = 'This printer saves a file and asks for a file name for every bill.';
+    hint.textContent = msg;
+    hint.hidden = !msg;
   }
 
   function onChange(e) {
@@ -6795,6 +6992,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       var sv = $('#s-saved', root);
       if (sv) { sv.hidden = false; clearTimeout(sv._t); sv._t = setTimeout(function () { sv.hidden = true; }, 1500); }
       if (k === 'upiId' || k === 'upiName') drawQr();
+      if (k === 'printerName') printerHint();
     });
   }
 
@@ -6818,17 +7016,18 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     });
   }
 
-  function testPrint() {
-    var demo = {
-      billNo: 0, createdAt: Date.now(), orderType: 'Takeaway', status: 'paid', payment: 'cash', cashReceived: 100, change: 16,
+  function demoBill() {
+    return {
+      billNo: 0, createdAt: Date.now(), orderType: 'Takeaway', status: 'paid', payment: 'cash', cashReceived: 500, change: 296,
       items: [
         { name: 'Khaman', type: 'weight', per: 1000, price: 240, qty: 250, amount: 60 },
-        { name: 'Samosa', type: 'count', per: 1, unit: 'piece', price: 12, qty: 2, amount: 24 }
+        { name: 'Fafda', type: 'weight', per: 1000, price: 400, qty: 300, amount: 120, packs: 3 },
+        { name: 'Samosa', type: 'count', per: 1, unit: 'piece', price: 12, qty: 2, amount: 24, note: 'Extra chutney' }
       ],
-      subtotal: 84, discount: 0, tax: 0, roundOff: 0, total: 84
+      subtotal: 204, discount: 0, tax: 0, roundOff: 0, total: 204
     };
-    Receipt.print(demo, { copy: 'Test print' });
   }
+  function testPrint() { Receipt.print(demoBill(), { copy: 'Test print' }); }
 
   // ------------------------------------------------------------------ backup / restore
   function drawData() {

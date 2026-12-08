@@ -58,7 +58,8 @@
     return {
       productId: str(it.productId, 100), name: str(it.name, 80), type: type, per: up.per, unit: up.unit || 'piece',
       price: Math.max(0, num(it.price)), qty: qty, amount: Math.max(0, num(it.amount)), note: str(it.note, 60),
-      lineId: str(it.lineId, 40) || undefined, byAmount: bool(it.byAmount)
+      lineId: str(it.lineId, 40) || undefined, byAmount: bool(it.byAmount),
+      packs: type === 'count' ? 1 : Math.max(1, Math.min(999, Math.floor(num(it.packs)) || 1))
     };
   }
 

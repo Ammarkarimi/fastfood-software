@@ -37,19 +37,36 @@
   }
 
   // ------------------------------------------------------------------ cart ops
-  function makeLine(p, qty, amount, byAmount, note) {
+  function makeLine(p, qty, amount, byAmount, note, packs) {
     return {
       lineId: App.uid(), productId: p.id, name: p.name, type: p.type,
       per: Pricing.baseOf(p), unit: p.unit || 'piece', price: Number(p.price) || 0,
       qty: qty, amount: amount != null ? Pricing.round2(amount) : Pricing.amountFor(p, qty),
-      byAmount: !!byAmount, note: note || ''
+      byAmount: !!byAmount, note: note || '', packs: Pricing.isMeasured(p.type) ? (packs || 1) : 1
     };
   }
 
-  function addToCart(p, qty, amount, byAmount, note) {
+  /**
+   * qty and amount are for the whole line; packs = number of packets of qty / packs each.
+   * The same item again: single packets add up (250 g + 100 g = 350 g); packets of the same size
+   * add packets (100 g x 2 + 100 g = 100 g x 3); packets of another size get their own line.
+   */
+  function addToCart(p, qty, amount, byAmount, note, packs) {
     if (!(qty > 0)) return;
-    var ex = cart.items.find(function (it) { return it.productId === p.id && (it.note || '') === (note || '') && it.price === Number(p.price); });
-    if (ex) {
+    packs = Pricing.isMeasured(p.type) && packs > 1 ? packs : 1;
+    var each = qty / packs;
+    var ex = cart.items.find(function (it) {
+      if (it.productId !== p.id || (it.note || '') !== (note || '') || it.price !== Number(p.price)) return false;
+      var ip = Pricing.packsOf(it);
+      if (ip === 1 && packs === 1) return true;
+      return Math.abs(it.qty / ip - each) < 0.01 && !!it.byAmount === !!byAmount;
+    });
+    if (ex && (Pricing.packsOf(ex) > 1 || packs > 1)) {
+      ex.packs = Pricing.packsOf(ex) + packs;
+      ex.qty = Pricing.round2(ex.qty + qty);
+      ex.amount = Pricing.round2(ex.amount + (amount != null ? amount : Pricing.amountFor(p, qty)));
+      flashLine(ex.lineId);
+    } else if (ex) {
       ex.qty = Pricing.round2(ex.qty + qty);
       if (ex.byAmount || byAmount) {
         ex.amount = Pricing.round2(ex.amount + (amount != null ? amount : Pricing.amountFor(p, qty)));
@@ -57,7 +74,7 @@
       } else ex.amount = Pricing.amountFor(ex, ex.qty);
       flashLine(ex.lineId);
     } else {
-      var line = makeLine(p, qty, amount, byAmount, note);
+      var line = makeLine(p, qty, amount, byAmount, note, packs);
       cart.items.push(line);
       flashLine(line.lineId);
     }
@@ -207,9 +224,18 @@
     if (types.indexOf(cart.orderType) < 0 && cart.orderType) types.unshift(cart.orderType);
 
     var lines = cart.items.map(function (it) {
-      var qtyCtl = it.type === 'count'
-        ? '<span class="stepper"><button data-dec aria-label="One less">' + Icons.svg('minus') + '</button><span>' + esc(Pricing.trimNum(it.qty, 2)) + '</span><button data-inc aria-label="One more">' + Icons.svg('plus') + '</button></span>'
-        : '<button class="qty-chip" data-edit title="Change quantity">' + esc(Pricing.formatQty(it.type, it.qty, it.unit)) + '</button>';
+      var qtyCtl;
+      if (it.type === 'count') {
+        qtyCtl = '<span class="stepper"><button data-dec aria-label="One less">' + Icons.svg('minus') + '</button><span>' + esc(Pricing.trimNum(it.qty, 2)) + '</span><button data-inc aria-label="One more">' + Icons.svg('plus') + '</button></span>';
+      } else {
+        // weight / volume: size of one packet, and the number of packets below it
+        var packs = Pricing.packsOf(it);
+        qtyCtl = '<span class="qty-stack">' +
+          '<button class="qty-chip" data-edit title="Change quantity">' + esc(Pricing.formatQty(it.type, it.qty / packs, it.unit)) + '</button>' +
+          '<span class="stepper stepper-packs" title="Number of packets"><button data-dec aria-label="One packet less">' + Icons.svg('minus') + '</button>' +
+            '<span>&times;' + packs + '</span><button data-inc aria-label="One packet more">' + Icons.svg('plus') + '</button></span>' +
+        '</span>';
+      }
       return '<div class="line ' + (it.lineId === flashId ? 'flash' : '') + '" data-line="' + esc(it.lineId) + '">' +
         '<button class="line-main" data-edit title="Change quantity">' +
           (App.settings.showPhotos !== false ? App.photoHtml(App.productById(it.productId) || { name: it.name }, 'line-ph') : '') +
@@ -261,6 +287,12 @@
       var lineEl = e.target.closest('[data-line]');
       var it = lineEl && cart.items.find(function (x) { return x.lineId === lineEl.dataset.line; });
       if (e.target.closest('[data-remove]') && it) { cart.items.splice(cart.items.indexOf(it), 1); changed(); return; }
+      if (e.target.closest('[data-inc]') && it && Pricing.isMeasured(it.type)) { Pricing.setPacks(it, Pricing.packsOf(it) + 1); flashLine(it.lineId); changed(); return; }
+      if (e.target.closest('[data-dec]') && it && Pricing.isMeasured(it.type)) {
+        if (Pricing.packsOf(it) <= 1) cart.items.splice(cart.items.indexOf(it), 1);
+        else Pricing.setPacks(it, Pricing.packsOf(it) - 1);
+        changed(); return;
+      }
       if (e.target.closest('[data-inc]') && it) { it.qty = Pricing.round2(it.qty + 1); it.amount = Pricing.amountFor(it, it.qty); it.byAmount = false; changed(); return; }
       if (e.target.closest('[data-dec]') && it) {
         it.qty = Pricing.round2(it.qty - 1);
@@ -314,10 +346,12 @@
     var measured = Pricing.isMeasured(p.type);
     var small = p.type === 'weight' ? 'g' : 'ml';
     var big = p.type === 'weight' ? 'kg' : 'L';
+    var linePacks = line ? Pricing.packsOf(line) : 1;
     var st = {
       mode: line && line.byAmount ? 'amount' : 'qty',
-      qty: line ? line.qty : (measured ? 0 : 1),
-      amount: line && line.byAmount ? line.amount : 0,
+      qty: line ? Pricing.round2(line.qty / linePacks) : (measured ? 0 : 1), // one packet
+      amount: line && line.byAmount ? Pricing.round2(line.amount / linePacks) : 0,
+      packs: linePacks,
       bigUnit: false,
       note: line ? line.note : ''
     };
@@ -367,6 +401,13 @@
           '<div class="chips">' + amounts.map(function (a) { return '<button class="chip chip-lg" data-a="' + a + '">' + esc(App.money(a, { auto: true })) + '</button>'; }).join('') + '</div>' +
         '</div>' : '') +
 
+        (measured ?
+        '<div class="qm-packs">' +
+          '<span class="qm-packs-label">Packets</span>' +
+          '<span class="stepper stepper-lg"><button data-pk="-1" aria-label="One packet less">' + Icons.svg('minus') + '</button><span id="qm-pk"></span><button data-pk="1" aria-label="One packet more">' + Icons.svg('plus') + '</button></span>' +
+          '<span class="muted small">of the same size, e.g. 3 packets of 100 g</span>' +
+        '</div>' : '') +
+
         '<div class="qm-result" id="qm-result"></div>' +
         '<details class="qm-note" ' + (st.note ? 'open' : '') + '><summary>Note for this item</summary><input id="qm-note" class="input" maxlength="60" value="' + esc(st.note) + '"></details>' +
       '</div>';
@@ -387,12 +428,15 @@
           if (!st.qty) { qIn.value = ''; return; }
           qIn.value = measured && st.bigUnit ? Pricing.trimNum(st.qty / 1000, 3) : Pricing.trimNum(st.qty, 2);
         }
+        /** One packet ({ qty, amount, byAmount }) and the whole line (eachQty, packs, qty, amount). */
         function current() {
+          var c;
           if (st.mode === 'amount') {
             var a = Pricing.round2(st.amount);
-            return { qty: Pricing.qtyForAmount(p, a), amount: a, byAmount: true };
-          }
-          return { qty: st.qty, amount: Pricing.amountFor(p, st.qty), byAmount: false };
+            c = { qty: Pricing.qtyForAmount(p, a), amount: a, byAmount: true };
+          } else c = { qty: st.qty, amount: Pricing.amountFor(p, st.qty), byAmount: false };
+          var n = measured ? st.packs : 1;
+          return { eachQty: c.qty, packs: n, qty: Pricing.round2(c.qty * n), amount: Pricing.round2(c.amount * n), byAmount: c.byAmount };
         }
         function update() {
           $$('.seg-btn', el).forEach(function (b) { b.classList.toggle('on', b.dataset.mode === st.mode); });
@@ -402,8 +446,10 @@
           $$('[data-a]', el).forEach(function (b) { b.classList.toggle('on', st.mode === 'amount' && Number(b.dataset.a) === st.amount); });
           var c = current();
           var ok = c.qty > 0 && c.amount > 0;
+          var pk = $('#qm-pk', el);
+          if (pk) pk.textContent = st.packs;
           $('#qm-result', el).innerHTML = ok
-            ? '<span class="qm-r-qty">' + esc(Pricing.formatQty(p.type, c.qty, p.unit)) + '</span><span class="qm-r-eq">=</span><span class="qm-r-amt">' + esc(App.money(c.amount)) + '</span>'
+            ? '<span class="qm-r-qty">' + esc(Pricing.formatQty(p.type, c.eachQty, p.unit)) + (c.packs > 1 ? ' &times; ' + c.packs : '') + '</span><span class="qm-r-eq">=</span><span class="qm-r-amt">' + esc(App.money(c.amount)) + '</span>'
             : '<span class="muted">' + (st.mode === 'amount' ? 'Enter the amount' : (measured ? 'Enter or select the ' + (p.type === 'weight' ? 'weight' : 'volume') : 'Enter the quantity')) + '</span>';
           $('#qm-ok', el).disabled = !ok;
         }
@@ -441,6 +487,9 @@
             setQtyInput(); update();
           });
         });
+        $$('[data-pk]', el).forEach(function (b) {
+          b.addEventListener('click', function () { st.packs = Math.max(1, Math.min(999, st.packs + Number(b.dataset.pk))); update(); });
+        });
         qIn.addEventListener('input', function () { st.qty = Math.max(0, qtyFromInput()); update(); });
         if (aIn) aIn.addEventListener('input', function () { st.amount = Math.max(0, App.num(aIn.value)); update(); });
         $('#qm-note', el).addEventListener('input', function (e) { st.note = e.target.value.trim(); });
@@ -450,11 +499,11 @@
           var c = current();
           if (!(c.qty > 0 && c.amount > 0)) return;
           if (line) {
-            line.qty = c.qty; line.amount = c.amount; line.byAmount = c.byAmount; line.note = st.note;
+            line.qty = c.qty; line.amount = c.amount; line.byAmount = c.byAmount; line.note = st.note; line.packs = c.packs;
             flashLine(line.lineId);
             changed();
           } else {
-            addToCart(p, c.qty, c.amount, c.byAmount, st.note);
+            addToCart(p, c.qty, c.amount, c.byAmount, st.note, c.packs);
           }
           h.close();
           var s = $('#b-search', root);
@@ -656,9 +705,11 @@
           '</div>' +
         '</div>' +
         '<p class="field-error" id="p-err" hidden></p>',
-      footer: s.autoPrint
-        ? '<button class="btn" data-close>Cancel</button><button class="btn" id="p-save">Save without printing</button><button class="btn btn-primary" id="p-print">Save and print <kbd>Enter</kbd></button>'
-        : '<button class="btn" data-close>Cancel</button><button class="btn" id="p-print">Save and print</button><button class="btn btn-primary" id="p-save">Save bill <kbd>Enter</kbd></button>',
+      // "Save bill" prints the KOT (when switched on); "Save and print bill" also prints the customer bill
+      footer: (s.printKot ? '<span class="muted small foot-note">KOT prints automatically</span>' : '') +
+        (s.autoPrint
+        ? '<button class="btn" data-close>Cancel</button><button class="btn" id="p-save">Save bill</button><button class="btn btn-primary" id="p-print">Save and print bill <kbd>Enter</kbd></button>'
+        : '<button class="btn" data-close>Cancel</button><button class="btn" id="p-print">Save and print bill</button><button class="btn btn-primary" id="p-save">Save bill <kbd>Enter</kbd></button>'),
       onOpen: function (el, h) {
         var recv = $('#p-recv', el);
         function draw() {
@@ -710,10 +761,10 @@
           saving = true;
           saveOrder(st, t).then(function (order) {
             h.close();
-            if (print) Receipt.print(order);
             var msg = 'Bill ' + (App.settings.billPrefix || '') + order.billNo + ' saved.';
             if (order.payment === 'cash' && order.change > 0) msg += ' Change: ' + App.money(order.change);
             App.toast(msg, 'ok');
+            Receipt.printSaved(order, { bill: print, kot: !!App.settings.printKot });
           }).catch(function (e2) {
             console.error(e2);
             err.textContent = 'Could not save the bill: ' + (e2 && e2.message); err.hidden = false;
@@ -745,7 +796,7 @@
         createdAt: now,
         day: App.dateKey(now),
         items: cart.items.map(function (it) {
-          return { productId: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price, qty: it.qty, amount: it.amount, note: it.note || '' };
+          return { productId: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price, qty: it.qty, amount: it.amount, note: it.note || '', packs: Pricing.packsOf(it) };
         }),
         subtotal: t.subtotal,
         discountType: cart.discountType, discountValue: cart.discountValue, discount: t.discount,

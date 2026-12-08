@@ -76,12 +76,15 @@
 
       section('printing', 'Printing', '',
         select('paperWidth', 'Paper size', [['58', '58 mm thermal'], ['80', '80 mm thermal'], ['a4', 'A4']]) +
-        '<div class="field"><span>&nbsp;</span><button class="btn" id="s-test">' + Icons.svg('print') + 'Print test bill</button></div>' +
-        (desk ? '<label class="field"><span>Printer</span><select class="input" data-k="printerName" id="s-printer"><option value="">System default printer</option></select></label>' +
-          check('silentPrint', 'Print bills directly, without the print dialog') : '') +
-        check('autoPrint', 'Make "Save and print" the default action', 'Enter key saves and prints') +
+        '<div class="field"><span>&nbsp;</span><div class="btn-row"><button class="btn" id="s-test">' + Icons.svg('print') + 'Print test bill</button>' +
+          '<button class="btn" id="s-test-kot">' + Icons.svg('print') + 'Print test KOT</button></div></div>' +
+        (desk ? '<label class="field"><span>Receipt printer</span><select class="input" data-k="printerName" id="s-printer"><option value="">System default printer</option></select>' +
+            '<small class="field-warn" id="s-printer-hint" hidden></small></label>' +
+          check('directPrint', 'Print straight to the printer, without the print dialog', 'recommended') : '') +
+        check('printKot', 'Print a KOT (kitchen order ticket) when a bill is saved', 'item names and quantities, no prices') +
+        check('autoPrint', 'Make "Save and print bill" the default action', 'Enter key saves the bill and prints the KOT and the customer bill') +
         check('printTokenBig', 'Print the bill number in large type') +
-        (desk ? '' : '<p class="muted small span-2">In the print dialog, select the receipt printer, set Margins to None and turn off Headers and footers.</p>')) +
+        (desk ? '' : '<p class="muted small span-2">A web browser always shows its print dialog. Select the receipt printer in it once; the browser remembers it. Set Margins to None and turn off Headers and footers. To print without the dialog, use the Windows desktop app.</p>')) +
 
       section('security', 'Owner PIN', 'With a PIN set, Products, Expenses, Reports, Settings and bill cancellation need the PIN. Billing and Orders stay open.',
         '<div class="span-2 btn-row">' + (App.hasPin()
@@ -106,6 +109,7 @@
     if (window.Licence) Licence.renderSettings($('#s-lic', el));
     el.addEventListener('change', onChange);
     $('#s-test', el).addEventListener('click', testPrint);
+    $('#s-test-kot', el).addEventListener('click', function () { Receipt.printKot(demoBill(), { copy: 'Test print' }); });
     $('#s-pin', el).addEventListener('click', setPin);
     var off = $('#s-pin-off', el);
     if (off) off.addEventListener('click', function () {
@@ -122,15 +126,35 @@
       (intro ? '<p class="muted panel-intro">' + intro + '</p>' : '') + '<div class="form-grid">' + inner + '</div></section>';
   }
 
+  var printers = [];
+  var SAVES_FILE = /pdf|xps|onenote|fax|document writer/i;
+
   function fillPrinters() {
     window.desktopApp.getPrinters().then(function (list) {
+      printers = list || [];
       var sel = $('#s-printer', root);
       if (!sel) return;
-      sel.innerHTML = '<option value="">System default printer</option>' + list.map(function (p) {
+      sel.innerHTML = '<option value="">System default printer</option>' + printers.map(function (p) {
         return '<option value="' + esc(p.name) + '">' + esc(p.displayName || p.name) + (p.isDefault ? ' (default)' : '') + '</option>';
       }).join('');
       sel.value = App.settings.printerName || '';
+      printerHint();
     }).catch(function () { /* printer list is optional */ });
+  }
+
+  /** Warn when bills would go to "Microsoft Print to PDF" or a missing printer. */
+  function printerHint() {
+    var hint = $('#s-printer-hint', root);
+    if (!hint) return;
+    var msg = '';
+    var name = App.settings.printerName || '';
+    var def = printers.find(function (p) { return p.isDefault; });
+    if (!printers.length) msg = 'No printer found on this computer. Connect the receipt printer and install its driver.';
+    else if (name && !printers.some(function (p) { return p.name === name; })) msg = 'This printer is not connected.';
+    else if (!name && (!def || SAVES_FILE.test(def.name))) msg = 'The system default printer ' + (def ? '(' + (def.displayName || def.name) + ') saves a file' : 'is not set') + '. Select the receipt printer here.';
+    else if (name && SAVES_FILE.test(name)) msg = 'This printer saves a file and asks for a file name for every bill.';
+    hint.textContent = msg;
+    hint.hidden = !msg;
   }
 
   function onChange(e) {
@@ -149,6 +173,7 @@
       var sv = $('#s-saved', root);
       if (sv) { sv.hidden = false; clearTimeout(sv._t); sv._t = setTimeout(function () { sv.hidden = true; }, 1500); }
       if (k === 'upiId' || k === 'upiName') drawQr();
+      if (k === 'printerName') printerHint();
     });
   }
 
@@ -172,17 +197,18 @@
     });
   }
 
-  function testPrint() {
-    var demo = {
-      billNo: 0, createdAt: Date.now(), orderType: 'Takeaway', status: 'paid', payment: 'cash', cashReceived: 100, change: 16,
+  function demoBill() {
+    return {
+      billNo: 0, createdAt: Date.now(), orderType: 'Takeaway', status: 'paid', payment: 'cash', cashReceived: 500, change: 296,
       items: [
         { name: 'Khaman', type: 'weight', per: 1000, price: 240, qty: 250, amount: 60 },
-        { name: 'Samosa', type: 'count', per: 1, unit: 'piece', price: 12, qty: 2, amount: 24 }
+        { name: 'Fafda', type: 'weight', per: 1000, price: 400, qty: 300, amount: 120, packs: 3 },
+        { name: 'Samosa', type: 'count', per: 1, unit: 'piece', price: 12, qty: 2, amount: 24, note: 'Extra chutney' }
       ],
-      subtotal: 84, discount: 0, tax: 0, roundOff: 0, total: 84
+      subtotal: 204, discount: 0, tax: 0, roundOff: 0, total: 204
     };
-    Receipt.print(demo, { copy: 'Test print' });
   }
+  function testPrint() { Receipt.print(demoBill(), { copy: 'Test print' }); }
 
   // ------------------------------------------------------------------ backup / restore
   function drawData() {

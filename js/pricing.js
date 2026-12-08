@@ -86,6 +86,38 @@
     return trimNum(qty, 2) + ' ' + (qty === 1 ? u.one : u.many);
   }
 
+  /**
+   * Packets on a bill line: "3 fafda of 100 g each" is one line with qty 300 (total grams) and packs 3.
+   * Only weight / volume lines have packets; anything else counts as 1.
+   */
+  function packsOf(line) {
+    if (!line || !isMeasured(line.type)) return 1;
+    var n = Math.floor(Number(line.packs));
+    return n > 1 ? Math.min(n, 999) : 1;
+  }
+
+  /** Quantity of a bill line as printed: "250 g", "100 g x 3", "3 pieces". */
+  function lineQty(line) {
+    var n = packsOf(line);
+    if (n === 1) return formatQty(line.type, line.qty, line.unit);
+    return formatQty(line.type, (Number(line.qty) || 0) / n, line.unit) + ' x ' + n;
+  }
+
+  /**
+   * Change the number of packets of a weight / volume line, keeping the size of one packet.
+   * A line sold "by amount" (Rs 20 of khaman per packet) keeps the amount of one packet.
+   */
+  function setPacks(line, n) {
+    var old = packsOf(line);
+    n = Math.max(1, Math.min(999, Math.floor(Number(n)) || 1));
+    var eachQty = (Number(line.qty) || 0) / old;
+    var eachAmt = line.byAmount ? (Number(line.amount) || 0) / old : amountFor(line, eachQty);
+    line.packs = n;
+    line.qty = round2(eachQty * n);
+    line.amount = round2(eachAmt * n);
+    return line;
+  }
+
   /** "kg", "100 g", "L", "250 ml", "piece": the label after "per". */
   function perLabel(product) {
     var per = baseOf(product);
@@ -161,6 +193,9 @@
     amountFor: amountFor,
     qtyForAmount: qtyForAmount,
     formatQty: formatQty,
+    packsOf: packsOf,
+    lineQty: lineQty,
+    setPacks: setPacks,
     perLabel: perLabel,
     calcTotals: calcTotals,
     cashSuggestions: cashSuggestions,

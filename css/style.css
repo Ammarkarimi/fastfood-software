@@ -235,6 +235,8 @@ textarea.input { resize: vertical; }
 .field.inline { flex-direction: row; align-items: center; gap: 6px; }
 .field small { font-size: 12px; }
 .field-error { color: var(--bad); font-weight: 600; margin: 8px 0 0; }
+.field-warn { color: var(--bad); font-weight: 600; }
+.foot-note { margin-right: auto; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
 .form-grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .span-2 { grid-column: 1 / -1; }
@@ -359,6 +361,10 @@ textarea.input { resize: vertical; }
 .stepper button:hover { background: var(--panel-3); color: var(--text); }
 .stepper .ico { width: 14px; height: 14px; }
 .stepper > span { min-width: 28px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* weight items: size of one packet, number of packets below it */
+.qty-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.qty-stack .qty-chip { align-self: stretch; }
+.stepper-packs > span { min-width: 34px; }
 
 .cart-sum { padding: 8px 12px; border-top: 1px solid var(--line-strong); background: var(--panel-2); }
 .sum-row { display: flex; justify-content: space-between; padding: 2px 0; font-variant-numeric: tabular-nums; }
@@ -397,6 +403,11 @@ textarea.input { resize: vertical; }
 .qm-r-eq { color: var(--muted); }
 .qm-r-amt { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .qm-note { margin-top: 10px; }
+.qm-packs { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 2px; }
+.qm-packs-label { font-weight: 600; min-width: 64px; }
+.stepper-lg button { width: 48px; height: 44px; }
+.stepper-lg .ico { width: 18px; height: 18px; }
+.stepper-lg > span { min-width: 48px; font-size: 18px; }
 .qm-note summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-bottom: 6px; }
 
 /* payment window */
@@ -651,6 +662,10 @@ body.admin { overflow: hidden; }
 .r-qr { text-align: center; margin-top: 8px; }
 .r-qr svg { width: 34mm; height: 34mm; }
 .r-foot { margin-top: 8px; }
+.k-title { font-size: 1.5em; font-weight: 700; letter-spacing: .2em; font-family: Arial, var(--font); }
+.k-items td { font-size: 1.15em; font-weight: 700; }
+.k-note { font-size: .9em; font-weight: 400; }
+.page-break { break-after: page; page-break-after: always; height: 0; }
 .receipt-preview { background: var(--panel-3); border-radius: var(--r); padding: 14px 8px; display: flex; justify-content: center; }
 .receipt-preview .receipt { box-shadow: 0 1px 4px rgba(0, 0, 0, .2); padding: 4mm; max-width: 100%; }
 
@@ -721,6 +736,7 @@ body.admin { overflow: hidden; }
   .cart-cols, .line { grid-template-columns: minmax(0, 1fr) 128px 84px 42px; }
   .line { padding: 8px 12px; }
   .stepper button { width: 42px; height: 40px; }
+  .stepper-lg button { width: 56px; height: 52px; }
   .qty-chip { min-height: 40px; min-width: 96px; }
   .btn-pay { min-height: 58px; }
   .step-btn { width: 60px; }

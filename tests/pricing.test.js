@@ -23,6 +23,34 @@ test('price for any weight, from a per-100 g price', () => {
   assert.equal(P.amountFor(sevKhamani, 50), 15);
 });
 
+test('packets: 3 fafda of 100 g each', () => {
+  const fafda = { type: 'weight', price: 400, per: 1000, qty: 100, amount: 40 };
+  assert.equal(P.packsOf(fafda), 1);
+  assert.equal(P.lineQty(fafda), '100 g');
+  P.setPacks(fafda, 3);
+  assert.equal(fafda.packs, 3);
+  assert.equal(fafda.qty, 300);
+  assert.equal(fafda.amount, 120);
+  assert.equal(P.lineQty(fafda), '100 g x 3');
+  P.setPacks(fafda, 2);
+  assert.deepEqual([fafda.qty, fafda.amount, P.lineQty(fafda)], [200, 80, '100 g x 2']);
+  P.setPacks(fafda, 0); // never below one packet
+  assert.deepEqual([fafda.packs, fafda.qty, fafda.amount], [1, 100, 40]);
+
+  // sold by amount: Rs 20 of khaman per packet, 4 packets
+  const k = { type: 'weight', price: 240, per: 1000, qty: P.qtyForAmount(khaman, 20), amount: 20, byAmount: true };
+  P.setPacks(k, 4);
+  assert.equal(k.amount, 80);
+  assert.equal(P.lineQty(k), '83 g x 4');
+
+  // a kilo and a half per packet, and piece items have no packets
+  const big = { type: 'weight', price: 240, per: 1000, qty: 3000, amount: 720, packs: 2 };
+  assert.equal(P.lineQty(big), '1.5 kg x 2');
+  assert.equal(P.packsOf({ type: 'count', qty: 3, packs: 5 }), 1);
+  assert.equal(P.lineQty({ type: 'count', qty: 3, unit: 'piece', packs: 5 }), '3 pieces');
+  assert.equal(P.packsOf({ type: 'weight', packs: 'x' }), 1);
+});
+
 test('per piece and per litre', () => {
   assert.equal(P.amountFor(samosa, 1), 15);
   assert.equal(P.amountFor(samosa, 6), 90);

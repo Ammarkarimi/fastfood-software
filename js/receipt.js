@@ -61,7 +61,7 @@
     o.items.forEach(function (it) {
       h += '<tr><td class="l">' + esc(it.name) +
         '<div class="r-small">@ ' + esc(App.money(it.price, { auto: true })) + '/' + esc(Pricing.perLabel(it)) + '</div></td>' +
-        '<td>' + esc(Pricing.formatQty(it.type, it.qty, it.unit)) + '</td>' +
+        '<td>' + esc(Pricing.lineQty(it)) + '</td>' +
         '<td>' + m(it.amount) + '</td></tr>';
       if (it.note) h += '<tr><td class="l r-small" colspan="3">(' + esc(it.note) + ')</td></tr>';
     });
@@ -98,6 +98,31 @@
     return h;
   }
 
+  /** Kitchen order ticket (KOT): what to make and how much. No prices. */
+  function kotHtml(o, opts) {
+    opts = opts || {};
+    var s = App.settings;
+    var h = '<div class="receipt kot w-' + esc(s.paperWidth) + '">';
+    h += '<div class="r-center k-title">KOT</div>';
+    if (o.status === 'cancelled') h += '<div class="r-center r-cancel">*** CANCELLED ***</div>';
+    if (opts.copy) h += '<div class="r-center r-small">(' + esc(opts.copy) + ')</div>';
+    h += '<div class="r-token"><span>BILL NO.</span><b>' + esc((s.billPrefix || '') + o.billNo) + '</b></div>';
+    h += line(esc(o.orderType || ''), esc(App.fmtDate(o.createdAt)) + ' ' + esc(App.fmtTime(o.createdAt)));
+    if (o.customerName) h += line('Customer', esc(o.customerName));
+    h += '<div class="r-hr"></div>';
+    h += '<table class="r-items k-items"><thead><tr><th class="l">Item</th><th>Qty</th></tr></thead><tbody>';
+    o.items.forEach(function (it) {
+      h += '<tr><td class="l">' + esc(it.name) + (it.note ? '<div class="k-note">(' + esc(it.note) + ')</div>' : '') + '</td>' +
+        '<td>' + esc(Pricing.lineQty(it)) + '</td></tr>';
+    });
+    h += '</tbody></table>';
+    h += '<div class="r-hr"></div>';
+    h += line('Items', String(o.items.length));
+    if (o.note) h += '<div class="k-note">Note: ' + esc(o.note) + '</div>';
+    h += '</div>';
+    return h;
+  }
+
   function setPage(width) {
     var st = document.getElementById('print-page-style');
     if (!st) { st = document.createElement('style'); st.id = 'print-page-style'; document.head.appendChild(st); }
@@ -106,29 +131,71 @@
       : '@page { size: ' + width + 'mm auto; margin: 2mm; }';
   }
 
-  /** Print any HTML through the hidden print area. */
-  function printHtml(html, width) {
+  function show(html, width) {
     var area = document.getElementById('print-area');
     area.innerHTML = html;
     area.dataset.width = width;
     setPage(width);
-    // Let the layout settle before printing.
-    setTimeout(function () {
-      if (window.desktopApp && App.settings.silentPrint) {
-        window.desktopApp.print({ deviceName: App.settings.printerName || '' }).then(function (r) {
-          if (r && !r.ok) App.toast('Could not print: ' + (r.error || 'printer not available'), 'warn');
-        });
-      } else window.print();
-    }, 60);
   }
 
-  function printOrder(o, opts) {
-    printHtml(receiptHtml(o, opts), App.settings.paperWidth || '80');
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  /** The desktop app prints straight to the printer unless the owner switched it off. */
+  function direct() { return !!(window.desktopApp && App.settings.directPrint !== false); }
+
+  function printProblem(r) {
+    if (r.code === 'virtual') return 'Not printed: the default printer is "' + r.error + '", which saves a file. Select the receipt printer in Settings, Printing.';
+    if (r.code === 'no-printer') return 'Not printed: no printer found. Connect the receipt printer and select it in Settings, Printing.';
+    return 'Could not print: ' + (r.error || 'printer not available');
+  }
+
+  var queue = Promise.resolve();
+
+  /**
+   * Print one or more tickets (KOT, bill) one after the other.
+   * Desktop app: each ticket is its own print job, sent straight to the printer, so the printer cuts
+   * between them. Browser: it can only open its print dialog, so all tickets go in one dialog, one page each.
+   */
+  function printDocs(docs, width) {
+    docs = docs.filter(Boolean);
+    width = width || App.settings.paperWidth || '80';
+    if (!docs.length) return Promise.resolve();
+    var job = queue.then(function () {
+      if (!direct()) {
+        show(docs.join('<div class="page-break"></div>'), width);
+        return wait(60).then(function () { window.print(); });
+      }
+      var problem = '';
+      return docs.reduce(function (p, html) {
+        return p.then(function () {
+          if (problem) return;
+          show(html, width);
+          // let the layout settle before printing
+          return wait(60).then(function () {
+            return window.desktopApp.print({ deviceName: App.settings.printerName || '' });
+          }).then(function (r) { if (r && !r.ok) problem = printProblem(r); });
+        });
+      }, Promise.resolve()).then(function () { if (problem) App.toast(problem, 'warn'); });
+    }).catch(function (e) { App.toast('Could not print: ' + (e && e.message || e), 'warn'); });
+    queue = job;
+    return job;
+  }
+
+  function printHtml(html, width) { return printDocs([html], width); }
+  function printOrder(o, opts) { return printDocs([receiptHtml(o, opts)]); }
+  function printKot(o, opts) { return printDocs([kotHtml(o, opts)]); }
+
+  /** After a bill is saved: the KOT, the customer bill, or both. */
+  function printSaved(o, what) {
+    return printDocs([what.kot ? kotHtml(o) : '', what.bill ? receiptHtml(o) : '']);
   }
 
   window.Receipt = {
     html: receiptHtml,
+    kotHtml: kotHtml,
     print: printOrder,
+    printKot: printKot,
+    printSaved: printSaved,
     printHtml: printHtml,
     upiLink: upiLink,
     qrSvg: qrSvg

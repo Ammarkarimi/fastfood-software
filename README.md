@@ -70,18 +70,18 @@ The check runs in the app on the shop's device, so it stops normal use but canno
 ## Billing
 
 1. Click an item.
-   - Items sold by weight or volume open the quantity window: click a preset (50 g, 100 g, 250 g, 500 g, 1 kg and so on), type the grams or switch to kg, or use the - / + buttons. Use **By amount** when the customer asks for a fixed amount, for example 50 rupees of khaman.
+   - Items sold by weight or volume open the quantity window: click a preset (50 g, 100 g, 250 g, 500 g, 1 kg and so on), type the grams or switch to kg, or use the - / + buttons. Use **By amount** when the customer asks for a fixed amount, for example 50 rupees of khaman. **Packets** sets how many packets of that size, for example 3 packets of 100 g fafda.
    - Items sold by count are added directly. Click again, or use - / + on the bill, to change the quantity.
-2. Click a quantity on the bill to change it, or X to remove the line.
+2. Click a quantity on the bill to change it, or X to remove the line. Items sold by weight show the packet size with - / + for the number of packets below it (100 g, x3).
 3. Optional: discount (amount or %), order type (Takeaway, Dine-in, Parcel, Delivery).
 4. **Pay** and choose the payment mode:
    - **Cash**: enter or select the cash received; the change to return is shown.
    - **UPI**: a QR code with the bill amount is shown (UPI ID must be set in Settings).
    - **Card**
    - **Credit (pay later)**: saved as due; record the payment later in Orders.
-5. **Save bill** or **Save and print**.
+5. **Save bill** saves the bill and prints the KOT (kitchen order ticket: item names and quantities, no prices). **Save and print bill** also prints the customer bill.
 
-**Hold** keeps a bill aside (for example "Table 2") so the next customer can be billed. **Held bills** brings it back. **Other item** bills something that is not in the menu. **Reprint last** prints the last saved bill again.
+**Hold** keeps a bill aside (for example "Table 2") so the next customer can be billed. **Held bills** brings it back. **Other item** bills something that is not in the menu. **Reprint last** prints the last saved bill again. Orders has **Print KOT** and **Print bill** for any saved bill.
 
 ### Keyboard
 
@@ -105,7 +105,7 @@ The check runs in the app on the shop's device, so it stops normal use but canno
 | Products | Add, edit, duplicate, delete. Rate per kg / 500 g / 250 g / 100 g, per litre / ml, or per piece / plate / half plate / dozen / packet / box / glass / cup / bowl / bottle. Item codes, categories, button colours. Edit rates directly in the list. Revise all rates (or one category) by a percentage. Stock with low-stock warning. |
 | Expenses | Daily expenses by type (raw material, oil, gas, salary, rent ...), export to CSV. |
 | Reports | Net sales, bills, average bill, expenses, profit, sales by hour / day / month, payment modes, categories, order types, item-wise quantity (kg / pieces) and sales. Print the summary on the receipt printer, export to CSV. |
-| Settings | Shop details for the bill, quantity and amount presets, round off, GST (inclusive or exclusive), UPI ID, paper size, printer, direct printing, owner PIN, theme, backup and restore. |
+| Settings | Shop details for the bill, quantity and amount presets, round off, GST (inclusive or exclusive), UPI ID, paper size, receipt printer, direct printing, KOT, owner PIN, theme, backup and restore. |
 
 ### Owner PIN
 
@@ -113,9 +113,10 @@ Settings > Owner PIN. With a PIN set, Products, Expenses, Reports, Settings and 
 
 ## Printing
 
-- Settings > Printing: choose the paper size (58 mm, 80 mm or A4) and click **Print test bill**.
-- In the desktop app, choose the receipt printer and turn on **Print bills directly, without the print dialog** so that bills print as soon as they are saved.
-- In the browser version, select the receipt printer in the print dialog, set Margins to None and turn off Headers and footers.
+- Settings > Printing: choose the paper size (58 mm, 80 mm or A4) and click **Print test bill** and **Print test KOT**.
+- In the desktop app, choose the **Receipt printer**. The KOT and bills go straight to it, without the print dialog (**Print straight to the printer** is on by default). The app never prints to "Microsoft Print to PDF" on its own: if that is the Windows default printer and no receipt printer is chosen, it shows a message instead of asking for a file name.
+- **Print a KOT when a bill is saved** is on by default. Turn it off in shops without a kitchen.
+- In the browser version, the browser always shows its print dialog; the KOT and the bill come in one dialog, on separate pages. Select the receipt printer once (the browser remembers it), set Margins to None and turn off Headers and footers.
 
 ## Backup
 

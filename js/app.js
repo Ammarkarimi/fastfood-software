@@ -36,7 +36,8 @@
     theme: 'auto',               // 'auto' | 'light' | 'dark'
     pin: '',                     // legacy plain PIN (converted to pinHash at start-up)
     pinHash: '',                 // owner PIN, salted PBKDF2 hash (empty = no lock)
-    silentPrint: false,          // desktop app: print straight to the printer
+    directPrint: true,           // desktop app: print straight to the printer, no print dialog
+    printKot: true,              // print a kitchen order ticket when a bill is saved
     printerName: '',             // desktop app: '' = system default printer
     lastBackupAt: 0
   };

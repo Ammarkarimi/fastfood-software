@@ -107,7 +107,7 @@
     box.innerHTML = '<div class="table-wrap"><table class="table orders-table"><thead><tr>' +
       '<th>Bill No.</th><th>Time</th><th>Items</th><th>Customer</th><th>Payment</th><th class="num">Total</th><th>Status</th></tr></thead><tbody>' +
       list.map(function (o) {
-        var items = o.items.map(function (i) { return i.name + ' ' + Pricing.formatQty(i.type, i.qty, i.unit); }).join(', ');
+        var items = o.items.map(function (i) { return i.name + ' ' + Pricing.lineQty(i); }).join(', ');
         return '<tr class="clickable ' + (o.status === 'cancelled' ? 'inactive' : '') + '" data-oid="' + esc(o.id) + '" tabindex="0">' +
           '<td><b>' + esc((App.settings.billPrefix || '') + o.billNo) + '</b></td>' +
           '<td class="nowrap">' + esc(ui.from === ui.to ? App.fmtTime(o.createdAt) : App.fmtDateTime(o.createdAt)) + '</td>' +
@@ -133,10 +133,12 @@
         (o.status !== 'cancelled' ? '<button class="btn btn-danger-ghost" data-cancel>Cancel bill</button>' : '') +
         '<span class="spacer"></span>' +
         (o.status === 'due' ? '<button class="btn" data-paid>Receive payment</button>' : '') +
-        '<button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print</button>',
+        '<button class="btn" data-kot>' + Icons.svg('print') + 'Print KOT</button>' +
+        '<button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print bill</button>',
       onOpen: function (el, h) {
         el.addEventListener('click', function (e) {
           if (e.target.closest('[data-print]')) Receipt.print(o, { copy: 'Duplicate' });
+          if (e.target.closest('[data-kot]')) Receipt.printKot(o, { copy: 'Reprint' });
           if (e.target.closest('[data-paid]')) markPaid(o, h);
           if (e.target.closest('[data-cancel]')) cancelOrder(o, h);
         });
@@ -207,7 +209,7 @@
     var rows = [['Date', 'Time', 'Token', 'Serial', 'Status', 'Payment', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Note']];
     list.slice().reverse().forEach(function (o) {
       rows.push([o.day || App.dateKey(o.createdAt), App.fmtTime(o.createdAt), o.billNo, o.serial || '', o.status, o.payment, o.orderType, o.customerName, o.customerPhone,
-        o.items.map(function (i) { return i.name + ' ' + Pricing.formatQty(i.type, i.qty, i.unit) + ' = ' + i.amount; }).join('; '),
+        o.items.map(function (i) { return i.name + ' ' + Pricing.lineQty(i) + ' = ' + i.amount; }).join('; '),
         o.subtotal, o.discount, o.tax, o.roundOff, o.total, o.note]);
     });
     App.downloadFile('bills_' + ui.from + '_to_' + ui.to + '.csv', App.toCsv(rows), 'text/csv;charset=utf-8');
