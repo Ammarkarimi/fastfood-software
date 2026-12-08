@@ -60,6 +60,29 @@ test('licence API: rejects bad bodies, survives garbage, answers unknown codes',
   assert.equal((await call(h.licence, 'POST', { code: created.body.created })).body.status, 'blocked');
 });
 
+test('licence API: a code saved by another server instance is not reported invalid', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ffp-'));
+  process.env.LICENCE_FILE = path.join(dir, 'l.json');
+  for (const m of ['../server/store.js', '../server/handlers.js']) delete require.cache[require.resolve(m)];
+  const h = require('../server/handlers.js');
+  const store = require('../server/store.js');
+  const call = (body) => new Promise((resolve) => {
+    const res = { setHeader() {}, end(s) { resolve(JSON.parse(s)); } };
+    h.licence({ method: 'POST', body, headers: {} }, res);
+  });
+  assert.equal((await call({ code: 'FFP-AAAA-AAAA' })).status, 'invalid'); // fills this instance's cache
+  // another instance creates, then blocks, a shop: this instance's cache does not know
+  const made = await store.update((d) => core.admin(d, 'create', { shopName: 'Elsewhere', paidUntil: '2099-01-01' }));
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal((await call({ code: made.created })).status, 'active');
+  await store.update((d) => core.admin(d, 'block', { code: made.created }));
+  await new Promise((r) => setTimeout(r, 5100));
+  assert.equal((await call({ code: made.created })).status, 'blocked');
+  await store.update((d) => core.admin(d, 'unblock', { code: made.created }));
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal((await call({ code: made.created })).status, 'active'); // blocked answer re-checked
+});
+
 test('admin API: locks out after 10 wrong passwords from one address', async () => {
   process.env.ADMIN_PASSWORD = 'right-password';
   const h = require('../server/handlers.js');

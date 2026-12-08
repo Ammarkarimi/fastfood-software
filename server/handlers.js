@@ -29,14 +29,21 @@ function readBody(req) {
 
 // Licence checks read the data through a short per-instance cache, so a flood of checks
 // (or of random codes) does not turn into a flood of storage reads. Writes always read fresh.
-const CACHE_MS = 30 * 1000;
+// Several server instances run at once and only the one that saved a change knows about it,
+// so any answer other than "active" is confirmed with a fresh read (at most one per second):
+// a code created or unblocked a moment ago must not be reported as invalid or blocked.
+const CACHE_MS = 5 * 1000, REFRESH_GAP_MS = 1000;
 let cache = null;
-async function readCached() {
-  if (cache && Date.now() - cache.at < CACHE_MS) return cache.data;
+async function readFresh() {
   const { data } = await getStore().read();
   cache = { data, at: Date.now() };
   return data;
 }
+async function readCached() {
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache.data;
+  return readFresh();
+}
+const copy = (o) => JSON.parse(JSON.stringify(o));
 
 function send(res, status, obj, extraHeaders) {
   res.statusCode = status;
@@ -59,7 +66,8 @@ async function licence(req, res) {
   const body = await readBody(req);
   if (!body) return send(res, 400, { ok: false, error: 'Bad request' }, CORS);
   try {
-    const peek = core.check(JSON.parse(JSON.stringify(await readCached())), body);
+    let peek = core.check(copy(await readCached()), body);
+    if (peek.result.status !== 'active' && Date.now() - cache.at >= REFRESH_GAP_MS) peek = core.check(copy(await readFresh()), body);
     if (!peek.changed) return send(res, 200, peek.result, CORS);
     const result = await update((data) => core.check(data, body));
     cache = null;
