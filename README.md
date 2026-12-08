@@ -148,4 +148,4 @@ npm run dist:win    # Windows installer and portable exe in release/
 
 The web version is hosted on Vercel (project `fastfood-pos`). Vercel runs `node build-web.js` and publishes the `www/` folder, as set in `vercel.json`.
 
-The **Windows build** workflow in GitHub Actions builds the installer on a Windows machine. Run it from the Actions tab, or push a tag such as `v1.2.0` to attach the files to a GitHub release. The website's "Download for Windows" button always points to the newest release.
+The **Windows build** workflow in GitHub Actions builds the installer on a Windows machine. Run it from the Actions tab, or publish a GitHub release (or push a tag) such as `v1.2.0` to attach the files to that release. The website's "Download for Windows" button always points to the newest release.
