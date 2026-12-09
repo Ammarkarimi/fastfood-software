@@ -14,20 +14,41 @@ class Conflict extends Error {}
 
 const BLOB_PATH = 'licences/data.json';
 
+/*
+ * Reads a private blob with its ETag, for a conditional write after it.
+ * The blob is asked for without compression: a compressed reply (files over about 1 KB)
+ * can carry a changed ETag that never matches on write. With verify, the ETag comes from the
+ * Blob API (before and after reading), which is always the exact one.
+ */
+const normTag = (t) => String(t || '').replace(/^W\//, '');
+async function blobRead(blob, p, verify) {
+  const tagNow = async () => { try { return normTag((await blob.head(p)).etag); } catch (e) { return null; } };
+  const before = verify ? await tagNow() : null;
+  let r = null;
+  try {
+    r = await blob.get(p, { access: 'private', useCache: false, headers: { 'accept-encoding': 'identity' } });
+  } catch (e) {
+    if (!(e instanceof blob.BlobNotFoundError)) throw e;
+  }
+  if (!r || r.statusCode !== 200 || !r.stream) return null;
+  const buf = Buffer.from(await new Response(r.stream).arrayBuffer());
+  let etag = normTag(r.blob.etag);
+  if (verify && before) {
+    const after = await tagNow();
+    if (after !== before) throw new Conflict(); // changed while reading: try again
+    etag = before;
+  }
+  return { buf, etag };
+}
+
 function blobStore() {
   const blob = require('@vercel/blob');
   return {
     kind: 'blob',
-    async read() {
-      let r = null;
-      try {
-        r = await blob.get(BLOB_PATH, { access: 'private', useCache: false });
-      } catch (e) {
-        if (!(e instanceof blob.BlobNotFoundError)) throw e;
-      }
-      if (!r || r.statusCode !== 200 || !r.stream) return { data: emptyData(), etag: null };
-      const textBody = await new Response(r.stream).text();
-      return { data: JSON.parse(textBody), etag: r.blob.etag };
+    async read(verify) {
+      const r = await blobRead(blob, BLOB_PATH, verify);
+      if (!r) return { data: emptyData(), etag: null };
+      return { data: JSON.parse(r.buf.toString('utf8')), etag: r.etag };
     },
     async write(data, etag) {
       const opts = { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json', cacheControlMaxAge: 60 };
@@ -75,17 +96,10 @@ function checkPath(p) { if (!SAFE_PATH.test(p) || p.includes('..')) throw new Er
 function blobFiles() {
   const blob = require('@vercel/blob');
   return {
-    async read(p) {
+    async read(p, verify) {
       checkPath(p);
-      let r = null;
-      try {
-        r = await blob.get(p, { access: 'private', useCache: false });
-      } catch (e) {
-        if (!(e instanceof blob.BlobNotFoundError)) throw e;
-      }
-      if (!r || r.statusCode !== 200 || !r.stream) return null;
-      const buf = Buffer.from(await new Response(r.stream).arrayBuffer());
-      return { data: unpack(buf), etag: r.blob.etag };
+      const r = await blobRead(blob, p, verify);
+      return r && { data: unpack(r.buf), etag: r.etag };
     },
     async write(p, data, etag) {
       checkPath(p);
@@ -144,8 +158,13 @@ function getStore() {
 /** Read, change with fn(data) -> { result, changed }, save. Retries if someone else saved in between. */
 async function update(fn, store) {
   store = store || getStore();
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const { data, etag } = await store.read();
+  for (let attempt = 0; attempt < 6; attempt++) {
+    let got;
+    try { got = await store.read(attempt >= 1); } catch (e) {
+      if (e instanceof Conflict) continue;
+      throw e;
+    }
+    const { data, etag } = got;
     const out = fn(data);
     if (!out.changed) return out.result;
     try {
@@ -158,4 +177,4 @@ async function update(fn, store) {
   throw new Error('Could not save, please try again.');
 }
 
-module.exports = { getStore, update, fileStore, Conflict, getFiles, localFiles };
+module.exports = { getStore, update, fileStore, Conflict, getFiles, localFiles, blobRead };

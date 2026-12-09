@@ -163,3 +163,23 @@ test('store: conditional writes and retry on conflict', async () => {
   assert.equal(Object.keys(final.shops).length, 2);
   assert.equal(final.settings.vendor.name, 'other');
 });
+
+test('blob ETag: a changed tag on a compressed read does not block saving', async () => {
+  const { blobRead, update, Conflict } = require('../server/store.js');
+  class BlobNotFoundError extends Error {}
+  let stored = JSON.stringify(core.emptyData()), tag = '"v1"', writes = 0;
+  const fake = {
+    BlobNotFoundError,
+    // the CDN answers a compressed copy with a changed (weak) ETag
+    get: async () => ({ statusCode: 200, stream: new Blob([stored]).stream(), blob: { etag: 'W/"v1-gz"' } }),
+    head: async () => ({ etag: tag })
+  };
+  const store = {
+    async read(verify) { const r = await blobRead(fake, 'licences/data.json', verify); return { data: JSON.parse(r.buf.toString()), etag: r.etag }; },
+    async write(data, etag) { if (etag !== tag) throw new Conflict(); stored = JSON.stringify(data); tag = '"v' + (++writes + 1) + '"'; }
+  };
+  const res = await update((d) => core.admin(d, 'create', { shopName: 'Big Shop', paidUntil: '2099-01-01' }, NOW), store);
+  assert.ok(res.created);
+  assert.equal(writes, 1);
+  assert.equal(Object.keys(JSON.parse(stored).shops).length, 1);
+});

@@ -317,12 +317,15 @@ async function owner(req, res) {
         const files = getFiles();
         let rev = 0;
         for (let attempt = 0; ; attempt++) {
-          const cur = await ownerFeed(shop.code);
-          const feed = (cur && cur.data) || { rev: 0, changes: [] };
-          feed.rev = Math.max(Number(feed.rev) || 0, (shop.sync && shop.sync.ownerRev) || 0);
-          rev = sc.addChanges(feed, changes, now);
-          try { await files.write('sync/' + shop.code + '/owner.json', feed, cur ? cur.etag : undefined); break; } catch (e) {
-            if (!(e instanceof Conflict) || attempt >= 4) throw e;
+          try {
+            const cur = await getFiles().read('sync/' + shop.code + '/owner.json', attempt >= 1);
+            const feed = (cur && cur.data) || { rev: 0, changes: [] };
+            feed.rev = Math.max(Number(feed.rev) || 0, (shop.sync && shop.sync.ownerRev) || 0);
+            rev = sc.addChanges(feed, changes, now);
+            await files.write('sync/' + shop.code + '/owner.json', feed, cur ? cur.etag : undefined);
+            break;
+          } catch (e) {
+            if (!(e instanceof Conflict) || attempt >= 5) throw e;
           }
         }
         await update((d) => {
