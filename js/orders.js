@@ -129,7 +129,7 @@
       title: 'Bill No. ' + (App.settings.billPrefix || '') + o.billNo + '  (' + App.fmtDateTime(o.createdAt) + ')',
       size: 'md',
       body: '<div class="receipt-preview">' + Receipt.html(o) + '</div>',
-      footer:
+      footer: App.ownerMode ? '<span class="spacer"></span><button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print copy</button>' :
         (o.status !== 'cancelled' ? '<button class="btn btn-danger-ghost" data-cancel>Cancel bill</button>' : '') +
         '<span class="spacer"></span>' +
         (o.status === 'due' ? '<button class="btn" data-paid>Receive payment</button>' : '') +

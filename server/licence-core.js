@@ -1,7 +1,11 @@
 /*
  * Licence rules. Pure functions working on one data object:
- *   { version, shops: { CODE: shop }, settings: { vendor: { name, phone } } }
+ *   { version, shops: { CODE: shop }, owners: { ID: owner }, settings: { vendor: { name, phone }, syncMinutes } }
  * The caller loads and saves the data (see store.js).
+ *
+ * An owner is a person with several shops. When the vendor turns on the owner dashboard for them,
+ * their shops send bills, expenses and items to the server (see sync-core.js) and the owner sees
+ * all shops at /owner, logging in with phone number and password.
  */
 'use strict';
 const crypto = require('crypto');
@@ -16,8 +20,50 @@ const DEVICE_WRITE_GAP_MS = 10 * 60 * 1000;
 const DEVICE_ID_RE = /^[A-Za-z0-9]{8,64}$/;
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
+const SYNC_MINUTES = [15, 30, 60, 120];
+const DEFAULT_SYNC_MINUTES = 60;
+
 function emptyData() {
-  return { version: 1, shops: {}, settings: { vendor: { name: '', phone: '' } } };
+  return { version: 1, shops: {}, owners: {}, settings: { vendor: { name: '', phone: '' }, syncMinutes: DEFAULT_SYNC_MINUTES } };
+}
+
+function syncMinutes(data) {
+  const m = Number(data.settings && data.settings.syncMinutes);
+  return SYNC_MINUTES.includes(m) ? m : DEFAULT_SYNC_MINUTES;
+}
+
+/** Owner of a shop, or null. */
+function ownerOfShop(data, code) {
+  const owners = data.owners || {};
+  for (const id of Object.keys(owners)) if ((owners[id].shops || []).includes(code)) return owners[id];
+  return null;
+}
+
+/** Does this shop send its data to the server (owner dashboard turned on)? */
+function syncOn(data, shop) {
+  const o = ownerOfShop(data, shop.code);
+  return !!(o && o.dashboard);
+}
+
+// ---------------------------------------------------------------- owner passwords (scrypt)
+function hashPassword(pw, saltHex) {
+  const salt = saltHex || crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(String(pw), Buffer.from(salt, 'hex'), 32, { N: 16384, r: 8, p: 1 }).toString('hex');
+  return { salt, hash };
+}
+function passwordMatches(owner, pw) {
+  if (!owner || !owner.pw || !owner.pw.salt) return false;
+  const a = Buffer.from(hashPassword(pw, owner.pw.salt).hash, 'hex');
+  const b = Buffer.from(owner.pw.hash, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+/** Phone numbers are compared by their last 10 digits ("+91 98765 43210" = "9876543210"). */
+function normPhone(p) { return String(p || '').replace(/\D/g, '').slice(-10); }
+
+function findOwnerByPhone(data, phone) {
+  const n = normPhone(phone);
+  if (n.length < 10) return null;
+  return Object.values(data.owners || {}).find((o) => normPhone(o.phone) === n) || null;
 }
 
 function todayIn(tz, now) {
@@ -71,6 +117,12 @@ function statusOf(shop, today) {
 /** Windows desktop app allowed? Shops created before this option existed keep it. */
 function desktopOn(shop) { return shop.desktop !== false; }
 
+/** Latest time any device of the shop sent data, or null. */
+function lastSyncOf(shop) {
+  const devs = (shop.sync && shop.sync.devices) || {};
+  return Object.values(devs).reduce((a, d) => (d.pushedAt && (!a || d.pushedAt > a) ? d.pushedAt : a), null);
+}
+
 function text(v, max) { return String(v == null ? '' : v).trim().slice(0, max); }
 
 /** Licence check from a shop's app. Returns { result, changed }. */
@@ -112,6 +164,11 @@ function check(data, body, now) {
     desktop: desktopOn(shop),
     vendor, serverDate: today
   };
+  if (syncOn(data, shop)) {
+    result.sync = true;
+    result.ownerRev = (shop.sync && shop.sync.ownerRev) || 0;
+    result.syncMinutes = syncMinutes(data);
+  }
   // Desktop app on a licence without it: "blocked" so that older app versions also stop billing;
   // newer versions read the reason and explain it.
   if (status === 'active' && body.platform === 'windows' && !desktopOn(shop)) {
@@ -153,12 +210,22 @@ function admin(data, action, p, now) {
   p = p || {};
   const iso = new Date(now).toISOString();
   const today = todayIn(TZ, now);
+  if (!data.owners) data.owners = {};
   const list = () => ({
     today,
-    settings: data.settings,
+    settings: Object.assign({}, data.settings, { syncMinutes: syncMinutes(data) }),
     shops: Object.values(data.shops)
-      .map((s) => Object.assign({}, s, { status: statusOf(s, today), daysLeft: s.paidUntil ? daysBetween(today, s.paidUntil) : null, deviceCount: Object.keys(s.devices || {}).length, desktop: desktopOn(s) }))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((s) => {
+        const o = ownerOfShop(data, s.code);
+        const out = Object.assign({}, s, { status: statusOf(s, today), daysLeft: s.paidUntil ? daysBetween(today, s.paidUntil) : null, deviceCount: Object.keys(s.devices || {}).length, desktop: desktopOn(s), ownerId: o ? o.id : '', ownerName: o ? o.name : '' });
+        out.lastSyncAt = lastSyncOf(s);
+        delete out.sync;
+        return out;
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    owners: Object.values(data.owners)
+      .map((o) => ({ id: o.id, name: o.name, phone: o.phone, notes: o.notes || '', shops: (o.shops || []).filter((c) => data.shops[c]), dashboard: !!o.dashboard, createdAt: o.createdAt, updatedAt: o.updatedAt, lastLoginAt: o.lastLoginAt || null }))
+      .sort((a, b) => a.name.localeCompare(b.name))
   });
 
   switch (action) {
@@ -194,11 +261,49 @@ function admin(data, action, p, now) {
     case 'delete': {
       const shop = getShop(data, p.code);
       delete data.shops[shop.code];
+      Object.values(data.owners).forEach((o) => { o.shops = (o.shops || []).filter((c) => c !== shop.code); });
       return { changed: true, result: list() };
     }
     case 'settings': {
       data.settings = data.settings || {};
       data.settings.vendor = { name: text(p.name, 80), phone: text(p.phone, 20) };
+      if ('syncMinutes' in p) {
+        if (!SYNC_MINUTES.includes(Number(p.syncMinutes))) throw new InputError('Choose how often shops send data: 15, 30, 60 or 120 minutes.');
+        data.settings.syncMinutes = Number(p.syncMinutes);
+      }
+      return { changed: true, result: list() };
+    }
+    case 'owner-save': {
+      const isNew = !p.id;
+      const owner = isNew ? null : data.owners[String(p.id)];
+      if (!isNew && (!owner || !own(data.owners, String(p.id)))) throw new InputError('Owner not found.');
+      const name = text(p.name, 80);
+      if (!name) throw new InputError('Owner name is required.');
+      const phone = text(p.phone, 20);
+      if (normPhone(phone).length < 10) throw new InputError('Enter the owner\'s 10 digit mobile number. It is used to log in.');
+      const same = findOwnerByPhone(data, phone);
+      if (same && (!owner || same.id !== owner.id)) throw new InputError('Another owner already uses this mobile number.');
+      const pw = String(p.password || '');
+      if (isNew && !pw) throw new InputError('Set a password for the owner.');
+      if (pw && (pw.length < 6 || pw.length > 100)) throw new InputError('The password must be at least 6 characters.');
+      if (!Array.isArray(p.shops)) throw new InputError('Choose the owner\'s shops.');
+      const shops = [];
+      for (const c of p.shops) {
+        const code = normCode(c);
+        if (!code || !data.shops[code]) throw new InputError('Licence code not found: ' + text(c, 20));
+        const other = ownerOfShop(data, code);
+        if (other && (!owner || other.id !== owner.id)) throw new InputError(data.shops[code].shopName + ' already belongs to ' + other.name + '.');
+        if (!shops.includes(code)) shops.push(code);
+      }
+      const o = owner || { id: 'own_' + crypto.randomBytes(6).toString('hex'), createdAt: iso, sv: 1 };
+      Object.assign(o, { name, phone, notes: text(p.notes, 300), shops, dashboard: p.dashboard === true, updatedAt: iso });
+      if (pw) { o.pw = hashPassword(pw); if (!isNew) o.sv = (o.sv || 1) + 1; }
+      data.owners[o.id] = o;
+      return { changed: true, result: Object.assign(list(), isNew ? { createdOwner: o.id } : {}) };
+    }
+    case 'owner-delete': {
+      if (!own(data.owners, String(p.id))) throw new InputError('Owner not found.');
+      delete data.owners[String(p.id)];
       return { changed: true, result: list() };
     }
     default:
@@ -206,4 +311,7 @@ function admin(data, action, p, now) {
   }
 }
 
-module.exports = { emptyData, todayIn, isDate, daysBetween, addMonths, newCode, normCode, statusOf, check, admin, InputError, TZ };
+module.exports = {
+  emptyData, todayIn, isDate, daysBetween, addMonths, newCode, normCode, statusOf, check, admin, InputError, TZ,
+  syncOn, syncMinutes, ownerOfShop, hashPassword, passwordMatches, normPhone, findOwnerByPhone, lastSyncOf, text
+};

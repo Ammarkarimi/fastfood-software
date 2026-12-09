@@ -13,7 +13,8 @@
     if (!ui.from) { ui.to = App.dateKey(); ui.from = ui.to.slice(0, 8) + '01'; }
     el.innerHTML =
       '<div class="page-head"><div><h1>Expenses</h1></div></div>' +
-      '<div class="split">' +
+      '<div class="' + (App.ownerMode ? 'owner-list' : 'split') + '">' +
+        (App.ownerMode ? '' :
         '<form id="e-form" class="card form-grid" autocomplete="off">' +
           '<h2 class="span-2">New expense</h2>' +
           '<label class="field"><span>Date</span><input class="input" type="date" name="date" value="' + App.dateKey() + '" required></label>' +
@@ -22,7 +23,7 @@
           '<label class="field"><span>Paid by</span><select class="input" name="method"><option>Cash</option><option>UPI</option><option>Bank</option><option>Card</option></select></label>' +
           '<label class="field span-2"><span>Details</span><input class="input" name="note" placeholder="e.g. Besan 15 kg"></label>' +
           '<div class="span-2"><button class="btn btn-primary">' + Icons.svg('plus') + 'Add expense</button></div>' +
-        '</form>' +
+        '</form>') +
         '<div class="card">' +
           '<div class="toolbar wrap">' +
             '<label class="field inline"><span>From</span><input type="date" class="input input-sm" id="e-from" value="' + ui.from + '"></label>' +
@@ -34,7 +35,7 @@
       '</div>';
 
     var busy = false;
-    $('#e-form', el).addEventListener('submit', function (e) {
+    if (!App.ownerMode) $('#e-form', el).addEventListener('submit', function (e) {
       e.preventDefault();
       if (busy) return; // Enter pressed twice
       var f = new FormData(e.target);
@@ -87,7 +88,7 @@
         '<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Type</th><th>Details</th><th>Paid by</th><th class="num">Amount</th><th></th></tr></thead><tbody>' +
         items.map(function (x) {
           return '<tr><td class="nowrap">' + esc(App.fmtDate(App.parseDateKey(x.date))) + '</td><td>' + esc(x.category) + '</td><td>' + esc(x.note || '') + '</td><td>' + esc(x.method || '') + '</td>' +
-            '<td class="num"><b>' + esc(App.money(x.amount)) + '</b></td><td><button class="icon-btn" data-del="' + esc(x.id) + '" title="Delete" aria-label="Delete">' + Icons.svg('trash') + '</button></td></tr>';
+            '<td class="num"><b>' + esc(App.money(x.amount)) + '</b></td><td>' + (App.ownerMode ? '' : '<button class="icon-btn" data-del="' + esc(x.id) + '" title="Delete" aria-label="Delete">' + Icons.svg('trash') + '</button>') + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     });
   }

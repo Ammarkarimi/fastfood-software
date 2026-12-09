@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#1f2a36">
+  <title>Owner dashboard - FastFood POS</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="owner">
+  <div id="o-login" class="owner-login-wrap" hidden></div>
+  <div class="app owner-app" id="o-shell" hidden>
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark" id="o-mark" aria-hidden="true">FF</span>
+        <span class="brand-text"><span id="o-owner">Owner</span><span class="brand-sub">Owner dashboard</span></span>
+      </div>
+      <nav id="nav" class="nav" aria-label="Main"></nav>
+      <div class="sidebar-foot">
+        <button id="o-logout" class="side-btn" title="Log out"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4M6 12h10"/></svg><span>Log out</span></button>
+      </div>
+    </aside>
+    <div class="owner-bar">
+      <label class="owner-switch"><span>Shop</span><select id="o-switch" class="input" aria-label="Shop"></select></label>
+      <span id="o-shop-note" class="owner-note"></span>
+      <span id="brand-name" hidden></span>
+    </div>
+    <main id="page" class="page"></main>
+    <footer class="statusbar">
+      <span>Bills and expenses are view only. Items and rates you change reach the shop when its billing app is online.</span>
+    </footer>
+  </div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="print-area" aria-hidden="true"></div>
+
+  <noscript><p style="padding:2rem">JavaScript is required.</p></noscript>
+
+  <script src="js/vendor/qrcode.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/pricing.js"></script>
+  <script src="js/owner-db.js"></script>
+  <script src="js/photo-library.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/receipt.js"></script>
+  <script src="js/products.js"></script>
+  <script src="js/orders.js"></script>
+  <script src="js/expenses.js"></script>
+  <script src="js/reports.js"></script>
+  <script src="js/owner.js"></script>
+</body>
+</html>

@@ -61,6 +61,77 @@ function fileStore(file) {
   };
 }
 
+/*
+ * Other files (owner dashboard data, see sync-core.js), stored as gzip JSON.
+ *   read(path) -> { data, etag } or null      write(path, data, etag?)  (etag: only if unchanged)
+ */
+const zlib = require('zlib');
+const MAX_FILE = 40 * 1024 * 1024; // unpacked
+const pack = (data) => zlib.gzipSync(Buffer.from(JSON.stringify(data)));
+const unpack = (buf) => JSON.parse(zlib.gunzipSync(buf, { maxOutputLength: MAX_FILE }).toString('utf8'));
+const SAFE_PATH = /^sync\/[A-Z0-9-]+\/[A-Za-z0-9/._-]+$/;
+function checkPath(p) { if (!SAFE_PATH.test(p) || p.includes('..')) throw new Error('Bad file path: ' + p); }
+
+function blobFiles() {
+  const blob = require('@vercel/blob');
+  return {
+    async read(p) {
+      checkPath(p);
+      let r = null;
+      try {
+        r = await blob.get(p, { access: 'private', useCache: false });
+      } catch (e) {
+        if (!(e instanceof blob.BlobNotFoundError)) throw e;
+      }
+      if (!r || r.statusCode !== 200 || !r.stream) return null;
+      const buf = Buffer.from(await new Response(r.stream).arrayBuffer());
+      return { data: unpack(buf), etag: r.blob.etag };
+    },
+    async write(p, data, etag) {
+      checkPath(p);
+      const opts = { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/gzip', cacheControlMaxAge: 60 };
+      if (etag) opts.ifMatch = etag;
+      try {
+        await blob.put(p, pack(data), opts);
+      } catch (e) {
+        if (e instanceof blob.BlobPreconditionFailedError) throw new Conflict();
+        throw e;
+      }
+    }
+  };
+}
+
+function localFiles(dir) {
+  const tag = (b) => crypto.createHash('sha1').update(b).digest('hex');
+  const full = (p) => { checkPath(p); return path.join(dir, p + '.gz'); };
+  return {
+    async read(p) {
+      let b;
+      try { b = fs.readFileSync(full(p)); } catch (e) { return null; }
+      return { data: unpack(b), etag: tag(b) };
+    },
+    async write(p, data, etag) {
+      const f = full(p);
+      if (etag !== undefined && etag !== null) {
+        let cur = null;
+        try { cur = tag(fs.readFileSync(f)); } catch (e) { /* new */ }
+        if (cur !== etag) throw new Conflict();
+      }
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, pack(data));
+    }
+  };
+}
+
+let filesCached = null;
+function getFiles() {
+  if (filesCached) return filesCached;
+  if (process.env.BLOB_READ_WRITE_TOKEN) filesCached = blobFiles();
+  else if (process.env.VERCEL) throw new Error('Storage is not configured (BLOB_READ_WRITE_TOKEN missing).');
+  else filesCached = localFiles(process.env.SYNC_DIR || path.join(__dirname, '..', '.data'));
+  return filesCached;
+}
+
 let cached = null;
 function getStore() {
   if (cached) return cached;
@@ -87,4 +158,4 @@ async function update(fn, store) {
   throw new Error('Could not save, please try again.');
 }
 
-module.exports = { getStore, update, fileStore, Conflict };
+module.exports = { getStore, update, fileStore, Conflict, getFiles, localFiles };

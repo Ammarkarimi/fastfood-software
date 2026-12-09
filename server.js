@@ -31,8 +31,11 @@ http.createServer((req, res) => {
   // licence API (same code as the Vercel functions in api/); data in .data/licences.json
   if (p === '/api/licence') return api.licence(req, res);
   if (p === '/api/admin') return api.admin(req, res);
+  if (p === '/api/sync') return api.sync(req, res);
+  if (p === '/api/owner') return api.owner(req, res);
   if (Object.prototype.hasOwnProperty.call(REDIRECTS, p)) { res.writeHead(302, { Location: REDIRECTS[p] }); return res.end(); }
   if (p === '/admin') p = '/admin.html';
+  if (p === '/owner') p = '/owner.html';
   if (p === '/') p = '/index.html';
   const file = path.normalize(path.join(root, p));
   if (!file.startsWith(root + path.sep) || file.includes(`${path.sep}.`)) { res.writeHead(403); return res.end('Forbidden'); }

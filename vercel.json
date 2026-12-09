@@ -10,6 +10,10 @@
     {
       "source": "/admin",
       "destination": "/admin.html"
+    },
+    {
+      "source": "/owner",
+      "destination": "/owner.html"
     }
   ],
   "redirects": [
@@ -35,7 +39,7 @@
       ]
     },
     {
-      "source": "/(admin|admin\\.html)",
+      "source": "/(admin|admin\\.html|owner|owner\\.html)",
       "headers": [
         {
           "key": "X-Robots-Tag",

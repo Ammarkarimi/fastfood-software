@@ -7,7 +7,7 @@ const path = require('path');
 
 const root = __dirname;
 const out = path.join(root, 'www');
-const items = ['index.html', 'admin.html', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'icons', 'img'];
+const items = ['index.html', 'admin.html', 'owner.html', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'icons', 'img'];
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out);

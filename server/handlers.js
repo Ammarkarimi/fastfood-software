@@ -1,27 +1,37 @@
 /* HTTP handlers shared by Vercel functions (api/*.js) and the local server (server.js). */
 'use strict';
 const crypto = require('crypto');
+const zlib = require('zlib');
 const core = require('./licence-core');
-const { update, getStore } = require('./store');
+const sc = require('./sync-core');
+const { update, getStore, getFiles, Conflict } = require('./store');
 
 const MAX_BODY = 16 * 1024;
 const isPlainObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o) && !Buffer.isBuffer(o);
-function parseJson(s) {
-  if (s.length > MAX_BODY) return null;
-  try { const o = JSON.parse(s || '{}'); return isPlainObject(o) ? o : null; } catch (e) { return null; }
+
+/** Buffer -> plain object, or null. Gzip bodies (from the shop app) are unpacked first. */
+function parseBuf(buf, max) {
+  if (!buf || buf.length > max) return null;
+  try {
+    if (buf[0] === 0x1f && buf[1] === 0x8b) buf = zlib.gunzipSync(buf, { maxOutputLength: max * 12 });
+    const o = JSON.parse(buf.length ? buf.toString('utf8') : '{}');
+    return isPlainObject(o) ? o : null;
+  } catch (e) { return null; }
 }
 
 /** Request body as a plain object, or null if it is missing, too big or not JSON. */
-function readBody(req) {
+function readBody(req, max) {
+  max = max || MAX_BODY;
   if (req.body !== undefined) {
-    if (isPlainObject(req.body)) return Promise.resolve(req.body);
-    return Promise.resolve(parseJson(String(req.body || '')));
+    if (isPlainObject(req.body)) return Promise.resolve(JSON.stringify(req.body).length <= max * 12 ? req.body : null);
+    if (Buffer.isBuffer(req.body)) return Promise.resolve(parseBuf(req.body, max));
+    return Promise.resolve(parseBuf(Buffer.from(String(req.body || '')), max));
   }
   return new Promise((resolve) => {
-    let s = '', done = false;
+    const chunks = []; let n = 0, done = false;
     const finish = (v) => { if (!done) { done = true; resolve(v); } };
-    req.on('data', (c) => { s += c; if (s.length > MAX_BODY) { finish(null); req.destroy(); } });
-    req.on('end', () => finish(parseJson(s)));
+    req.on('data', (c) => { n += c.length; if (n > max) { finish(null); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => finish(parseBuf(Buffer.concat(chunks), max)));
     req.on('error', () => finish(null));
     req.on('close', () => finish(null));
   });
@@ -51,6 +61,18 @@ function send(res, status, obj, extraHeaders) {
   res.setHeader('Cache-Control', 'no-store');
   Object.entries(extraHeaders || {}).forEach(([k, v]) => res.setHeader(k, v));
   res.end(JSON.stringify(obj));
+}
+
+/** JSON reply, gzip-packed when it is large (bills of a month). */
+function sendBig(req, res, obj) {
+  const raw = Buffer.from(JSON.stringify(obj));
+  const gz = raw.length > 32 * 1024 && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Vary', 'Accept-Encoding');
+  if (gz) res.setHeader('Content-Encoding', 'gzip');
+  res.end(gz ? zlib.gzipSync(raw) : raw);
 }
 
 const CORS = {
@@ -131,4 +153,197 @@ async function admin(req, res) {
   }
 }
 
-module.exports = { licence, admin };
+// ---------------------------------------------------------------- owner dashboard: shop side
+const SYNC_MAX_BODY = 4 * 1024 * 1024; // as sent (usually gzip); Vercel accepts up to 4.5 MB
+
+/** Shop data at the server. A shop's device sends changed data and gets the owner's item changes. */
+async function sync(req, res) {
+  if (req.method === 'OPTIONS') { res.statusCode = 204; Object.entries(CORS).forEach(([k, v]) => res.setHeader(k, v)); return res.end(); }
+  if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'POST only' }, CORS);
+  const body = await readBody(req, SYNC_MAX_BODY);
+  if (!body) return send(res, 413, { ok: false, error: 'Data too large or not readable.' }, CORS);
+  try {
+    const now = Date.now();
+    let data = copy(await readCached());
+    let auth;
+    try { auth = sc.authShop(data, body); } catch (e) {
+      // a device registered a moment ago on another server instance
+      if (!(e instanceof sc.SyncError) || Date.now() - cache.at < REFRESH_GAP_MS) throw e;
+      data = copy(await readFresh());
+      auth = sc.authShop(data, body);
+    }
+    if (!auth.on) return send(res, 200, { ok: true, sync: false }, CORS);
+    const code = auth.shop.code, dev = auth.deviceId;
+    const parts = sc.readPush(body, now);
+    const rev = (auth.shop.sync && auth.shop.sync.ownerRev) || 0;
+    const applied = Number(body.ownerRev);
+    const known = body.ownerRev != null && Number.isFinite(applied) && applied >= 0;
+    // first time: this device's items count as up to date with the owner's changes so far
+    if (parts.catalog && !known) parts.catalog.ownerRev = rev;
+    const files = getFiles();
+    const pushedAt = new Date(now).toISOString();
+    const base = 'sync/' + code + '/';
+    const jobs = [];
+    if (parts.live) jobs.push(files.write(base + 'live/' + dev + '.json', Object.assign({ pushedAt }, parts.live)));
+    parts.months.forEach((m) => jobs.push(files.write(base + 'm/' + m.month + '/' + dev + '.json', Object.assign({ pushedAt }, m))));
+    if (parts.catalog) jobs.push(files.write(base + 'catalog/' + dev + '.json', Object.assign({ pushedAt }, parts.catalog)));
+    await Promise.all(jobs);
+    if (jobs.length && sc.noteDevice(copy(auth.shop), dev, now, !!parts.catalog)) {
+      await update((d) => {
+        const shop = d.shops[code];
+        return { changed: !!shop && sc.noteDevice(shop, dev, now, !!parts.catalog), result: null };
+      });
+      cache = null;
+    }
+    let changes = [];
+    // a device that has never synced starts from now: it sends its own item list instead of replaying old changes
+    if (known && applied < rev) {
+      const feed = await files.read(base + 'owner.json');
+      changes = sc.changesSince(feed && feed.data, applied);
+    }
+    send(res, 200, { ok: true, sync: true, ownerRev: rev, changes, syncMinutes: core.syncMinutes(data), savedAt: pushedAt }, CORS);
+  } catch (e) {
+    if (e instanceof sc.SyncError) return send(res, e.status, { ok: false, error: e.message }, CORS);
+    console.error(e);
+    send(res, 500, { ok: false, error: 'Server error' }, CORS);
+  }
+}
+
+// ---------------------------------------------------------------- owner dashboard: owner side
+const ownerFails = new Map();
+function ownerTooMany(key) {
+  const f = ownerFails.get(key);
+  if (!f) return false;
+  if (Date.now() - f.first > FAIL_WINDOW_MS) { ownerFails.delete(key); return false; }
+  return f.n >= FAIL_LIMIT;
+}
+function ownerFail(key) {
+  if (ownerFails.size > 5000) ownerFails.clear();
+  const f = ownerFails.get(key);
+  if (!f || Date.now() - f.first > FAIL_WINDOW_MS) ownerFails.set(key, { n: 1, first: Date.now() });
+  else f.n++;
+}
+
+function shopInfo(shop, today) {
+  return { code: shop.code, shopName: shop.shopName, status: core.statusOf(shop, today), paidUntil: shop.paidUntil };
+}
+
+/** Bills and expenses of one month of a shop, from all its devices. */
+async function monthData(shop, month) {
+  const files = getFiles();
+  const base = 'sync/' + shop.code + '/';
+  const devs = sc.shopDevices(shop);
+  const reads = [];
+  devs.forEach((d) => { reads.push(files.read(base + 'm/' + month + '/' + d + '.json')); reads.push(files.read(base + 'live/' + d + '.json')); });
+  const got = (await Promise.all(reads)).map((r) => r && r.data);
+  const parts = got.filter((p) => p && (p.month === month || String(p.date || '').slice(0, 7) === month));
+  const m = sc.mergeParts(parts);
+  const inMonth = (k) => String(k || '').slice(0, 7) === month;
+  return {
+    month,
+    orders: m.orders.filter((o) => inMonth(o.day || core.todayIn(core.TZ, o.createdAt))),
+    expenses: m.expenses.filter((x) => inMonth(x.date)),
+    updatedAt: got.reduce((a, p) => (p && p.pushedAt && (!a || p.pushedAt > a) ? p.pushedAt : a), null)
+  };
+}
+
+async function ownerFeed(code) {
+  return getFiles().read('sync/' + code + '/owner.json');
+}
+
+/** POST /api/owner  { action, ... }  with header Authorization: Bearer <token> (except login) */
+async function owner(req, res) {
+  if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'POST only' });
+  const body = await readBody(req, 3 * 1024 * 1024);
+  if (!body) return send(res, 400, { ok: false, error: 'Bad request' });
+  const now = Date.now();
+  const today = core.todayIn(core.TZ, now);
+  try {
+    if (body.action === 'login') {
+      const ip = clientIp(req);
+      const phoneKey = 'p:' + core.normPhone(body.phone);
+      if (ownerTooMany(ip) || ownerTooMany(phoneKey)) return send(res, 429, { ok: false, error: 'Too many wrong attempts. Try again in 15 minutes.' });
+      const data = await readFresh();
+      const o = core.findOwnerByPhone(data, body.phone);
+      if (!o || !core.passwordMatches(o, String(body.password || '').slice(0, 200))) {
+        ownerFail(ip); ownerFail(phoneKey);
+        await new Promise((r) => setTimeout(r, 600));
+        return send(res, 401, { ok: false, error: 'Wrong mobile number or password.' });
+      }
+      if (!o.dashboard) return send(res, 403, { ok: false, error: 'The owner dashboard is not active for this account. Please contact ' + (((data.settings || {}).vendor || {}).name || 'your software provider') + '.' });
+      ownerFails.delete(ip); ownerFails.delete(phoneKey);
+      return send(res, 200, { ok: true, token: sc.signSession(o, now), name: o.name });
+    }
+
+    const auth = String(req.headers.authorization || '');
+    const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+    const data = await readCached();
+    const o = sc.readSession(data, token, now);
+    if (!o) return send(res, 401, { ok: false, error: 'Please log in again.', login: true });
+    const vendor = (data.settings && data.settings.vendor) || { name: '', phone: '' };
+    if (!o.dashboard) return send(res, 403, { ok: false, error: 'The owner dashboard has been turned off. Please contact ' + (vendor.name || 'your software provider') + '.', login: true });
+    const shops = (o.shops || []).map((c) => data.shops[c]).filter(Boolean);
+    const pick = () => {
+      const shop = shops.find((s) => s.code === core.normCode(body.code));
+      if (!shop) throw new sc.SyncError(404, 'Shop not found.');
+      return shop;
+    };
+
+    switch (body.action) {
+      case 'overview': {
+        const files = getFiles();
+        const list = await Promise.all(shops.map(async (shop) => {
+          const lives = await Promise.all(sc.shopDevices(shop).map((d) => files.read('sync/' + shop.code + '/live/' + d + '.json').then((r) => r && r.data)));
+          return Object.assign(shopInfo(shop, today), { today: sc.todaySummary(lives, today), lastSyncAt: core.lastSyncOf(shop), devices: sc.shopDevices(shop).length });
+        }));
+        return send(res, 200, { ok: true, owner: { name: o.name, phone: o.phone }, today, vendor, syncMinutes: core.syncMinutes(data), shops: list });
+      }
+      case 'month': {
+        const shop = pick();
+        if (!sc.MONTH_RE.test(String(body.month || ''))) throw new sc.SyncError(400, 'Bad month.');
+        return sendBig(req, res, Object.assign({ ok: true, code: shop.code }, await monthData(shop, body.month)));
+      }
+      case 'catalog': {
+        const shop = pick();
+        const dev = sc.catalogDevice(shop);
+        const cat = dev ? await getFiles().read('sync/' + shop.code + '/catalog/' + dev + '.json') : null;
+        const feed = await ownerFeed(shop.code);
+        return sendBig(req, res, Object.assign({ ok: true, code: shop.code, rev: (shop.sync && shop.sync.ownerRev) || 0 }, sc.ownerCatalog(cat && cat.data, feed && feed.data)));
+      }
+      case 'items': {
+        const shop = pick();
+        if (!Array.isArray(body.changes) || !body.changes.length || body.changes.length > 500) throw new sc.SyncError(400, 'No item changes.');
+        const changes = body.changes.map(sc.cleanChange);
+        const files = getFiles();
+        let rev = 0;
+        for (let attempt = 0; ; attempt++) {
+          const cur = await ownerFeed(shop.code);
+          const feed = (cur && cur.data) || { rev: 0, changes: [] };
+          feed.rev = Math.max(Number(feed.rev) || 0, (shop.sync && shop.sync.ownerRev) || 0);
+          rev = sc.addChanges(feed, changes, now);
+          try { await files.write('sync/' + shop.code + '/owner.json', feed, cur ? cur.etag : undefined); break; } catch (e) {
+            if (!(e instanceof Conflict) || attempt >= 4) throw e;
+          }
+        }
+        await update((d) => {
+          const s = d.shops[shop.code];
+          if (!s) return { changed: false, result: null };
+          if (!s.sync || typeof s.sync !== 'object') s.sync = { ownerRev: 0, devices: {} };
+          if ((s.sync.ownerRev || 0) >= rev) return { changed: false, result: null };
+          s.sync.ownerRev = rev;
+          return { changed: true, result: null };
+        });
+        cache = null;
+        return send(res, 200, { ok: true, rev });
+      }
+      default:
+        throw new sc.SyncError(400, 'Unknown action.');
+    }
+  } catch (e) {
+    if (e instanceof sc.SyncError) return send(res, e.status, { ok: false, error: e.message });
+    console.error(e);
+    send(res, 500, { ok: false, error: 'Server error' });
+  }
+}
+
+module.exports = { licence, admin, sync, owner };

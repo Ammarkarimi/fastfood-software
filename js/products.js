@@ -66,6 +66,10 @@
       return !q || (p.name + ' ' + (p.category || '') + ' ' + (p.code || '')).toLowerCase().indexOf(q) >= 0;
     });
     var box = $('#p-list', root);
+    if (!App.products.length && App.ownerMode) {
+      box.innerHTML = '<div class="empty"><h2>No items received from this shop yet</h2><p class="muted">The item list appears here after the shop\'s billing app has been online with the owner dashboard turned on.</p></div>';
+      return;
+    }
     if (!App.products.length) {
       box.innerHTML = '<div class="empty"><h2>No items in the menu</h2><p class="muted">Add each item with its price, for example Khaman at ' + esc(App.money(240, { auto: true })) + ' per kg or Samosa at ' + esc(App.money(15, { auto: true })) + ' per piece.</p>' +
         '<p><button class="btn btn-primary" data-act="add">New item</button> <button class="btn" data-act="sample">Add sample menu</button></p></div>';
@@ -82,12 +86,13 @@
           '<td>' + esc(p.code || '') + '</td>' +
           '<td>' + (p.type === 'weight' ? 'Weight' : p.type === 'volume' ? 'Volume' : 'Count') + '</td>' +
           '<td class="num"><label class="price-edit"><span>' + cur + '</span><input class="input input-sm" type="number" inputmode="decimal" min="0" step="any" data-price value="' + esc(p.price) + '" aria-label="Rate of ' + esc(p.name) + '"><span class="per">/ ' + esc(Pricing.perLabel(p)) + '</span></label></td>' +
-          '<td>' + stockText(p) + (p.trackStock ? ' <button class="link small" data-act="stock">Add stock</button>' : '') + '</td>' +
+          '<td>' + stockText(p) + (p.trackStock && !App.ownerMode ? ' <button class="link small" data-act="stock">Add stock</button>' : '') + '</td>' +
           '<td><label class="switch" title="Show on billing screen"><input type="checkbox" data-active ' + (p.active === false ? '' : 'checked') + '><span></span></label></td>' +
           '<td class="row-actions"><button class="icon-btn" data-act="edit" title="Edit">' + Icons.svg('edit') + '</button><button class="icon-btn" data-act="dup" title="Duplicate">' + Icons.svg('copy') + '</button><button class="icon-btn" data-act="del" title="Delete">' + Icons.svg('trash') + '</button></td>' +
         '</tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p class="muted small table-note">' + list.length + ' of ' + App.products.length + ' items. Rates edited in the list are saved immediately.</p>';
+      '<p class="muted small table-note">' + list.length + ' of ' + App.products.length + ' items. ' +
+      (App.ownerMode ? 'Changes are saved here at once and reach the shop the next time its billing app is online (within about ' + (App.syncMinutes || 60) + ' minutes while it is in use). Stock shown is from the last update.' : 'Rates edited in the list are saved immediately.') + '</p>';
   }
 
   function rowProduct(e) {

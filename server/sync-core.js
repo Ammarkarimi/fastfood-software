@@ -1,0 +1,291 @@
+/*
+ * Owner dashboard: rules for the data that shops send and the owner reads.
+ * Pure functions; handlers.js does the storage.
+ *
+ * Files per shop (gzip JSON, see store.js files()):
+ *   sync/<CODE>/live/<device>.json         today's bills and expenses of one device
+ *   sync/<CODE>/m/<YYYY-MM>/<device>.json  one month of one device (days before "today" when sent)
+ *   sync/<CODE>/catalog/<device>.json      items and bill settings of one device
+ *   sync/<CODE>/owner.json                 item changes made by the owner, for the shop's devices to apply
+ * Each device writes only its own files, so two devices of a shop never overwrite each other.
+ */
+'use strict';
+const crypto = require('crypto');
+const core = require('./licence-core');
+
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const DEVICE_ID_RE = /^[A-Za-z0-9]{8,64}$/;
+const MAX_ORDERS = 40000;          // per month per device
+const MAX_EXPENSES = 5000;
+const MAX_PRODUCTS = 2000;
+const MAX_OWNER_CHANGES = 400;     // kept in owner.json, oldest dropped
+const DEVICE_KEEP_DAYS = 400;      // a device that has not sent data for this long is forgotten
+const SESSION_DAYS = 30;
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+
+class SyncError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+// ---------------------------------------------------------------- shop side
+/** May this device of this shop send data? Returns { shop, owner } or throws SyncError. */
+function authShop(data, body) {
+  const code = core.normCode(body && body.code);
+  const shop = code && data.shops[code];
+  if (!shop) throw new SyncError(403, 'Unknown licence code.');
+  const deviceId = String(body.deviceId || '');
+  if (!DEVICE_ID_RE.test(deviceId) || !own(shop.devices || {}, deviceId)) throw new SyncError(403, 'This device is not registered. Check the licence first.');
+  if (shop.blocked) throw new SyncError(403, 'Licence blocked.');
+  const owner = core.ownerOfShop(data, code);
+  return { shop, owner, deviceId, on: !!(owner && owner.dashboard) };
+}
+
+function cleanList(list, max, what, check) {
+  if (list == null) return [];
+  if (!Array.isArray(list)) throw new SyncError(400, what + ' must be a list.');
+  if (list.length > max) throw new SyncError(413, 'Too many ' + what + '.');
+  for (const x of list) if (!isObj(x) || !ID_RE.test(String(x.id || '')) || !check(x)) throw new SyncError(400, 'Bad ' + what + ' record.');
+  return list;
+}
+const okOrder = (o) => Number.isFinite(o.createdAt) && Array.isArray(o.items);
+const okExpense = (x) => core.isDate(x.date) && Number.isFinite(Number(x.amount));
+const okProduct = (p) => typeof p.name === 'string';
+
+/** Validates a push from a shop. Returns the parts to store. */
+function readPush(body, now) {
+  const out = { live: null, months: [], catalog: null };
+  const today = core.todayIn(core.TZ, now);
+  if (body.live != null) {
+    const l = body.live;
+    if (!isObj(l) || !core.isDate(l.date) || core.daysBetween(today, l.date) > 1) throw new SyncError(400, 'Bad live data.');
+    out.live = { date: l.date, orders: cleanList(l.orders, MAX_ORDERS, 'bills', okOrder), expenses: cleanList(l.expenses, MAX_EXPENSES, 'expenses', okExpense) };
+  }
+  if (body.months != null) {
+    if (!Array.isArray(body.months) || body.months.length > 3) throw new SyncError(400, 'Send at most 3 months at a time.');
+    for (const m of body.months) {
+      if (!isObj(m) || !MONTH_RE.test(String(m.month || ''))) throw new SyncError(400, 'Bad month.');
+      out.months.push({ month: m.month, orders: cleanList(m.orders, MAX_ORDERS, 'bills', okOrder), expenses: cleanList(m.expenses, MAX_EXPENSES, 'expenses', okExpense) });
+    }
+  }
+  if (body.catalog != null) {
+    const c = body.catalog;
+    if (!isObj(c)) throw new SyncError(400, 'Bad items.');
+    out.catalog = { products: cleanList(c.products, MAX_PRODUCTS, 'items', okProduct), settings: cleanSettings(c.settings), ownerRev: Number(c.ownerRev) || 0 };
+  }
+  return out;
+}
+
+// bill settings the owner's screens need (receipt preview, money format); never the PIN
+const SETTING_KEYS = ['shopName', 'tagline', 'address', 'phone', 'gstin', 'footer', 'currency', 'locale', 'taxEnabled', 'taxRate', 'taxInclusive', 'taxLabel',
+  'rounding', 'upiId', 'upiName', 'showUpiOnReceipt', 'paperWidth', 'billPrefix', 'tokenReset', 'orderTypes', 'defaultOrderType'];
+function cleanSettings(s) {
+  const out = {};
+  if (!isObj(s)) return out;
+  for (const k of SETTING_KEYS) {
+    if (!own(s, k)) continue;
+    const v = s[k];
+    if (typeof v === 'string') out[k] = v.slice(0, 300);
+    else if (typeof v === 'number' || typeof v === 'boolean') out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Notes in the licence data that a device sent data (at most once a day, or when its items change),
+ * so the owner's screens know which device files to read. Returns true if the data changed.
+ */
+function noteDevice(shop, deviceId, now, catalogSent) {
+  const iso = new Date(now).toISOString();
+  if (!isObj(shop.sync)) shop.sync = { ownerRev: 0, devices: {} };
+  if (!isObj(shop.sync.devices)) shop.sync.devices = {};
+  const devs = shop.sync.devices;
+  const d = own(devs, deviceId) ? devs[deviceId] : null;
+  let changed = false;
+  if (!d || String(d.pushedAt || '').slice(0, 10) !== iso.slice(0, 10) || catalogSent) {
+    devs[deviceId] = Object.assign({}, d || {}, { pushedAt: iso });
+    if (catalogSent) devs[deviceId].catalogAt = iso;
+    changed = true;
+  }
+  for (const id of Object.keys(devs)) {
+    if (now - Date.parse(devs[id].pushedAt || 0) > DEVICE_KEEP_DAYS * 864e5) { delete devs[id]; changed = true; }
+  }
+  return changed;
+}
+
+/** Device ids of a shop that have sent data, newest first. */
+function shopDevices(shop) {
+  const devs = (shop.sync && shop.sync.devices) || {};
+  return Object.keys(devs).sort((a, b) => String(devs[b].pushedAt).localeCompare(String(devs[a].pushedAt)));
+}
+
+/** The device whose item list the owner sees: the one that sent its items last. */
+function catalogDevice(shop) {
+  const devs = (shop.sync && shop.sync.devices) || {};
+  let best = null;
+  for (const id of Object.keys(devs)) if (devs[id].catalogAt && (!best || devs[id].catalogAt > devs[best].catalogAt)) best = id;
+  return best;
+}
+
+// ---------------------------------------------------------------- owner item changes
+const PRODUCT_FIELDS = ['name', 'category', 'code', 'type', 'per', 'unit', 'price', 'color', 'image', 'active', 'trackStock', 'stock', 'lowStock', 'sort'];
+
+/** Checks one change sent by the owner's screen: { id, name, fields } or { id, name, delete: true }. */
+function cleanChange(c) {
+  if (!isObj(c) || !ID_RE.test(String(c.id || ''))) throw new SyncError(400, 'Bad item change.');
+  const out = { id: String(c.id), name: core.text(c.name, 80) };
+  if (c.delete === true) { out.delete = true; return out; }
+  if (!isObj(c.fields)) throw new SyncError(400, 'Bad item change.');
+  out.fields = {};
+  for (const k of PRODUCT_FIELDS) {
+    if (!own(c.fields, k)) continue;
+    const v = c.fields[k];
+    if (k === 'image') {
+      if (v !== '' && !(typeof v === 'string' && (/^lib:[a-z0-9-]{1,40}$/.test(v) || (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 600000)))) throw new SyncError(400, 'Bad photo.');
+      out.fields.image = v;
+    } else if (['price', 'per', 'stock', 'lowStock', 'sort'].includes(k)) {
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < -1e9 || n > 1e9) throw new SyncError(400, 'Bad number for ' + k + '.');
+      out.fields[k] = n;
+    } else if (['active', 'trackStock'].includes(k)) {
+      out.fields[k] = v === true;
+    } else if (k === 'type') {
+      if (!['weight', 'count', 'volume'].includes(v)) throw new SyncError(400, 'Bad item type.');
+      out.fields.type = v;
+    } else if (k === 'unit' && v == null) {
+      out.fields.unit = null;
+    } else {
+      out.fields[k] = core.text(v, k === 'name' ? 80 : 40);
+    }
+  }
+  if (c.isNew === true) {
+    if (!out.fields.name || !out.fields.type || !(out.fields.price >= 0)) throw new SyncError(400, 'A new item needs a name, type and rate.');
+    out.isNew = true;
+  }
+  if ('name' in out.fields && !out.fields.name) throw new SyncError(400, 'Item name is required.');
+  return out;
+}
+
+/** Adds owner changes to the feed { rev, changes: [...] }. Returns the new revision. */
+function addChanges(feed, changes, now) {
+  if (!Array.isArray(feed.changes)) feed.changes = [];
+  feed.rev = Number(feed.rev) || 0;
+  const at = new Date(now).toISOString();
+  for (const c of changes) {
+    feed.rev += 1;
+    feed.changes.push(Object.assign({ rev: feed.rev, at }, c));
+  }
+  if (feed.changes.length > MAX_OWNER_CHANGES) feed.changes = feed.changes.slice(-MAX_OWNER_CHANGES);
+  return feed.rev;
+}
+
+/** Changes a device has not applied yet. */
+function changesSince(feed, rev) {
+  return (feed && Array.isArray(feed.changes) ? feed.changes : []).filter((c) => c.rev > rev);
+}
+
+/** The shop's items as the owner should see them: last item list from the shop with newer owner changes on top. */
+function ownerCatalog(catalog, feed) {
+  const products = (catalog && Array.isArray(catalog.products) ? catalog.products : []).map((p) => Object.assign({}, p));
+  const pending = changesSince(feed, (catalog && catalog.ownerRev) || 0);
+  for (const c of pending) applyChange(products, c);
+  return { products, settings: (catalog && catalog.settings) || {}, pushedAt: (catalog && catalog.pushedAt) || null, pending: pending.length };
+}
+
+/** Same matching as the shop app: by id, otherwise by the item's name. Mutates list. */
+function applyChange(list, c) {
+  let i = list.findIndex((p) => p.id === c.id);
+  if (i < 0 && c.name) i = list.findIndex((p) => String(p.name || '').toLowerCase() === c.name.toLowerCase());
+  if (c.delete) { if (i >= 0) list.splice(i, 1); return; }
+  if (i >= 0) {
+    Object.assign(list[i], c.fields);
+    if (list[i].unit == null) delete list[i].unit;
+  } else if (c.isNew) {
+    const p = Object.assign({ id: c.id, active: true, trackStock: false, stock: 0, lowStock: 0, createdAt: Date.parse(c.at) || Date.now() }, c.fields);
+    if (p.unit == null) delete p.unit;
+    list.push(p);
+  }
+}
+
+// ---------------------------------------------------------------- owner reads
+/** Joins device files into one list per kind. Newer copy of the same bill wins. */
+function mergeParts(parts) {
+  const orders = new Map(), expenses = new Map();
+  parts.filter(Boolean).sort((a, b) => String(a.pushedAt).localeCompare(String(b.pushedAt))).forEach((p) => {
+    (p.orders || []).forEach((o) => orders.set(o.id, o));
+    (p.expenses || []).forEach((x) => expenses.set(x.id, x));
+  });
+  return { orders: Array.from(orders.values()), expenses: Array.from(expenses.values()) };
+}
+
+/** Today's figures of a shop from its devices' live files. */
+function todaySummary(lives, today) {
+  const parts = lives.filter((l) => l && l.date === today);
+  const m = mergeParts(parts);
+  const ok = m.orders.filter((o) => o.status !== 'cancelled');
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const pay = { cash: 0, upi: 0, card: 0, due: 0 };
+  ok.forEach((o) => { const k = o.status === 'due' ? 'due' : o.payment; if (k in pay) pay[k] = r2(pay[k] + (Number(o.total) || 0)); });
+  return {
+    date: today,
+    bills: ok.length,
+    sales: r2(ok.reduce((a, o) => a + (Number(o.total) || 0), 0)),
+    expenses: r2(m.expenses.reduce((a, x) => a + (Number(x.amount) || 0), 0)),
+    cancelled: m.orders.length - ok.length,
+    pay,
+    lastBillAt: ok.reduce((a, o) => Math.max(a, o.createdAt || 0), 0) || null,
+    updatedAt: lives.reduce((a, l) => (l && l.pushedAt && (!a || l.pushedAt > a) ? l.pushedAt : a), null)
+  };
+}
+
+function monthsBetween(from, to) {
+  const out = [];
+  let [y, m] = from.slice(0, 7).split('-').map(Number);
+  const [ty, tm] = to.slice(0, 7).split('-').map(Number);
+  while (y < ty || (y === ty && m <= tm)) {
+    out.push(y + '-' + String(m).padStart(2, '0'));
+    if (++m > 12) { m = 1; y++; }
+    if (out.length > 24) break;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- owner sessions
+function sessionKey() {
+  const base = process.env.OWNER_SESSION_SECRET || process.env.BLOB_READ_WRITE_TOKEN || process.env.ADMIN_PASSWORD;
+  if (!base) {
+    if (!sessionKey.dev) sessionKey.dev = crypto.randomBytes(32).toString('hex');
+    return sessionKey.dev;
+  }
+  return crypto.createHash('sha256').update('owner-session|' + base).digest('hex');
+}
+const b64u = (s) => Buffer.from(s).toString('base64url');
+
+function signSession(owner, now) {
+  const body = b64u(JSON.stringify({ o: owner.id, v: owner.sv || 1, exp: (now || Date.now()) + SESSION_DAYS * 864e5 }));
+  const mac = crypto.createHmac('sha256', sessionKey()).update(body).digest('base64url');
+  return body + '.' + mac;
+}
+
+/** Owner for a session token, or null when it is wrong, expired, or the password was changed since. */
+function readSession(data, token, now) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 2 || parts[0].length > 400) return null;
+  const want = crypto.createHmac('sha256', sessionKey()).update(parts[0]).digest();
+  let got;
+  try { got = Buffer.from(parts[1], 'base64url'); } catch (e) { return null; }
+  if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return null;
+  let s;
+  try { s = JSON.parse(Buffer.from(parts[0], 'base64url').toString()); } catch (e) { return null; }
+  if (!s || s.exp < (now || Date.now())) return null;
+  const owner = data.owners && own(data.owners, String(s.o)) ? data.owners[s.o] : null;
+  if (!owner || (owner.sv || 1) !== s.v) return null;
+  return owner;
+}
+
+module.exports = {
+  SyncError, authShop, readPush, cleanSettings, noteDevice, shopDevices, catalogDevice,
+  cleanChange, addChanges, changesSince, ownerCatalog, applyChange,
+  mergeParts, todaySummary, monthsBetween, signSession, readSession, MONTH_RE
+};

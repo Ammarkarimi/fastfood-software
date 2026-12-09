@@ -513,9 +513,10 @@
   }
 
   function route() {
-    var id = (location.hash || '#billing').slice(1).split('?')[0];
+    var home = App.homePage || 'billing';
+    var id = (location.hash || '#' + home).slice(1).split('?')[0];
     var nav = NAV.find(function (n) { return n.id === id; });
-    if (!nav || !App.pages[id]) { location.hash = '#billing'; return; }
+    if (!nav || !App.pages[id]) { location.hash = '#' + home; return; }
     var go = function () {
       if (App.current && App.pages[App.current].leave) App.pages[App.current].leave();
       App.current = id;
@@ -539,6 +540,9 @@
     } else go();
   }
   App.go = function (id) { if (location.hash === '#' + id) route(); else location.hash = '#' + id; };
+  /** For other screens built from these pages (owner dashboard): fill App.NAV first. */
+  App.startRouter = function () { renderNav(); window.addEventListener('hashchange', route); route(); };
+  App.applyLook = function () { moneyFmtCache = {}; applyTheme(); updateBrand(); };
   App.refresh = function () { if (App.current) route(); };
 
   // ---------------------------------------------------------------- clock
@@ -554,7 +558,7 @@
   document.addEventListener('keydown', function (e) {
     var m = App.topModal();
     if (e.key === 'Escape' && m) { e.preventDefault(); m.close(); return; }
-    if (!m && (e.ctrlKey || e.metaKey) && !e.altKey && /^[1-6]$/.test(e.key)) {
+    if (!m && (e.ctrlKey || e.metaKey) && !e.altKey && /^[1-6]$/.test(e.key) && NAV[Number(e.key) - 1]) {
       e.preventDefault(); App.go(NAV[Number(e.key) - 1].id); return;
     }
     // no page shortcuts (F2 pay, F4 hold ...) while the page is replaced by the licence screen

@@ -1,6 +1,7 @@
 /*
  * Licence admin panel (admin.html). Lists all shops; set the paid-until date, extend,
  * block / unblock, delete, and send the licence code by WhatsApp.
+ * Owners: a person with several shops gets one login for the owner dashboard (/owner).
  * Talks to /api/admin with the admin password (ADMIN_PASSWORD on the server).
  */
 (function () {
@@ -9,6 +10,7 @@
   var KEY = 'ffp-admin-pw';
   var APP_URL = location.origin + '/';
   var DESKTOP_URL = APP_URL + 'download/windows'; // redirects to the newest Windows installer (vercel.json)
+  var OWNER_URL = APP_URL + 'owner';
   var st = { pw: '', data: null, q: '', filter: 'all' };
   try { st.pw = sessionStorage.getItem(KEY) || ''; } catch (e) { /* private mode */ }
 
@@ -137,8 +139,13 @@
           return '<button class="chip ' + (st.filter === f[0] ? 'on' : '') + '" data-f="' + f[0] + '">' + f[1] + '</button>';
         }).join('') + '</div>' +
       '</div>' +
-      '<div id="a-list"></div>';
+      '<div id="a-list"></div>' +
+      '<div class="page-head owners-head"><div><h1>Owners with more than one shop</h1><p class="muted small">One login to see all their shops at ' + esc(OWNER_URL) + '. Only shops of owners with the dashboard turned on send data to the server.</p></div>' +
+        '<div class="head-actions"><button class="btn" id="a-new-owner">' + Icons.svg('plus') + 'New owner</button></div></div>' +
+      '<div id="a-owners"></div>';
     drawList();
+    drawOwners();
+    $('#a-new-owner').addEventListener('click', function () { editOwner(null); });
     $('#a-new').addEventListener('click', function () { editShop(null); });
     $('#a-q').addEventListener('input', function (e) { st.q = e.target.value; drawList(); });
     $('#a-filter').addEventListener('click', function (e) {
@@ -170,7 +177,8 @@
       list.map(function (s) {
         var so = statusOf(s);
         return '<tr data-code="' + esc(s.code) + '">' +
-          '<td><b>' + esc(s.shopName) + '</b><div class="muted small">' + esc([s.phone, s.notes].filter(Boolean).join(' - ')) + '</div></td>' +
+          '<td><b>' + esc(s.shopName) + '</b><div class="muted small">' + esc([s.phone, s.notes].filter(Boolean).join(' - ')) + '</div>' +
+            (s.ownerName ? '<div class="muted small">Owner: ' + esc(s.ownerName) + '</div>' : '') + '</td>' +
           '<td><span class="mono">' + esc(s.code) + '</span> <button class="icon-btn" data-a="copy" title="Copy code">' + Icons.svg('copy') + '</button></td>' +
           '<td class="nowrap">' + esc(fmt(s.paidUntil)) + '</td>' +
           '<td><span class="badge ' + so.cls + '">' + esc(so.label) + '</span></td>' +
@@ -189,8 +197,129 @@
   }
 
   function findShop(code) { return (st.data.shops || []).find(function (s) { return s.code === code; }); }
+  function findOwner(id) { return (st.data.owners || []).find(function (o) { return o.id === id; }); }
+
+  // ------------------------------------------------------------------ owners
+  function drawOwners() {
+    var box = $('#a-owners');
+    var owners = st.data.owners || [];
+    if (!owners.length) {
+      box.innerHTML = '<div class="empty small">No owners yet. Add one when a customer has two or more shops and wants to see them together.</div>';
+      return;
+    }
+    box.innerHTML = '<div class="table-wrap"><table class="table admin-table"><thead><tr>' +
+      '<th>Owner</th><th>Login mobile</th><th>Shops</th><th>Dashboard</th><th>Last data from shops</th><th></th></tr></thead><tbody>' +
+      owners.map(function (o) {
+        var shops = o.shops.map(findShop).filter(Boolean);
+        var last = shops.reduce(function (a, s) { return s.lastSyncAt && (!a || s.lastSyncAt > a) ? s.lastSyncAt : a; }, null);
+        return '<tr data-owner="' + esc(o.id) + '">' +
+          '<td><b>' + esc(o.name) + '</b>' + (o.notes ? '<div class="muted small">' + esc(o.notes) + '</div>' : '') + '</td>' +
+          '<td class="mono">' + esc(o.phone) + '</td>' +
+          '<td>' + (shops.length ? shops.map(function (s) { return esc(s.shopName); }).join('<br>') : '<span class="muted">none</span>') + '</td>' +
+          '<td><label class="switch" title="Owner dashboard for ' + esc(o.name) + '"><input type="checkbox" data-dash aria-label="Owner dashboard for ' + esc(o.name) + '" ' + (o.dashboard ? 'checked' : '') + '><span></span></label></td>' +
+          '<td>' + esc(o.dashboard ? ago(last) : '-') + '</td>' +
+          '<td class="row-actions"><div class="acts">' +
+            '<a class="btn btn-sm" target="_blank" rel="noopener" href="' + esc(ownerWa(o)) + '">WhatsApp</a> ' +
+            '<button class="icon-btn" data-o="edit" title="Edit">' + Icons.svg('edit') + '</button>' +
+            '<button class="icon-btn" data-o="del" title="Delete">' + Icons.svg('trash') + '</button>' +
+          '</div></td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="muted small table-note">With the dashboard on, the owner\'s shops send their bills, expenses and items to the server about every ' + ((st.data.settings || {}).syncMinutes || 60) + ' minutes (change it in Your details). The owner sees reports of each shop and can change items and rates; the shops get the changes when online.</p>';
+  }
+
+  function ownerWa(o, password) {
+    var digits = String(o.phone || '').replace(/\D/g, '');
+    if (digits.length === 10) digits = '91' + digits;
+    var msg = 'FastFood POS owner dashboard\n' +
+      'Open: ' + OWNER_URL + '\n' +
+      'Mobile number: ' + o.phone + '\n' +
+      (password ? 'Password: ' + password + '\n' : '') +
+      'Shops: ' + o.shops.map(findShop).filter(Boolean).map(function (s) { return s.shopName; }).join(', ');
+    return 'https://wa.me/' + digits + '?text=' + encodeURIComponent(msg);
+  }
+
+  function ownerClick(e) {
+    var b = e.target.closest('[data-o]');
+    if (!b) return false;
+    var tr = b.closest('tr[data-owner]'), o = tr && findOwner(tr.dataset.owner);
+    if (!o) return true;
+    if (b.dataset.o === 'edit') editOwner(o);
+    else if (b.dataset.o === 'del') {
+      App.confirm('Delete the owner login of ' + o.name + '? Their shops keep working and stop sending data to the server.', { ok: 'Delete', danger: true, title: 'Delete owner' })
+        .then(function (ok) { if (ok) run('owner-delete', { id: o.id }, 'Owner deleted'); });
+    }
+    return true;
+  }
+
+  function ownerPayload(o, patch) {
+    return Object.assign({ id: o.id, name: o.name, phone: o.phone, notes: o.notes, shops: o.shops, dashboard: o.dashboard }, patch);
+  }
+
+  function editOwner(o) {
+    var isNew = !o;
+    var d = o || { name: '', phone: '', notes: '', shops: [], dashboard: true };
+    var shops = (st.data.shops || []).slice().sort(function (a, b) { return a.shopName.localeCompare(b.shopName); });
+    App.modal({
+      title: isNew ? 'New owner' : 'Edit ' + d.name,
+      size: 'md',
+      body: '<form id="a-of" class="form-grid" autocomplete="off">' +
+        '<label class="field span-2"><span>Owner name</span><input class="input" name="name" required value="' + esc(d.name) + '" autofocus></label>' +
+        '<label class="field"><span>Mobile number (login)</span><input class="input" name="phone" inputmode="tel" required value="' + esc(d.phone) + '"></label>' +
+        '<label class="field"><span>' + (isNew ? 'Password' : 'New password') + '</span><input class="input" name="password" type="text" minlength="6" ' + (isNew ? 'required' : 'placeholder="leave empty to keep"') + ' autocomplete="new-password"></label>' +
+        '<div class="field span-2"><span>Shops</span><div class="owner-shops">' +
+          (shops.length ? shops.map(function (s) {
+            var other = s.ownerId && s.ownerId !== d.id;
+            return '<label class="check"><input type="checkbox" name="shop" value="' + esc(s.code) + '" ' + (d.shops.indexOf(s.code) >= 0 ? 'checked' : '') + (other ? ' disabled' : '') + '> <span><b>' + esc(s.shopName) + '</b> <span class="muted small mono">' + esc(s.code) + '</span>' +
+              (other ? ' <span class="muted small">(owner: ' + esc(s.ownerName) + ')</span>' : '') + '</span></label>';
+          }).join('') : '<p class="muted">Create the shop licences first.</p>') +
+        '</div></div>' +
+        '<label class="check span-2"><input type="checkbox" name="dashboard" ' + (d.dashboard ? 'checked' : '') + '> <span><b>Owner dashboard on</b><br><span class="muted small">The shops send their data to the server and the owner can log in. Turn off to stop both.</span></span></label>' +
+        '<label class="field span-2"><span>Notes</span><input class="input" name="notes" value="' + esc(d.notes || '') + '" placeholder="e.g. dashboard fee"></label>' +
+      '</form>',
+      footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="a-os">' + (isNew ? 'Create owner' : 'Save') + '</button>',
+      onOpen: function (el, h) {
+        var f = $('#a-of', el);
+        function save(e) {
+          if (e) e.preventDefault();
+          if ($('#a-os', el).disabled) return;
+          if (!f.reportValidity()) return;
+          var pw = f.elements.password.value;
+          var p = {
+            name: f.elements.name.value, phone: f.elements.phone.value, password: pw, notes: f.elements.notes.value,
+            dashboard: f.elements.dashboard.checked,
+            shops: Array.prototype.filter.call(f.querySelectorAll('[name=shop]'), function (c) { return c.checked; }).map(function (c) { return c.value; })
+          };
+          if (!isNew) p.id = o.id;
+          $('#a-os', el).disabled = true;
+          run('owner-save', p, isNew ? '' : 'Saved').then(function (res) {
+            h.close();
+            if (isNew || pw) ownerReady(findOwner(isNew ? res.createdOwner : o.id), pw);
+          }).catch(function () { $('#a-os', el).disabled = false; });
+        }
+        $('#a-os', el).addEventListener('click', save);
+        f.addEventListener('submit', save);
+      }
+    });
+  }
+
+  function ownerReady(o, pw) {
+    if (!o) return;
+    App.modal({
+      title: 'Owner login ready',
+      size: 'md',
+      body: '<p>Send these details to <b>' + esc(o.name) + '</b>. The password is not shown again.</p>' +
+        '<table class="kv-table"><tr><th>Dashboard</th><td>' + esc(OWNER_URL) + '</td></tr>' +
+        '<tr><th>Mobile number</th><td class="mono">' + esc(o.phone) + '</td></tr>' +
+        '<tr><th>Password</th><td class="mono big-code">' + esc(pw) + '</td></tr>' +
+        '<tr><th>Shops</th><td>' + o.shops.map(findShop).filter(Boolean).map(function (s) { return esc(s.shopName); }).join(', ') + '</td></tr></table>' +
+        (o.dashboard ? '<p class="muted small">The shops start sending their data the next time their billing app checks the licence (when it opens, every 6 hours, or when the shop presses Check now in Settings).</p>'
+          : '<p class="muted small">The dashboard is off for this owner: turn it on to let them log in.</p>'),
+      footer: '<a class="btn btn-primary" target="_blank" rel="noopener" href="' + esc(ownerWa(o, pw)) + '">Send on WhatsApp</a>'
+    });
+  }
 
   function onClick(e) {
+    if (ownerClick(e)) return;
     var b = e.target.closest('[data-a]');
     if (!b) return;
     var a = b.dataset.a;
@@ -222,6 +351,14 @@
   // "Desktop app" switch in the shop list
   function onChange(e) {
     var t = e.target;
+    if (t.matches && t.matches('[data-dash]')) {
+      var ow = findOwner(t.closest('tr[data-owner]').dataset.owner);
+      var turnOn = t.checked;
+      t.disabled = true;
+      run('owner-save', ownerPayload(ow, { dashboard: turnOn }), ow.name + ': owner dashboard ' + (turnOn ? 'on' : 'off'))
+        .catch(function () { t.checked = !turnOn; t.disabled = false; });
+      return;
+    }
     if (!t.matches || !t.matches('[data-desk]')) return;
     var tr = t.closest('tr[data-code]'), s = tr && findShop(tr.dataset.code);
     if (!s) return;
@@ -340,6 +477,9 @@
         '<form id="a-v" class="form-grid">' +
           '<label class="field span-2"><span>Your name or business name</span><input class="input" name="name" value="' + esc(v.name || '') + '" autofocus></label>' +
           '<label class="field span-2"><span>Phone / WhatsApp</span><input class="input" name="phone" inputmode="tel" value="' + esc(v.phone || '') + '"></label>' +
+          '<label class="field span-2"><span>Owner dashboard: shops send data every</span><select class="input" name="syncMinutes">' +
+            [15, 30, 60, 120].map(function (m) { return '<option value="' + m + '"' + (m === ((st.data.settings || {}).syncMinutes || 60) ? ' selected' : '') + '>' + m + ' minutes</option>'; }).join('') +
+          '</select><small class="muted">More often means fresher figures for owners and more storage use on the server.</small></label>' +
         '</form>',
       footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="a-vs">Save</button>',
       onOpen: function (el, h) {
@@ -349,7 +489,7 @@
           if (busy) return;
           busy = true;
           var f = $('#a-v', el);
-          run('settings', { name: f.elements.name.value, phone: f.elements.phone.value }, 'Saved').then(function () { h.close(); }, function () { busy = false; });
+          run('settings', { name: f.elements.name.value, phone: f.elements.phone.value, syncMinutes: Number(f.elements.syncMinutes.value) }, 'Saved').then(function () { h.close(); }, function () { busy = false; });
         }
         $('#a-vs', el).addEventListener('click', save);
         $('#a-v', el).addEventListener('submit', save);

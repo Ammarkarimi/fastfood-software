@@ -20,6 +20,8 @@
     minus:    '<path d="M5 12h14"/>',
     pause:    '<path d="M9 5v14M15 5v14"/>',
     download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    overview: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/>',
+    logout:   '<path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
     upload:   '<path d="M12 16V5M7 10l5-5 5 5M5 20h14"/>',
     percent:  '<path d="M18 6 6 18"/><circle cx="7.5" cy="7.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/>',
     check:    '<path d="m5 12.5 4.5 4.5L19 7.5"/>',

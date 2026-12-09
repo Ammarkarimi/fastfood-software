@@ -6,7 +6,7 @@
   <meta name="description" content="Billing software for fast food and farsan shops. Sell by kg, by 100 g or per piece.">
   <meta name="theme-color" content="#1f2a36">
   <title>FastFood POS</title>
-  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4NCiAgPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSI5NiIgZmlsbD0iIzFmNWZhZSIvPg0KICA8cGF0aCBkPSJNMTUyIDk2aDIwOHYzMjBsLTM0LjctMjItMzQuNiAyMi0zNC43LTIyLTM0LjcgMjItMzQuNi0yMkwxNTIgNDE2eiIgZmlsbD0iI2ZmZmZmZiIvPg0KICA8cmVjdCB4PSIxOTIiIHk9IjE0OCIgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxOCIgcng9IjkiIGZpbGw9IiMxZjVmYWUiLz4NCiAgPHJlY3QgeD0iMTkyIiB5PSIxOTYiIHdpZHRoPSIxMjgiIGhlaWdodD0iMTgiIHJ4PSI5IiBmaWxsPSIjOWZiYmUwIi8+DQogIDxyZWN0IHg9IjE5MiIgeT0iMjQ0IiB3aWR0aD0iODgiIGhlaWdodD0iMTgiIHJ4PSI5IiBmaWxsPSIjOWZiYmUwIi8+DQogIDxyZWN0IHg9IjE5MiIgeT0iMzA0IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjI2IiByeD0iNiIgZmlsbD0iIzFkN2E0NSIvPg0KPC9zdmc+DQo=" type="image/svg+xml">
+  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4KICA8cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9Ijk2IiBmaWxsPSIjMWY1ZmFlIi8+CiAgPHBhdGggZD0iTTE1MiA5NmgyMDh2MzIwbC0zNC43LTIyLTM0LjYgMjItMzQuNy0yMi0zNC43IDIyLTM0LjYtMjJMMTUyIDQxNnoiIGZpbGw9IiNmZmZmZmYiLz4KICA8cmVjdCB4PSIxOTIiIHk9IjE0OCIgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxOCIgcng9IjkiIGZpbGw9IiMxZjVmYWUiLz4KICA8cmVjdCB4PSIxOTIiIHk9IjE5NiIgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxOCIgcng9IjkiIGZpbGw9IiM5ZmJiZTAiLz4KICA8cmVjdCB4PSIxOTIiIHk9IjI0NCIgd2lkdGg9Ijg4IiBoZWlnaHQ9IjE4IiByeD0iOSIgZmlsbD0iIzlmYmJlMCIvPgogIDxyZWN0IHg9IjE5MiIgeT0iMzA0IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjI2IiByeD0iNiIgZmlsbD0iIzFkN2E0NSIvPgo8L3N2Zz4K" type="image/svg+xml">
   <link rel="apple-touch-icon" href="data:image/png;base64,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">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -642,6 +642,8 @@ body.admin { overflow: hidden; }
 .admin-main > * { max-width: 1200px; margin-left: auto; margin-right: auto; }
 .notice { padding: 10px 14px; margin-bottom: 12px; border-radius: var(--r); background: var(--warn-soft); color: var(--text); border: 1px solid var(--line); }
 .admin-table .mono { white-space: nowrap; }
+.owners-head { margin-top: 28px; }
+.owner-shops { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); }
 .admin-table .acts { display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
 .admin-table .icon-btn .ico, .admin-table .icon-btn svg { width: 15px; height: 15px; }
 .big-code { font-size: 20px; font-weight: 700; }
@@ -691,6 +693,39 @@ body.admin { overflow: hidden; }
   .receipt { box-shadow: none; }
 }
 
+/* ------------------------------------------------------------------ owner dashboard (owner.html) */
+.owner-app {
+  grid-template-rows: auto minmax(0, 1fr) var(--status-h);
+  grid-template-areas: "side top" "side page" "status status";
+}
+.owner-app .brand-text #o-owner { color: #fff; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.owner-bar { grid-area: top; display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.owner-switch { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.owner-switch select { min-width: 220px; font-weight: 600; }
+.owner-note { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.owner-login-wrap { display: grid; place-items: start center; min-height: 100vh; min-height: 100dvh; padding: 16px; background: var(--bg); }
+.owner-login-head { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
+.owner-login-head h1 { margin-bottom: 2px; }
+.owner-login-wrap .lock-wrap { max-width: 420px; }
+.owner-login-wrap .field { margin-bottom: 10px; }
+.btn-lg-w { min-width: 140px; }
+.ov-total { margin-bottom: 14px; }
+.ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; align-items: start; }
+.ov-card { display: flex; flex-direction: column; gap: 4px; }
+.ov-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ov-head h2 { margin: 0; font-size: 17px; }
+.ov-big { display: flex; flex-direction: column; margin: 8px 0 6px; padding: 10px 12px; border-radius: var(--r); background: var(--panel-2); border: 1px solid var(--line); }
+.ov-big span { font-size: 12px; color: var(--muted); }
+.ov-big b { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ov-row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 2px; border-bottom: 1px dashed var(--line); font-size: 14px; }
+.ov-row b { font-variant-numeric: tabular-nums; }
+.ov-actions { margin-top: 10px; }
+.ov-note { margin-top: 14px; }
+.warn-text { color: var(--warn); }
+.owner-list > .card { max-width: 1100px; }
+.owner-app .statusbar span { overflow: hidden; text-overflow: ellipsis; }
+.sync-status { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+
 /* ------------------------------------------------------------------ smaller windows */
 @media (max-width: 1180px) {
   :root { --sidebar-w: 56px; }
@@ -721,6 +756,10 @@ body.admin { overflow: hidden; }
   .sb-keys, .sb-keys + .sb-sep { display: none; }
 }
 @media (max-width: 640px) {
+  .owner-bar { padding: 8px 12px; }
+  .owner-switch select { min-width: 0; flex: 1; }
+  .owner-switch { flex: 1 1 100%; }
+  .ov-grid { grid-template-columns: 1fr; }
   .form-grid, .form-grid.cols-4 { grid-template-columns: 1fr; }
   .span-2 { grid-column: auto; }
   .type-cards, .pay-methods { grid-template-columns: 1fr 1fr; }
@@ -3129,6 +3168,8 @@ var qrcode = function() {
     minus:    '<path d="M5 12h14"/>',
     pause:    '<path d="M9 5v14M15 5v14"/>',
     download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    overview: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/>',
+    logout:   '<path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
     upload:   '<path d="M12 16V5M7 10l5-5 5 5M5 20h14"/>',
     percent:  '<path d="M18 6 6 18"/><circle cx="7.5" cy="7.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/>',
     check:    '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
@@ -4247,9 +4288,10 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   }
 
   function route() {
-    var id = (location.hash || '#billing').slice(1).split('?')[0];
+    var home = App.homePage || 'billing';
+    var id = (location.hash || '#' + home).slice(1).split('?')[0];
     var nav = NAV.find(function (n) { return n.id === id; });
-    if (!nav || !App.pages[id]) { location.hash = '#billing'; return; }
+    if (!nav || !App.pages[id]) { location.hash = '#' + home; return; }
     var go = function () {
       if (App.current && App.pages[App.current].leave) App.pages[App.current].leave();
       App.current = id;
@@ -4273,6 +4315,9 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     } else go();
   }
   App.go = function (id) { if (location.hash === '#' + id) route(); else location.hash = '#' + id; };
+  /** For other screens built from these pages (owner dashboard): fill App.NAV first. */
+  App.startRouter = function () { renderNav(); window.addEventListener('hashchange', route); route(); };
+  App.applyLook = function () { moneyFmtCache = {}; applyTheme(); updateBrand(); };
   App.refresh = function () { if (App.current) route(); };
 
   // ---------------------------------------------------------------- clock
@@ -4288,7 +4333,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   document.addEventListener('keydown', function (e) {
     var m = App.topModal();
     if (e.key === 'Escape' && m) { e.preventDefault(); m.close(); return; }
-    if (!m && (e.ctrlKey || e.metaKey) && !e.altKey && /^[1-6]$/.test(e.key)) {
+    if (!m && (e.ctrlKey || e.metaKey) && !e.altKey && /^[1-6]$/.test(e.key) && NAV[Number(e.key) - 1]) {
       e.preventDefault(); App.go(NAV[Number(e.key) - 1].id); return;
     }
     // no page shortcuts (F2 pay, F4 hold ...) while the page is replaced by the licence screen
@@ -4490,6 +4535,10 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         paidUntil: res.paidUntil || '',
         desktop: typeof res.desktop === 'boolean' ? res.desktop : null,
         vendor: res.vendor || L.state.vendor || null,
+        // owner dashboard (see sync.js)
+        sync: !!res.sync,
+        ownerRev: Number(res.ownerRev) || 0,
+        syncMinutes: Number(res.syncMinutes) || 60,
         lastVerifiedAt: now
       });
       return save().then(function () { changed(before); return { result: res }; });
@@ -4658,7 +4707,9 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       '</table>' +
       '<div class="btn-row"><button class="btn" data-ls="check">' + Icons.svg('reprint') + 'Check now</button><button class="btn" data-ls="code">Change licence code</button></div>' +
       '<p class="muted small">The app checks the licence whenever it is online. Without internet it keeps working for ' + GRACE_DAYS + ' days after the last check.</p>' +
+      '<div id="s-sync" class="sync-status" hidden></div>' +
       L.downloadHtml();
+    if (window.Sync) Sync.renderStatus(box.querySelector('#s-sync'));
     box.onclick = function (e) {
       var b = e.target.closest('[data-ls]');
       if (!b) return;
@@ -4674,6 +4725,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   L.start = function () {
     setInterval(function () { L.check(); }, RECHECK_MS);
     window.addEventListener('online', function () { L.check(); });
+    if (window.Sync) Sync.start();
     return L.check();
   };
 
@@ -5822,6 +5874,10 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       return !q || (p.name + ' ' + (p.category || '') + ' ' + (p.code || '')).toLowerCase().indexOf(q) >= 0;
     });
     var box = $('#p-list', root);
+    if (!App.products.length && App.ownerMode) {
+      box.innerHTML = '<div class="empty"><h2>No items received from this shop yet</h2><p class="muted">The item list appears here after the shop\'s billing app has been online with the owner dashboard turned on.</p></div>';
+      return;
+    }
     if (!App.products.length) {
       box.innerHTML = '<div class="empty"><h2>No items in the menu</h2><p class="muted">Add each item with its price, for example Khaman at ' + esc(App.money(240, { auto: true })) + ' per kg or Samosa at ' + esc(App.money(15, { auto: true })) + ' per piece.</p>' +
         '<p><button class="btn btn-primary" data-act="add">New item</button> <button class="btn" data-act="sample">Add sample menu</button></p></div>';
@@ -5838,12 +5894,13 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           '<td>' + esc(p.code || '') + '</td>' +
           '<td>' + (p.type === 'weight' ? 'Weight' : p.type === 'volume' ? 'Volume' : 'Count') + '</td>' +
           '<td class="num"><label class="price-edit"><span>' + cur + '</span><input class="input input-sm" type="number" inputmode="decimal" min="0" step="any" data-price value="' + esc(p.price) + '" aria-label="Rate of ' + esc(p.name) + '"><span class="per">/ ' + esc(Pricing.perLabel(p)) + '</span></label></td>' +
-          '<td>' + stockText(p) + (p.trackStock ? ' <button class="link small" data-act="stock">Add stock</button>' : '') + '</td>' +
+          '<td>' + stockText(p) + (p.trackStock && !App.ownerMode ? ' <button class="link small" data-act="stock">Add stock</button>' : '') + '</td>' +
           '<td><label class="switch" title="Show on billing screen"><input type="checkbox" data-active ' + (p.active === false ? '' : 'checked') + '><span></span></label></td>' +
           '<td class="row-actions"><button class="icon-btn" data-act="edit" title="Edit">' + Icons.svg('edit') + '</button><button class="icon-btn" data-act="dup" title="Duplicate">' + Icons.svg('copy') + '</button><button class="icon-btn" data-act="del" title="Delete">' + Icons.svg('trash') + '</button></td>' +
         '</tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p class="muted small table-note">' + list.length + ' of ' + App.products.length + ' items. Rates edited in the list are saved immediately.</p>';
+      '<p class="muted small table-note">' + list.length + ' of ' + App.products.length + ' items. ' +
+      (App.ownerMode ? 'Changes are saved here at once and reach the shop the next time its billing app is online (within about ' + (App.syncMinutes || 60) + ' minutes while it is in use). Stock shown is from the last update.' : 'Rates edited in the list are saved immediately.') + '</p>';
   }
 
   function rowProduct(e) {
@@ -6261,7 +6318,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       title: 'Bill No. ' + (App.settings.billPrefix || '') + o.billNo + '  (' + App.fmtDateTime(o.createdAt) + ')',
       size: 'md',
       body: '<div class="receipt-preview">' + Receipt.html(o) + '</div>',
-      footer:
+      footer: App.ownerMode ? '<span class="spacer"></span><button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print copy</button>' :
         (o.status !== 'cancelled' ? '<button class="btn btn-danger-ghost" data-cancel>Cancel bill</button>' : '') +
         '<span class="spacer"></span>' +
         (o.status === 'due' ? '<button class="btn" data-paid>Receive payment</button>' : '') +
@@ -6367,7 +6424,8 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     if (!ui.from) { ui.to = App.dateKey(); ui.from = ui.to.slice(0, 8) + '01'; }
     el.innerHTML =
       '<div class="page-head"><div><h1>Expenses</h1></div></div>' +
-      '<div class="split">' +
+      '<div class="' + (App.ownerMode ? 'owner-list' : 'split') + '">' +
+        (App.ownerMode ? '' :
         '<form id="e-form" class="card form-grid" autocomplete="off">' +
           '<h2 class="span-2">New expense</h2>' +
           '<label class="field"><span>Date</span><input class="input" type="date" name="date" value="' + App.dateKey() + '" required></label>' +
@@ -6376,7 +6434,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           '<label class="field"><span>Paid by</span><select class="input" name="method"><option>Cash</option><option>UPI</option><option>Bank</option><option>Card</option></select></label>' +
           '<label class="field span-2"><span>Details</span><input class="input" name="note" placeholder="e.g. Besan 15 kg"></label>' +
           '<div class="span-2"><button class="btn btn-primary">' + Icons.svg('plus') + 'Add expense</button></div>' +
-        '</form>' +
+        '</form>') +
         '<div class="card">' +
           '<div class="toolbar wrap">' +
             '<label class="field inline"><span>From</span><input type="date" class="input input-sm" id="e-from" value="' + ui.from + '"></label>' +
@@ -6388,7 +6446,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       '</div>';
 
     var busy = false;
-    $('#e-form', el).addEventListener('submit', function (e) {
+    if (!App.ownerMode) $('#e-form', el).addEventListener('submit', function (e) {
       e.preventDefault();
       if (busy) return; // Enter pressed twice
       var f = new FormData(e.target);
@@ -6441,7 +6499,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         '<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Type</th><th>Details</th><th>Paid by</th><th class="num">Amount</th><th></th></tr></thead><tbody>' +
         items.map(function (x) {
           return '<tr><td class="nowrap">' + esc(App.fmtDate(App.parseDateKey(x.date))) + '</td><td>' + esc(x.category) + '</td><td>' + esc(x.note || '') + '</td><td>' + esc(x.method || '') + '</td>' +
-            '<td class="num"><b>' + esc(App.money(x.amount)) + '</b></td><td><button class="icon-btn" data-del="' + esc(x.id) + '" title="Delete" aria-label="Delete">' + Icons.svg('trash') + '</button></td></tr>';
+            '<td class="num"><b>' + esc(App.money(x.amount)) + '</b></td><td>' + (App.ownerMode ? '' : '<button class="icon-btn" data-del="' + esc(x.id) + '" title="Delete" aria-label="Delete">' + Icons.svg('trash') + '</button>') + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     });
   }
@@ -7111,6 +7169,283 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   }
 
   App.pages.settings = { render: render, leave: function () { root = null; } };
+})();
+
+</script>
+  <script>
+/*
+ * Owner dashboard, shop side. Only for shops whose owner has the dashboard turned on
+ * (the licence server says so). Then this device sends its bills, expenses and items to the server,
+ * so the owner can see all shops at /owner, and it applies item and rate changes made by the owner.
+ *
+ * Data is sent only when something changed, at most every 15 to 120 minutes (set by the vendor),
+ * and only when online. Billing never waits for it: without internet everything works as before.
+ */
+(function () {
+  'use strict';
+  var REMOTE = 'https://fastfood-pos-xi.vercel.app';
+  var API = (/^https?:$/.test(location.protocol) ? '' : REMOTE) + '/api/sync';
+  var KEY = 'sync';
+  // bill settings the owner's screens need; never the PIN or printer
+  var SETTING_KEYS = ['shopName', 'tagline', 'address', 'phone', 'gstin', 'footer', 'currency', 'locale', 'taxEnabled', 'taxRate', 'taxInclusive', 'taxLabel',
+    'rounding', 'upiId', 'upiName', 'showUpiOnReceipt', 'paperWidth', 'billPrefix', 'tokenReset', 'orderTypes', 'defaultOrderType'];
+
+  var S = { state: null, running: false };
+  var ready = null;
+
+  function blank() { return { dirty: {}, ownerRev: -1, initDone: false, liveHash: '', liveDate: '', catalogHash: '', lastSentAt: 0, lastTryAt: 0, lastError: '' }; }
+  function load() {
+    if (!ready) ready = DB.getKV(KEY, null).then(function (s) { S.state = Object.assign(blank(), s || {}); return S.state; });
+    return ready;
+  }
+  function save() { return DB.setKV(KEY, S.state); }
+  function on() { return !!(window.Licence && Licence.state && Licence.state.sync && Licence.state.code && !Licence.locked()); }
+  S.enabled = on;
+
+  // ---------------------------------------------------------------- what changed
+  function mark(day) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day || ''))) return;
+    load().then(function (st) {
+      if (st.dirty[day]) return;
+      st.dirty[day] = 1;
+      return save();
+    });
+  }
+  function markValue(store, v) {
+    if (!v) return;
+    if (store === 'orders') mark(v.day || App.dateKey(v.createdAt));
+    else if (store === 'expenses') mark(v.date);
+  }
+  // every change to a bill or expense marks its day, so that day is sent again
+  var put = DB.put, putMany = DB.putMany, del = DB.delete, clear = DB.clear;
+  DB.put = function (store, value) { markValue(store, value); return put.apply(DB, arguments); };
+  DB.putMany = function (store, values) { (values || []).forEach(function (v) { markValue(store, v); }); return putMany.apply(DB, arguments); };
+  DB.delete = function (store, key) {
+    var args = arguments;
+    if (store !== 'expenses' && store !== 'orders') return del.apply(DB, args);
+    return DB.get(store, key).then(function (v) { markValue(store, v); return del.apply(DB, args); });
+  };
+  DB.clear = function (store) {
+    // data restored from a backup: send everything again
+    if (store === 'orders' || store === 'expenses') load().then(function (st) { st.initDone = false; return save(); });
+    return clear.apply(DB, arguments);
+  };
+
+  function hash(s) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return s.length + ':' + h.toString(36);
+  }
+  function monthEnd(m) { var p = m.split('-'); return App.dateKey(new Date(+p[0], +p[1], 0)); }
+
+  /** Bills and expenses of days from..to (date keys). */
+  function daysData(from, to) {
+    return Promise.all([
+      DB.range('orders', 'createdAt', App.startOfDay(from), App.endOfDay(to)),
+      DB.range('expenses', 'date', from, to)
+    ]).then(function (r) { return { orders: r[0], expenses: r[1] }; });
+  }
+
+  /** Months that hold data, the last 13 months (first time this device sends). */
+  function allMonths(today) {
+    var d = App.parseDateKey(today); d.setDate(1); d.setMonth(d.getMonth() - 12);
+    var from = App.dateKey(d), seen = {};
+    return daysData(from, App.addDays(today, -1)).then(function (x) {
+      x.orders.forEach(function (o) { seen[(o.day || App.dateKey(o.createdAt)).slice(0, 7)] = 1; });
+      x.expenses.forEach(function (e) { seen[e.date.slice(0, 7)] = 1; });
+      return Object.keys(seen).sort();
+    });
+  }
+
+  function gzip(text) {
+    if (!window.CompressionStream || !window.Response || !window.Blob) return Promise.resolve(null);
+    try {
+      var stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+      return new Response(stream).blob();
+    } catch (e) { return Promise.resolve(null); }
+  }
+
+  function post(body) {
+    var text = JSON.stringify(body);
+    return gzip(text).then(function (gz) {
+      var ctrl = window.AbortController ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 60000) : null;
+      return fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': gz ? 'application/octet-stream' : 'application/json' },
+        body: gz || text,
+        cache: 'no-store',
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (r) {
+        if (timer) clearTimeout(timer);
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
+          return j;
+        });
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------- owner changes
+  function findProduct(c) {
+    var p = App.productById(c.id);
+    if (!p && c.name) {
+      var n = c.name.toLowerCase();
+      p = App.products.find(function (x) { return String(x.name || '').toLowerCase() === n; });
+    }
+    return p;
+  }
+
+  /** Applies the item changes made on the owner dashboard. Returns the names changed. */
+  function applyChanges(changes) {
+    var names = [];
+    return changes.reduce(function (chain, c) {
+      return chain.then(function () {
+        var p = findProduct(c);
+        if (c.delete) {
+          if (!p) return;
+          names.push(p.name);
+          return App.deleteProduct(p.id);
+        }
+        if (!p && !c.isNew) return;
+        var np = Object.assign({}, p || { id: c.id, active: true, trackStock: false, stock: 0, lowStock: 0, createdAt: Date.now(), sort: App.products.length }, c.fields || {});
+        if (np.unit == null) delete np.unit;
+        names.push(np.name);
+        return App.saveProduct(np);
+      });
+    }, Promise.resolve()).then(function () {
+      if (names.length) {
+        App.toast('Items updated from the owner dashboard: ' + names.slice(0, 4).join(', ') + (names.length > 4 ? ' and ' + (names.length - 4) + ' more' : ''), 'ok');
+        if ((App.current === 'billing' || App.current === 'products') && !App.topModal()) App.refresh();
+      }
+      return names;
+    });
+  }
+
+  function afterReply(res) {
+    var st = S.state;
+    if (res.sync === false) {
+      Licence.state.sync = false;
+      return DB.setKV('licence', Licence.state);
+    }
+    if (res.syncMinutes) Licence.state.syncMinutes = res.syncMinutes;
+    var changes = Array.isArray(res.changes) ? res.changes : [];
+    return applyChanges(changes).then(function () {
+      st.ownerRev = Number(res.ownerRev) || 0;
+      Licence.state.ownerRev = st.ownerRev;
+    });
+  }
+
+  // ---------------------------------------------------------------- send
+  /** Sends what changed. force: also ask for owner changes when nothing changed here. */
+  S.run = function (force) {
+    if (!on() || S.running) return Promise.resolve({ skipped: true });
+    S.running = true;
+    var st, today = App.dateKey(), sentDirty = {}, months, liveHash, catHash, catalog, live;
+    return load().then(function (s) {
+      st = s;
+      st.lastTryAt = Date.now();
+      Object.keys(st.dirty).forEach(function (d) { sentDirty[d] = 1; });
+      // the day the last "today" file was for is now an old day: it goes into its month
+      if (st.liveDate && st.liveDate !== today) sentDirty[st.liveDate] = 1;
+      var m = {};
+      Object.keys(sentDirty).forEach(function (d) { if (d < today) m[d.slice(0, 7)] = 1; });
+      return (st.initDone ? Promise.resolve([]) : allMonths(today)).then(function (all) {
+        all.forEach(function (x) { m[x] = 1; });
+        months = Object.keys(m).sort();
+        return daysData(today, today);
+      });
+    }).then(function (t) {
+      live = { date: today, orders: t.orders, expenses: t.expenses };
+      liveHash = hash(JSON.stringify(live));
+      var settings = {};
+      SETTING_KEYS.forEach(function (k) { if (k in App.settings) settings[k] = App.settings[k]; });
+      catalog = { products: App.products, settings: settings };
+      catHash = hash(JSON.stringify(catalog));
+      var needLive = liveHash !== st.liveHash || st.liveDate !== today;
+      var needCat = catHash !== st.catalogHash;
+      var pull = st.ownerRev >= 0 && (Licence.state.ownerRev || 0) > st.ownerRev;
+      if (!needLive && !needCat && !months.length && !pull && !force && st.ownerRev >= 0) return { nothing: true };
+      var first = { code: Licence.state.code, deviceId: Licence.state.deviceId };
+      if (st.ownerRev >= 0) first.ownerRev = st.ownerRev;
+      if (needLive) first.live = live;
+      if (needCat) first.catalog = Object.assign({ ownerRev: Math.max(0, st.ownerRev) }, catalog);
+      return post(first).then(function (res) {
+        if (needLive) { st.liveHash = liveHash; st.liveDate = today; }
+        if (needCat) st.catalogHash = catHash;
+        return afterReply(res).then(function () {
+          // one month per request keeps each request small
+          return months.reduce(function (chain, mo) {
+            return chain.then(function () {
+              if (!on()) return;
+              var to = monthEnd(mo);
+              if (to >= today) to = App.addDays(today, -1);
+              return daysData(mo + '-01', to).then(function (x) {
+                return post({ code: Licence.state.code, deviceId: Licence.state.deviceId, ownerRev: st.ownerRev, months: [{ month: mo, orders: x.orders, expenses: x.expenses }] });
+              }).then(afterReply);
+            });
+          }, Promise.resolve());
+        });
+      }).then(function () {
+        Object.keys(sentDirty).forEach(function (d) { delete st.dirty[d]; });
+        st.initDone = true;
+        st.lastSentAt = Date.now();
+        st.lastError = '';
+        return { sent: true };
+      });
+    }).catch(function (e) {
+      st = st || S.state || blank();
+      st.lastError = (e && e.name === 'AbortError') ? 'No reply from the server' : String((e && e.message) || e);
+      return { error: st.lastError };
+    }).then(function (r) {
+      S.running = false;
+      return Promise.all([save(), DB.setKV('licence', Licence.state)]).then(function () {
+        var box = document.getElementById('s-sync');
+        if (box) S.renderStatus(box);
+        return r;
+      });
+    });
+  };
+
+  // ---------------------------------------------------------------- settings
+  S.renderStatus = function (box) {
+    if (!box) return;
+    if (!on()) { box.hidden = true; box.innerHTML = ''; return; }
+    var st = S.state || blank();
+    var every = (Licence.state.syncMinutes || 60);
+    box.hidden = false;
+    box.innerHTML =
+      '<table class="kv-table">' +
+        '<tr><th>Owner dashboard</th><td><span class="badge good">On</span></td></tr>' +
+        '<tr><th>Last sent</th><td>' + App.esc(st.lastSentAt ? App.fmtDateTime(st.lastSentAt) : 'not yet') + '</td></tr>' +
+        (st.lastError ? '<tr><th>Last try</th><td><span class="badge warn">' + App.esc(st.lastError) + '</span></td></tr>' : '') +
+      '</table>' +
+      '<div class="btn-row"><button class="btn" data-sync-now>' + Icons.svg('upload') + 'Send now</button></div>' +
+      '<p class="muted small">Bills, expenses and items of this shop are sent to the owner dashboard about every ' + every + ' minutes when online. Item and rate changes made by the owner arrive here the same way.</p>';
+    var b = box.querySelector('[data-sync-now]');
+    b.onclick = function () {
+      b.disabled = true;
+      S.run(true).then(function (r) {
+        App.toast(r.error ? 'Could not send: ' + r.error : 'Sent to the owner dashboard', r.error ? 'warn' : 'ok');
+      });
+    };
+  };
+
+  // ---------------------------------------------------------------- timer
+  S.start = function () {
+    load().then(function () {
+      function due() {
+        if (!on() || !navigator.onLine) return;
+        var every = (Licence.state.syncMinutes || 60) * 60e3;
+        if (Date.now() - (S.state.lastTryAt || 0) >= every || S.state.lastTryAt > Date.now()) S.run(false);
+      }
+      setTimeout(due, 20000);
+      setInterval(due, 60000);
+      window.addEventListener('online', function () { if (S.state.lastError) setTimeout(function () { S.run(false); }, 5000); });
+    });
+  };
+
+  window.Sync = S;
 })();
 
 </script>

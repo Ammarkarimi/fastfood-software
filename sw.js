@@ -1,10 +1,10 @@
 /* Offline support: caches the app so it opens without internet once installed. */
-var CACHE = 'ffpos-v9';
+var CACHE = 'ffpos-v10';
 var FILES = [
   './', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './css/style.css',
   './js/vendor/qrcode.js', './js/icons.js', './js/pricing.js', './js/backup-check.js', './js/boot.js', './js/db.js', './js/sample-data.js', './js/photo-library.js', './js/app.js', './js/licence.js',
   './js/receipt.js', './js/billing.js', './js/products.js', './js/orders.js', './js/expenses.js',
-  './js/reports.js', './js/settings.js'
+  './js/reports.js', './js/settings.js', './js/sync.js'
 ];
 
 // built-in item photos are cached too, so the billing screen shows them offline

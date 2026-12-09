@@ -67,6 +67,10 @@
         paidUntil: res.paidUntil || '',
         desktop: typeof res.desktop === 'boolean' ? res.desktop : null,
         vendor: res.vendor || L.state.vendor || null,
+        // owner dashboard (see sync.js)
+        sync: !!res.sync,
+        ownerRev: Number(res.ownerRev) || 0,
+        syncMinutes: Number(res.syncMinutes) || 60,
         lastVerifiedAt: now
       });
       return save().then(function () { changed(before); return { result: res }; });
@@ -235,7 +239,9 @@
       '</table>' +
       '<div class="btn-row"><button class="btn" data-ls="check">' + Icons.svg('reprint') + 'Check now</button><button class="btn" data-ls="code">Change licence code</button></div>' +
       '<p class="muted small">The app checks the licence whenever it is online. Without internet it keeps working for ' + GRACE_DAYS + ' days after the last check.</p>' +
+      '<div id="s-sync" class="sync-status" hidden></div>' +
       L.downloadHtml();
+    if (window.Sync) Sync.renderStatus(box.querySelector('#s-sync'));
     box.onclick = function (e) {
       var b = e.target.closest('[data-ls]');
       if (!b) return;
@@ -251,6 +257,7 @@
   L.start = function () {
     setInterval(function () { L.check(); }, RECHECK_MS);
     window.addEventListener('online', function () { L.check(); });
+    if (window.Sync) Sync.start();
     return L.check();
   };
 
