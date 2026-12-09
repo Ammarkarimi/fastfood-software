@@ -724,6 +724,12 @@ body.admin { overflow: hidden; }
 .warn-text { color: var(--warn); }
 .owner-list > .card { max-width: 1100px; }
 .owner-app .statusbar span { overflow: hidden; text-overflow: ellipsis; }
+.sidebar-foot { display: flex; flex-direction: column; gap: 6px; }
+.shop-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.shop-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
+.shop-row.current { border-color: var(--primary); background: var(--panel-2); }
+.shop-row-name { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.shop-ph { width: 40px; height: 40px; flex: none; border-radius: var(--r); font-size: 14px; }
 .sync-status { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 
 /* ------------------------------------------------------------------ smaller windows */
@@ -824,6 +830,7 @@ body.admin { overflow: hidden; }
       </div>
       <nav id="nav" class="nav" aria-label="Main"></nav>
       <div class="sidebar-foot">
+        <button id="shop-btn" class="side-btn" title="Switch shop"></button>
         <button id="lock-btn" class="side-btn" hidden></button>
       </div>
     </aside>
@@ -3564,11 +3571,24 @@ var qrcode = function() {
  * it falls back to localStorage with the same API.
  *
  * Stores: products, orders, expenses, kv (settings, counters, held bills ...)
+ *
+ * One device can hold several shops (DB.shops): each shop has its own database, so its
+ * licence, items, bills, settings and PIN are separate. The first shop keeps the original name.
  */
 (function () {
   'use strict';
 
-  var DB_NAME = 'fastfood-pos';
+  // ---------- shops on this device ----------
+  var SHOPS_KEY = 'ffpos-shops', CUR_KEY = 'ffpos-shop';
+  function lsRead(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function lsWrite(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  var shopList = lsRead(SHOPS_KEY, null);
+  if (!Array.isArray(shopList) || !shopList.length) shopList = [{ id: '', name: '' }];
+  var current = String(lsRead(CUR_KEY, '') || '');
+  if (!shopList.some(function (x) { return x.id === current; })) current = '';
+  var SUFFIX = current ? '-' + current : '';
+
+  var DB_NAME = 'fastfood-pos' + SUFFIX;
   var DB_VERSION = 1;
   var STORES = {
     products: { keyPath: 'id' },
@@ -3613,13 +3633,13 @@ var qrcode = function() {
   function LsBackend() { this.kind = 'localstorage'; this.cache = {}; }
   LsBackend.prototype.load = function (store) {
     if (!this.cache[store]) {
-      try { this.cache[store] = JSON.parse(localStorage.getItem('ffpos:' + store) || '{}'); }
+      try { this.cache[store] = JSON.parse(localStorage.getItem('ffpos' + (current ? '-' + current : '') + ':' + store) || '{}'); }
       catch (e) { this.cache[store] = {}; }
     }
     return this.cache[store];
   };
   LsBackend.prototype.save = function (store) {
-    localStorage.setItem('ffpos:' + store, JSON.stringify(this.cache[store] || {}));
+    localStorage.setItem('ffpos' + (current ? '-' + current : '') + ':' + store, JSON.stringify(this.cache[store] || {}));
   };
   LsBackend.prototype.keyOf = function (store, v) { return v[STORES[store].keyPath]; };
   LsBackend.prototype.getAll = function (store) {
@@ -3693,6 +3713,43 @@ var qrcode = function() {
       return backend.get('kv', key).then(function (r) { return r ? r.value : fallback; });
     },
     setKV: function (key, value) { return backend.put('kv', { key: key, value: value }); }
+  };
+
+  DB.shops = {
+    list: function () { return shopList.map(function (x) { return { id: x.id, name: x.name, current: x.id === current }; }); },
+    current: function () { return current; },
+    /** Keeps the name shown in the shop switcher up to date. */
+    setName: function (name) {
+      var me = shopList.find(function (x) { return x.id === current; });
+      if (me && name && me.name !== name) { me.name = name; lsWrite(SHOPS_KEY, shopList); }
+    },
+    /** Adds an empty shop on this device and returns its id. */
+    add: function (name) {
+      var id = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      shopList.push({ id: id, name: String(name || '').slice(0, 80) });
+      if (!lsWrite(SHOPS_KEY, shopList)) throw new Error('This browser does not allow a second shop (storage blocked).');
+      return id;
+    },
+    /** Opens another shop: the app starts again with that shop's data. */
+    switchTo: function (id) {
+      if (!shopList.some(function (x) { return x.id === id; })) return;
+      lsWrite(CUR_KEY, id);
+      location.hash = '';
+      location.reload();
+    },
+    /** Removes a shop (not the open one) and all its data from this device. */
+    remove: function (id) {
+      if (!id || id === current) return Promise.reject(new Error('The open shop cannot be removed.'));
+      shopList = shopList.filter(function (x) { return x.id !== id; });
+      lsWrite(SHOPS_KEY, shopList);
+      try { DB.STORES.forEach(function (st) { localStorage.removeItem('ffpos-' + id + ':' + st); }); } catch (e) { /* ignore */ }
+      return new Promise(function (resolve) {
+        try {
+          var r = indexedDB.deleteDatabase('fastfood-pos-' + id);
+          r.onsuccess = r.onerror = r.onblocked = function () { resolve(); };
+        } catch (e) { resolve(); }
+      });
+    }
   };
 
   window.DB = DB;
@@ -4256,6 +4313,68 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       mark.textContent = ((words[0] || 'F')[0] + (words[1] ? words[1][0] : (words[0] || 'FF')[1] || '')).toUpperCase();
     }
     document.title = name + ' - FastFood POS';
+    if (DB.shops) { DB.shops.setName(App.settings.shopName); updateShopBtn(); }
+  }
+
+  // ---------------------------------------------------------------- several shops on one device
+  function updateShopBtn() {
+    var b = App.$('#shop-btn');
+    if (!b || !DB.shops) return;
+    var n = DB.shops.list().length;
+    b.innerHTML = Icons.svg('overview') + '<span>' + (n > 1 ? 'Switch shop (' + n + ')' : 'Shops') + '</span>';
+  }
+
+  /** Shop switcher: every shop has its own licence, items, bills, reports and PIN. */
+  App.openShops = function () {
+    var shops = DB.shops.list();
+    App.modal({
+      title: 'Shops on this ' + (window.desktopApp ? 'computer' : 'device'),
+      size: 'md',
+      body: '<div class="shop-list">' + shops.map(function (x) {
+          var name = x.current ? (App.settings.shopName || x.name) : x.name;
+          return '<div class="shop-row' + (x.current ? ' current' : '') + '">' +
+            '<span class="ph shop-ph" style="--tile:#3a78a8"><b>' + App.esc(initials(name || 'New shop')) + '</b></span>' +
+            '<span class="shop-row-name"><b>' + App.esc(name || 'New shop (not set up yet)') + '</b></span>' +
+            (x.current ? '<span class="badge good">In use</span>' :
+              '<button class="btn btn-primary" data-open="' + App.esc(x.id) + '">Open</button>' +
+              '<button class="icon-btn" data-remove="' + App.esc(x.id) + '" title="Remove from this device" aria-label="Remove ' + App.esc(name) + ' from this device">' + Icons.svg('trash') + '</button>') +
+          '</div>';
+        }).join('') + '</div>' +
+        '<p class="muted small">Each shop has its own licence code, items, rates, bills, reports and owner PIN. Bills of one shop never mix with another. ' +
+        'Switching opens the other shop at once; the cart of this shop is kept.</p>',
+      footer: '<button class="btn" data-add>' + Icons.svg('plus') + 'Add another shop</button><span class="spacer"></span><button class="btn" data-close>Close</button>',
+      onOpen: function (el, h) {
+        el.addEventListener('click', function (e) {
+          var open = e.target.closest('[data-open]'), rem = e.target.closest('[data-remove]');
+          if (open) {
+            App.requirePin('Enter the owner PIN to switch to another shop.').then(function (ok) {
+              if (ok) DB.shops.switchTo(open.dataset.open);
+            });
+          } else if (rem) {
+            var x = shops.find(function (s) { return s.id === rem.dataset.remove; });
+            App.requirePin('Enter the owner PIN to remove a shop.').then(function (ok) {
+              if (!ok) return;
+              App.confirm('Remove ' + (x.name || 'this shop') + ' from this ' + (window.desktopApp ? 'computer' : 'device') + '? All its bills, items and settings on this device are deleted. Take a backup in that shop first if you need its data.', { ok: 'Remove', danger: true, title: 'Remove shop' }).then(function (yes) {
+                if (!yes) return;
+                DB.shops.remove(x.id).then(function () { h.close(); updateShopBtn(); App.toast('Removed ' + (x.name || 'shop')); App.openShops(); });
+              });
+            });
+          } else if (e.target.closest('[data-add]')) {
+            App.requirePin('Enter the owner PIN to add a shop.').then(function (ok) {
+              if (!ok) return;
+              App.confirm('Add another shop on this ' + (window.desktopApp ? 'computer' : 'device') + '? It opens empty: enter that shop\'s licence code, then set up its items. You can come back to this shop any time with Switch shop.', { ok: 'Add shop', title: 'Add another shop' }).then(function (yes) {
+                if (!yes) return;
+                try { DB.shops.switchTo(DB.shops.add('')); } catch (err) { App.toast(err.message, 'warn'); }
+              });
+            });
+          }
+        });
+      }
+    });
+  };
+  function initials(name) {
+    var words = String(name).replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean);
+    return ((words[0] || 'S')[0] + (words[1] ? words[1][0] : '')).toUpperCase();
   }
 
   /** Status bar: today's bills and sales. */
@@ -4406,6 +4525,8 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
 
   App.boot = function () {
     renderNav();
+    var shopBtn = App.$('#shop-btn');
+    if (shopBtn) { updateShopBtn(); shopBtn.addEventListener('click', App.openShops); }
     App.$('#lock-btn').addEventListener('click', function () {
       if (App.unlocked) {
         App.unlocked = false; updateLockBtn(); App.toast('Owner screens locked');

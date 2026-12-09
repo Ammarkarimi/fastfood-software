@@ -710,6 +710,12 @@ body.admin { overflow: hidden; }
 .warn-text { color: var(--warn); }
 .owner-list > .card { max-width: 1100px; }
 .owner-app .statusbar span { overflow: hidden; text-overflow: ellipsis; }
+.sidebar-foot { display: flex; flex-direction: column; gap: 6px; }
+.shop-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.shop-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
+.shop-row.current { border-color: var(--primary); background: var(--panel-2); }
+.shop-row-name { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.shop-ph { width: 40px; height: 40px; flex: none; border-radius: var(--r); font-size: 14px; }
 .sync-status { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 
 /* ------------------------------------------------------------------ smaller windows */

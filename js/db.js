@@ -4,11 +4,24 @@
  * it falls back to localStorage with the same API.
  *
  * Stores: products, orders, expenses, kv (settings, counters, held bills ...)
+ *
+ * One device can hold several shops (DB.shops): each shop has its own database, so its
+ * licence, items, bills, settings and PIN are separate. The first shop keeps the original name.
  */
 (function () {
   'use strict';
 
-  var DB_NAME = 'fastfood-pos';
+  // ---------- shops on this device ----------
+  var SHOPS_KEY = 'ffpos-shops', CUR_KEY = 'ffpos-shop';
+  function lsRead(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function lsWrite(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  var shopList = lsRead(SHOPS_KEY, null);
+  if (!Array.isArray(shopList) || !shopList.length) shopList = [{ id: '', name: '' }];
+  var current = String(lsRead(CUR_KEY, '') || '');
+  if (!shopList.some(function (x) { return x.id === current; })) current = '';
+  var SUFFIX = current ? '-' + current : '';
+
+  var DB_NAME = 'fastfood-pos' + SUFFIX;
   var DB_VERSION = 1;
   var STORES = {
     products: { keyPath: 'id' },
@@ -53,13 +66,13 @@
   function LsBackend() { this.kind = 'localstorage'; this.cache = {}; }
   LsBackend.prototype.load = function (store) {
     if (!this.cache[store]) {
-      try { this.cache[store] = JSON.parse(localStorage.getItem('ffpos:' + store) || '{}'); }
+      try { this.cache[store] = JSON.parse(localStorage.getItem('ffpos' + (current ? '-' + current : '') + ':' + store) || '{}'); }
       catch (e) { this.cache[store] = {}; }
     }
     return this.cache[store];
   };
   LsBackend.prototype.save = function (store) {
-    localStorage.setItem('ffpos:' + store, JSON.stringify(this.cache[store] || {}));
+    localStorage.setItem('ffpos' + (current ? '-' + current : '') + ':' + store, JSON.stringify(this.cache[store] || {}));
   };
   LsBackend.prototype.keyOf = function (store, v) { return v[STORES[store].keyPath]; };
   LsBackend.prototype.getAll = function (store) {
@@ -133,6 +146,43 @@
       return backend.get('kv', key).then(function (r) { return r ? r.value : fallback; });
     },
     setKV: function (key, value) { return backend.put('kv', { key: key, value: value }); }
+  };
+
+  DB.shops = {
+    list: function () { return shopList.map(function (x) { return { id: x.id, name: x.name, current: x.id === current }; }); },
+    current: function () { return current; },
+    /** Keeps the name shown in the shop switcher up to date. */
+    setName: function (name) {
+      var me = shopList.find(function (x) { return x.id === current; });
+      if (me && name && me.name !== name) { me.name = name; lsWrite(SHOPS_KEY, shopList); }
+    },
+    /** Adds an empty shop on this device and returns its id. */
+    add: function (name) {
+      var id = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      shopList.push({ id: id, name: String(name || '').slice(0, 80) });
+      if (!lsWrite(SHOPS_KEY, shopList)) throw new Error('This browser does not allow a second shop (storage blocked).');
+      return id;
+    },
+    /** Opens another shop: the app starts again with that shop's data. */
+    switchTo: function (id) {
+      if (!shopList.some(function (x) { return x.id === id; })) return;
+      lsWrite(CUR_KEY, id);
+      location.hash = '';
+      location.reload();
+    },
+    /** Removes a shop (not the open one) and all its data from this device. */
+    remove: function (id) {
+      if (!id || id === current) return Promise.reject(new Error('The open shop cannot be removed.'));
+      shopList = shopList.filter(function (x) { return x.id !== id; });
+      lsWrite(SHOPS_KEY, shopList);
+      try { DB.STORES.forEach(function (st) { localStorage.removeItem('ffpos-' + id + ':' + st); }); } catch (e) { /* ignore */ }
+      return new Promise(function (resolve) {
+        try {
+          var r = indexedDB.deleteDatabase('fastfood-pos-' + id);
+          r.onsuccess = r.onerror = r.onblocked = function () { resolve(); };
+        } catch (e) { resolve(); }
+      });
+    }
   };
 
   window.DB = DB;

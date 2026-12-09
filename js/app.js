@@ -481,6 +481,68 @@
       mark.textContent = ((words[0] || 'F')[0] + (words[1] ? words[1][0] : (words[0] || 'FF')[1] || '')).toUpperCase();
     }
     document.title = name + ' - FastFood POS';
+    if (DB.shops) { DB.shops.setName(App.settings.shopName); updateShopBtn(); }
+  }
+
+  // ---------------------------------------------------------------- several shops on one device
+  function updateShopBtn() {
+    var b = App.$('#shop-btn');
+    if (!b || !DB.shops) return;
+    var n = DB.shops.list().length;
+    b.innerHTML = Icons.svg('overview') + '<span>' + (n > 1 ? 'Switch shop (' + n + ')' : 'Shops') + '</span>';
+  }
+
+  /** Shop switcher: every shop has its own licence, items, bills, reports and PIN. */
+  App.openShops = function () {
+    var shops = DB.shops.list();
+    App.modal({
+      title: 'Shops on this ' + (window.desktopApp ? 'computer' : 'device'),
+      size: 'md',
+      body: '<div class="shop-list">' + shops.map(function (x) {
+          var name = x.current ? (App.settings.shopName || x.name) : x.name;
+          return '<div class="shop-row' + (x.current ? ' current' : '') + '">' +
+            '<span class="ph shop-ph" style="--tile:#3a78a8"><b>' + App.esc(initials(name || 'New shop')) + '</b></span>' +
+            '<span class="shop-row-name"><b>' + App.esc(name || 'New shop (not set up yet)') + '</b></span>' +
+            (x.current ? '<span class="badge good">In use</span>' :
+              '<button class="btn btn-primary" data-open="' + App.esc(x.id) + '">Open</button>' +
+              '<button class="icon-btn" data-remove="' + App.esc(x.id) + '" title="Remove from this device" aria-label="Remove ' + App.esc(name) + ' from this device">' + Icons.svg('trash') + '</button>') +
+          '</div>';
+        }).join('') + '</div>' +
+        '<p class="muted small">Each shop has its own licence code, items, rates, bills, reports and owner PIN. Bills of one shop never mix with another. ' +
+        'Switching opens the other shop at once; the cart of this shop is kept.</p>',
+      footer: '<button class="btn" data-add>' + Icons.svg('plus') + 'Add another shop</button><span class="spacer"></span><button class="btn" data-close>Close</button>',
+      onOpen: function (el, h) {
+        el.addEventListener('click', function (e) {
+          var open = e.target.closest('[data-open]'), rem = e.target.closest('[data-remove]');
+          if (open) {
+            App.requirePin('Enter the owner PIN to switch to another shop.').then(function (ok) {
+              if (ok) DB.shops.switchTo(open.dataset.open);
+            });
+          } else if (rem) {
+            var x = shops.find(function (s) { return s.id === rem.dataset.remove; });
+            App.requirePin('Enter the owner PIN to remove a shop.').then(function (ok) {
+              if (!ok) return;
+              App.confirm('Remove ' + (x.name || 'this shop') + ' from this ' + (window.desktopApp ? 'computer' : 'device') + '? All its bills, items and settings on this device are deleted. Take a backup in that shop first if you need its data.', { ok: 'Remove', danger: true, title: 'Remove shop' }).then(function (yes) {
+                if (!yes) return;
+                DB.shops.remove(x.id).then(function () { h.close(); updateShopBtn(); App.toast('Removed ' + (x.name || 'shop')); App.openShops(); });
+              });
+            });
+          } else if (e.target.closest('[data-add]')) {
+            App.requirePin('Enter the owner PIN to add a shop.').then(function (ok) {
+              if (!ok) return;
+              App.confirm('Add another shop on this ' + (window.desktopApp ? 'computer' : 'device') + '? It opens empty: enter that shop\'s licence code, then set up its items. You can come back to this shop any time with Switch shop.', { ok: 'Add shop', title: 'Add another shop' }).then(function (yes) {
+                if (!yes) return;
+                try { DB.shops.switchTo(DB.shops.add('')); } catch (err) { App.toast(err.message, 'warn'); }
+              });
+            });
+          }
+        });
+      }
+    });
+  };
+  function initials(name) {
+    var words = String(name).replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean);
+    return ((words[0] || 'S')[0] + (words[1] ? words[1][0] : '')).toUpperCase();
   }
 
   /** Status bar: today's bills and sales. */
@@ -631,6 +693,8 @@
 
   App.boot = function () {
     renderNav();
+    var shopBtn = App.$('#shop-btn');
+    if (shopBtn) { updateShopBtn(); shopBtn.addEventListener('click', App.openShops); }
     App.$('#lock-btn').addEventListener('click', function () {
       if (App.unlocked) {
         App.unlocked = false; updateLockBtn(); App.toast('Owner screens locked');
