@@ -170,6 +170,34 @@
       location.hash = '';
       location.reload();
     },
+    /**
+     * Licence codes of the other shops on this device: [{ id, name, code }].
+     * Read from each shop's own storage; a shop's database is never created by this.
+     */
+    otherCodes: function () {
+      return Promise.all(shopList.filter(function (x) { return x.id !== current; }).map(function (x) {
+        var suffix = x.id ? '-' + x.id : '';
+        var fromLs = function () {
+          try { var kv = JSON.parse(localStorage.getItem('ffpos' + suffix + ':kv') || '{}'); return ((kv.licence || {}).value || {}).code || ''; } catch (e) { return ''; }
+        };
+        return new Promise(function (resolve) {
+          var done = function (code) { resolve({ id: x.id, name: x.name, code: code || fromLs() }); };
+          try {
+            var req = indexedDB.open('fastfood-pos' + suffix);
+            req.onupgradeneeded = function () { req.transaction.abort(); }; // does not exist: do not create it
+            req.onerror = req.onblocked = function () { done(''); };
+            req.onsuccess = function () {
+              var db = req.result;
+              try {
+                var g = db.transaction('kv').objectStore('kv').get('licence');
+                g.onsuccess = function () { db.close(); done(g.result && g.result.value && g.result.value.code); };
+                g.onerror = function () { db.close(); done(''); };
+              } catch (e) { db.close(); done(''); }
+            };
+          } catch (e) { done(''); }
+        });
+      }));
+    },
     /** Removes a shop (not the open one) and all its data from this device. */
     remove: function (id) {
       if (!id || id === current) return Promise.reject(new Error('The open shop cannot be removed.'));

@@ -79,8 +79,23 @@
     });
   };
 
+  function normCode(c) {
+    var s = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return s.indexOf('FFP') === 0 ? s.slice(3) : s;
+  }
+
+  /** One licence is for one shop: the same code cannot be used again for another shop in this app. */
+  function notUsedHere(code) {
+    if (!DB.shops) return Promise.resolve();
+    return DB.shops.otherCodes().then(function (list) {
+      var want = normCode(code);
+      var hit = want && list.find(function (x) { return normCode(x.code) === want; });
+      if (hit) throw new Error('This licence code is already used by ' + (hit.name || 'another shop') + ' in this app. Each shop needs its own licence code. Please contact ' + (((L.state || {}).vendor || {}).name || 'your software provider') + ' for a new code.');
+    });
+  }
+
   L.activate = function (code) {
-    return L.check(code).then(function (r) {
+    return notUsedHere(code).then(function () { return L.check(code); }).then(function (r) {
       if (r.offline) throw new Error('Could not reach the licence server. Check the internet connection and try again.');
       if (!r.result || r.result.status === 'invalid') throw new Error('This licence code is not valid. Check the code and try again.');
       return r.result;
