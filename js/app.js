@@ -488,8 +488,31 @@
   function updateShopBtn() {
     var b = App.$('#shop-btn');
     if (!b || !DB.shops) return;
-    var n = DB.shops.list().length;
-    b.innerHTML = Icons.svg('overview') + '<span>' + (n > 1 ? 'Switch shop (' + n + ')' : 'Shops') + '</span>';
+    var shops = DB.shops.list();
+    b.innerHTML = Icons.svg('overview') + '<span>' + (shops.length > 1 ? 'Add or remove shop' : 'Add another shop') + '</span>';
+    b.title = shops.length > 1 ? 'Add or remove a shop' : 'Add another shop';
+    renderShopTabs(shops);
+  }
+
+  /** One tab per shop at the top of the sidebar; one click opens that shop. */
+  function renderShopTabs(shops) {
+    var box = App.$('#shop-tabs');
+    if (!box) return;
+    box.hidden = shops.length < 2;
+    if (box.hidden) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="shop-tabs-label">Shops</div>' + shops.map(function (x) {
+      var name = (x.current ? (App.settings.shopName || x.name) : x.name) || 'New shop';
+      return '<button type="button" role="tab" class="shop-tab' + (x.current ? ' active' : '') + '" data-shop="' + App.esc(x.id) + '"' +
+        ' aria-selected="' + (x.current ? 'true' : 'false') + '" title="' + App.esc(name) + '">' +
+        '<span class="shop-tab-mark">' + App.esc(initials(name)) + '</span><span class="shop-tab-name">' + App.esc(name) + '</span></button>';
+    }).join('');
+  }
+  function onShopTab(e) {
+    var t = e.target.closest('[data-shop]');
+    if (!t || t.classList.contains('active')) return;
+    App.requirePin('Enter the owner PIN to switch to another shop.').then(function (ok) {
+      if (ok) DB.shops.switchTo(t.dataset.shop);
+    });
   }
 
   /** Shop switcher: every shop has its own licence, items, bills, reports and PIN. */
@@ -542,7 +565,7 @@
   };
   function initials(name) {
     var words = String(name).replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean);
-    return ((words[0] || 'S')[0] + (words[1] ? words[1][0] : '')).toUpperCase();
+    return ((words[0] || 'S')[0] + (words[1] ? words[1][0] : (words[0] || '')[1] || '')).toUpperCase();
   }
 
   /** Status bar: today's bills and sales. */
@@ -695,6 +718,8 @@
     renderNav();
     var shopBtn = App.$('#shop-btn');
     if (shopBtn) { updateShopBtn(); shopBtn.addEventListener('click', App.openShops); }
+    var shopTabs = App.$('#shop-tabs');
+    if (shopTabs) shopTabs.addEventListener('click', onShopTab);
     App.$('#lock-btn').addEventListener('click', function () {
       if (App.unlocked) {
         App.unlocked = false; updateLockBtn(); App.toast('Owner screens locked');
