@@ -18,7 +18,7 @@
   var shopList = lsRead(SHOPS_KEY, null);
   if (!Array.isArray(shopList) || !shopList.length) shopList = [{ id: '', name: '' }];
   var current = String(lsRead(CUR_KEY, '') || '');
-  if (!shopList.some(function (x) { return x.id === current; })) current = '';
+  if (!shopList.some(function (x) { return x.id === current; })) current = shopList[0].id; // e.g. the first shop was removed
   var SUFFIX = current ? '-' + current : '';
 
   var DB_NAME = 'fastfood-pos' + SUFFIX;
@@ -200,13 +200,16 @@
     },
     /** Removes a shop (not the open one) and all its data from this device. */
     remove: function (id) {
-      if (!id || id === current) return Promise.reject(new Error('The open shop cannot be removed.'));
+      // the first shop on a device has the id '' (its data uses the original, unsuffixed names)
+      if (typeof id !== 'string' || id === current) return Promise.reject(new Error('The open shop cannot be removed.'));
+      if (!shopList.some(function (x) { return x.id === id; })) return Promise.resolve();
+      var suffix = id ? '-' + id : '';
       shopList = shopList.filter(function (x) { return x.id !== id; });
-      lsWrite(SHOPS_KEY, shopList);
-      try { DB.STORES.forEach(function (st) { localStorage.removeItem('ffpos-' + id + ':' + st); }); } catch (e) { /* ignore */ }
+      if (!lsWrite(SHOPS_KEY, shopList)) return Promise.reject(new Error('Could not save the shop list on this device.'));
+      try { DB.STORES.forEach(function (st) { localStorage.removeItem('ffpos' + suffix + ':' + st); }); } catch (e) { /* ignore */ }
       return new Promise(function (resolve) {
         try {
-          var r = indexedDB.deleteDatabase('fastfood-pos-' + id);
+          var r = indexedDB.deleteDatabase('fastfood-pos' + suffix);
           r.onsuccess = r.onerror = r.onblocked = function () { resolve(); };
         } catch (e) { resolve(); }
       });

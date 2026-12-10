@@ -1,5 +1,5 @@
 /* Offline support: caches the app so it opens without internet once installed. */
-var CACHE = 'ffpos-v13';
+var CACHE = 'ffpos-v14';
 var FILES = [
   './', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './css/style.css',
   './js/vendor/qrcode.js', './js/icons.js', './js/pricing.js', './js/backup-check.js', './js/boot.js', './js/db.js', './js/sample-data.js', './js/photo-library.js', './js/app.js', './js/licence.js',

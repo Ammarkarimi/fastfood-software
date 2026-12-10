@@ -547,7 +547,7 @@
               if (!ok) return;
               App.confirm('Remove ' + (x.name || 'this shop') + ' from this ' + (window.desktopApp ? 'computer' : 'device') + '? All its bills, items and settings on this device are deleted. Take a backup in that shop first if you need its data.', { ok: 'Remove', danger: true, title: 'Remove shop' }).then(function (yes) {
                 if (!yes) return;
-                DB.shops.remove(x.id).then(function () { h.close(); updateShopBtn(); App.toast('Removed ' + (x.name || 'shop')); App.openShops(); });
+                DB.shops.remove(x.id).then(function () { h.close(); updateShopBtn(); App.toast('Removed ' + (x.name || 'shop')); App.openShops(); }, function (err) { App.toast(err.message, 'warn'); });
               });
             });
           } else if (e.target.closest('[data-add]')) {

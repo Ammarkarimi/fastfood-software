@@ -1,7 +1,7 @@
 {
   "name": "fastfood-pos",
   "productName": "FastFood POS",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Billing software for fast food and farsan shops. Sell by kg, by 100 g or per piece.",
   "private": true,
   "main": "electron/main.js",
