@@ -1,0 +1,263 @@
+{
+ "version": 1,
+ "shops": {
+  "FFP-UTX2-W6VB": {
+   "code": "FFP-UTX2-W6VB",
+   "blocked": false,
+   "createdAt": "2026-12-10T16:00:51.673Z",
+   "updatedAt": "2026-12-10T16:00:51.673Z",
+   "lastSeenAt": null,
+   "devices": {},
+   "shopName": "Shree Farsan",
+   "phone": "",
+   "notes": "",
+   "paidUntil": "2026-12-08",
+   "desktop": false
+  },
+  "FFP-GZZS-XCEQ": {
+   "code": "FFP-GZZS-XCEQ",
+   "blocked": false,
+   "createdAt": "2026-12-10T16:01:27.817Z",
+   "updatedAt": "2026-12-10T16:01:27.817Z",
+   "lastSeenAt": "2026-12-10T16:01:30.140Z",
+   "devices": {
+    "mxhqvgksdzhd1kmxhqvgks6yueho": {
+     "lastSeenAt": "2026-12-10T16:01:30.140Z",
+     "platform": "browser",
+     "shopName": "My Shop"
+    }
+   },
+   "shopName": "Sarvoday Khaman",
+   "phone": "9123456780",
+   "notes": "",
+   "paidUntil": "2027-03-10",
+   "desktop": false,
+   "lastWriteAt": "2026-12-10T16:01:30.140Z",
+   "sync": {
+    "ownerRev": 1,
+    "devices": {
+     "mxhqvgksdzhd1kmxhqvgks6yueho": {
+      "pushedAt": "2026-12-10T16:01:32.660Z",
+      "catalogAt": "2026-12-10T16:01:32.660Z"
+     }
+    }
+   }
+  },
+  "FFP-98X5-ND7T": {
+   "code": "FFP-98X5-ND7T",
+   "blocked": false,
+   "createdAt": "2026-12-10T16:01:28.204Z",
+   "updatedAt": "2026-12-10T16:01:28.204Z",
+   "lastSeenAt": "2026-12-10T16:01:32.071Z",
+   "devices": {
+    "mxhqvi2nsam7r7mxhqvi2nzl4vno": {
+     "lastSeenAt": "2026-12-10T16:01:32.071Z",
+     "platform": "browser",
+     "shopName": "My Shop"
+    }
+   },
+   "shopName": "Gathiyarath Farsan",
+   "phone": "9123456780",
+   "notes": "",
+   "paidUntil": "2027-03-10",
+   "desktop": false,
+   "lastWriteAt": "2026-12-10T16:01:32.071Z",
+   "sync": {
+    "ownerRev": 0,
+    "devices": {
+     "mxhqvi2nsam7r7mxhqvi2nzl4vno": {
+      "pushedAt": "2026-12-10T16:01:32.700Z",
+      "catalogAt": "2026-12-10T16:01:32.700Z"
+     }
+    }
+   }
+  },
+  "FFP-938P-Y664": {
+   "code": "FFP-938P-Y664",
+   "blocked": false,
+   "createdAt": "2026-12-10T16:01:41.903Z",
+   "updatedAt": "2026-12-10T16:01:41.903Z",
+   "lastSeenAt": "2026-12-10T16:01:41.987Z",
+   "devices": {
+    "mxhqvpophika5bmxhqvpop80i2hq": {
+     "lastSeenAt": "2026-12-10T16:01:41.987Z",
+     "platform": "browser",
+     "shopName": "My Shop"
+    }
+   },
+   "shopName": "Photo Test",
+   "phone": "",
+   "notes": "",
+   "paidUntil": "2099-01-01",
+   "desktop": false,
+   "lastWriteAt": "2026-12-10T16:01:41.987Z"
+  },
+  "FFP-3Y4Q-8Y9B": {
+   "code": "FFP-3Y4Q-8Y9B",
+   "blocked": false,
+   "createdAt": "2026-12-10T16:01:49.958Z",
+   "updatedAt": "2026-12-10T16:01:53.467Z",
+   "lastSeenAt": "2026-12-10T16:01:50.075Z",
+   "devices": {
+    "mxhqvvw78gt8rfmxhqvvw753ce1l": {
+     "lastSeenAt": "2026-12-10T16:01:50.075Z",
+     "platform": "browser",
+     "shopName": "My Shop"
+    }
+   },
+   "shopName": "Sec Test",
+   "phone": "",
+   "notes": "",
+   "paidUntil": "2099-01-01",
+   "desktop": false,
+   "lastWriteAt": "2026-12-10T16:01:50.075Z"
+  },
+  "FFP-SREY-2ATH": {
+   "code": "FFP-SREY-2ATH",
+   "blocked": false,
+   "createdAt": "2026-12-10T16:02:00.025Z",
+   "updatedAt": "2026-12-10T16:02:00.025Z",
+   "lastSeenAt": "2026-12-10T16:02:00.619Z",
+   "devices": {
+    "mxhqw43pl9nommmxhqw43pd2mair": {
+     "lastSeenAt": "2026-12-10T16:02:00.619Z",
+     "platform": "browser",
+     "shopName": "My Shop"
+    }
+   },
+   "shopName": "Sarvoday",
+   "phone": "",
+   "notes": "",
+   "paidUntil": "2099-01-01",
+   "desktop": true,
+   "lastWriteAt": "2026-12-10T16:02:00.619Z"
+  },
+  "FFP-8LUP-AEJX": {
+   "code": "FFP-8LUP-AEJX",
+   "blocked": false,
+   "createdAt": "2026-12-10T16:02:00.052Z",
+   "updatedAt": "2026-12-10T16:02:00.052Z",
+   "lastSeenAt": "2026-12-10T16:02:02.629Z",
+   "devices": {
+    "mxhqw5hqufg0samxhqw5hqo61l4l": {
+     "lastSeenAt": "2026-12-10T16:02:02.629Z",
+     "platform": "browser",
+     "shopName": "My Shop"
+    }
+   },
+   "shopName": "GathiyaRath",
+   "phone": "",
+   "notes": "",
+   "paidUntil": "2099-01-01",
+   "desktop": true,
+   "lastWriteAt": "2026-12-10T16:02:02.629Z"
+  },
+  "FFP-SWDL-MWTR": {
+   "code": "FFP-SWDL-MWTR",
+   "blocked": false,
+   "createdAt": "2026-12-10T16:02:17.733Z",
+   "updatedAt": "2026-12-10T16:02:17.733Z",
+   "lastSeenAt": "2026-12-10T16:02:18.357Z",
+   "devices": {
+    "mxhqwhskgzrbb1mxhqwhsk4xwaqa": {
+     "lastSeenAt": "2026-12-10T16:02:18.357Z",
+     "platform": "browser",
+     "shopName": "My Shop"
+    }
+   },
+   "shopName": "Sarvoday",
+   "phone": "",
+   "notes": "",
+   "paidUntil": "2099-01-01",
+   "desktop": true,
+   "lastWriteAt": "2026-12-10T16:02:18.357Z"
+  },
+  "FFP-DFPR-AS3S": {
+   "code": "FFP-DFPR-AS3S",
+   "blocked": false,
+   "createdAt": "2026-12-10T16:02:17.762Z",
+   "updatedAt": "2026-12-10T16:02:17.762Z",
+   "lastSeenAt": "2026-12-10T16:02:20.330Z",
+   "devices": {
+    "mxhqwj4dazeyjxmxhqwj4dnzor9t": {
+     "lastSeenAt": "2026-12-10T16:02:20.330Z",
+     "platform": "browser",
+     "shopName": "My Shop"
+    }
+   },
+   "shopName": "GathiyaRath",
+   "phone": "",
+   "notes": "",
+   "paidUntil": "2099-01-01",
+   "desktop": true,
+   "lastWriteAt": "2026-12-10T16:02:20.330Z"
+  },
+  "FFP-ZSAX-J8ZQ": {
+   "code": "FFP-ZSAX-J8ZQ",
+   "blocked": false,
+   "createdAt": "2026-12-10T16:03:13.496Z",
+   "updatedAt": "2026-12-10T16:03:13.496Z",
+   "lastSeenAt": "2026-12-10T16:03:14.859Z",
+   "devices": {
+    "mxhqxpd2ud1435mxhqxpd20nvnb3": {
+     "lastSeenAt": "2026-12-10T16:03:14.859Z",
+     "platform": "browser",
+     "shopName": "My Shop"
+    }
+   },
+   "shopName": "Sarvoday",
+   "phone": "",
+   "notes": "",
+   "paidUntil": "2099-01-01",
+   "desktop": true,
+   "lastWriteAt": "2026-12-10T16:03:14.859Z"
+  },
+  "FFP-L8NK-RHK9": {
+   "code": "FFP-L8NK-RHK9",
+   "blocked": false,
+   "createdAt": "2026-12-10T16:03:13.534Z",
+   "updatedAt": "2026-12-10T16:03:13.534Z",
+   "lastSeenAt": "2026-12-10T16:03:16.824Z",
+   "devices": {
+    "mxhqxqqkqfhhcvmxhqxqqkeqfy6j": {
+     "lastSeenAt": "2026-12-10T16:03:16.824Z",
+     "platform": "browser",
+     "shopName": "My Shop"
+    }
+   },
+   "shopName": "GathiyaRath",
+   "phone": "",
+   "notes": "",
+   "paidUntil": "2099-01-01",
+   "desktop": true,
+   "lastWriteAt": "2026-12-10T16:03:16.824Z"
+  }
+ },
+ "owners": {
+  "own_375a356ccfef": {
+   "id": "own_375a356ccfef",
+   "createdAt": "2026-12-10T16:01:28.650Z",
+   "sv": 1,
+   "name": "Ramesh Patel",
+   "phone": "98250 11111",
+   "notes": "",
+   "shops": [
+    "FFP-98X5-ND7T",
+    "FFP-GZZS-XCEQ"
+   ],
+   "dashboard": false,
+   "updatedAt": "2026-12-10T16:01:38.932Z",
+   "pw": {
+    "salt": "391f245652ee565fb1ccc5a582689b5e",
+    "hash": "640851a871592bcaa30cb8e1ae3a474c1ca75fbbaa20b23cd623f7ab779b9efe"
+   }
+  }
+ },
+ "settings": {
+  "vendor": {
+   "name": "Ammar Software",
+   "phone": "98765 43210"
+  },
+  "syncMinutes": 60
+ }
+}

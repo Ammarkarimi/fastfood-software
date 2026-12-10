@@ -766,7 +766,7 @@ body.admin { overflow: hidden; }
   .hero { grid-template-columns: 1fr; gap: 10px; }
   .split { grid-template-columns: 1fr; }
   .form-grid.cols-4 { grid-template-columns: 1fr 1fr; }
-  .billing { grid-template-columns: 1fr; }
+  .billing { grid-template-columns: minmax(0, 1fr); }
   .cart { position: fixed; inset: 0 0 var(--status-h) var(--sidebar-w); z-index: 40; border-left: 0; transform: translateX(105%); transition: transform .18s ease; box-shadow: var(--shadow-pop); }
   .billing.show-cart .cart { transform: none; }
   .cart-close { display: inline-grid; }
@@ -792,8 +792,12 @@ body.admin { overflow: hidden; }
   .meter-row { grid-template-columns: 1fr auto; }
   .meter-row .meter-track { grid-column: 1 / -1; grid-row: 2; }
   .toolbar { flex-wrap: wrap; }
+  .menu-top { flex-wrap: wrap; }
+  .menu-top .search { flex: 1 1 100%; min-width: 0; }
+  .menu-top .btn { flex: 1 1 0; justify-content: center; }
   .pay-qr, .qr-preview { flex-direction: column; align-items: flex-start; }
   #sb-storage, #sb-storage + .sb-sep { display: none; }
+  .clock { display: none; }
 }
 /* ------------------------------------------------------------------ touch screens (tablets) */
 @media (pointer: coarse) {
