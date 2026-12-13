@@ -366,6 +366,28 @@ textarea.input { resize: vertical; }
 .qty-stack .qty-chip { align-self: stretch; }
 .stepper-packs > span { min-width: 34px; }
 
+/* narrow cart (phones, tablets, a small side panel): the item name gets its own row,
+   quantity and amount go below it, so the fixed-width columns never cover the name */
+.cart { container-type: inline-size; }
+@container (max-width: 359px) {
+  .cart .cart-cols { display: none; }
+  .cart .line { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
+  .line > .line-main { grid-column: 1; grid-row: 1; }
+  .line > .line-x { grid-column: 2; grid-row: 1; }
+  .line > :nth-child(2) { grid-column: 1; grid-row: 2; justify-self: start; }
+  .line > .line-amt { grid-column: 2; grid-row: 2; }
+}
+@media (pointer: coarse) {
+  @container (max-width: 439px) {
+    .cart .cart-cols { display: none; }
+    .cart .line { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
+    .line > .line-main { grid-column: 1; grid-row: 1; }
+    .line > .line-x { grid-column: 2; grid-row: 1; }
+    .line > :nth-child(2) { grid-column: 1; grid-row: 2; justify-self: start; }
+    .line > .line-amt { grid-column: 2; grid-row: 2; }
+  }
+}
+
 .cart-sum { padding: 8px 12px; border-top: 1px solid var(--line-strong); background: var(--panel-2); }
 .sum-row { display: flex; justify-content: space-between; padding: 2px 0; font-variant-numeric: tabular-nums; }
 .sum-row.muted { font-size: 13px; }
