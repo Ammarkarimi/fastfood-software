@@ -227,12 +227,14 @@
         '<div class="btn-row">' +
           '<button class="btn btn-primary" id="s-backup">' + Icons.svg('download') + 'Create backup</button>' +
           '<label class="btn">' + Icons.svg('upload') + 'Restore backup<input type="file" id="s-restore" accept=".json,application/json" hidden></label>' +
+          (App.shopMenu() ? '<button class="btn" id="s-shopmenu">Load shop menu (' + App.shopMenu().count + ' items)</button>' : '') +
           '<button class="btn" id="s-sample">Add sample menu</button>' +
           '<button class="btn btn-danger-ghost" id="s-wipe">Delete all data</button>' +
         '</div>' +
         '<p class="muted small">Storage: ' + esc(DB.kind() === 'indexeddb' ? 'IndexedDB' : 'localStorage (limited)') + '</p>';
       $('#s-backup', box).addEventListener('click', backup);
       $('#s-restore', box).addEventListener('change', restore);
+      if ($('#s-shopmenu', box)) $('#s-shopmenu', box).addEventListener('click', function () { App.askLoadShopMenu().then(function (ok) { if (ok) drawData(); }); });
       $('#s-sample', box).addEventListener('click', function () { App.loadSample().then(function () { App.toast('Sample menu added', 'ok'); drawData(); }); });
       $('#s-wipe', box).addEventListener('click', wipe);
     });

@@ -4,9 +4,11 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const core = require('./licence-core');
 const sc = require('./sync-core');
+const mc = require('./menu-core');
 const { update, getStore, getFiles, Conflict } = require('./store');
 
 const MAX_BODY = 16 * 1024;
+const ADMIN_MAX_BODY = 1024 * 1024; // a shop menu
 const isPlainObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o) && !Buffer.isBuffer(o);
 
 /** Buffer -> plain object, or null. Gzip bodies (from the shop app) are unpacked first. */
@@ -64,7 +66,7 @@ function send(res, status, obj, extraHeaders) {
 }
 
 /** JSON reply, gzip-packed when it is large (bills of a month). */
-function sendBig(req, res, obj) {
+function sendBig(req, res, obj, extraHeaders) {
   const raw = Buffer.from(JSON.stringify(obj));
   const gz = raw.length > 32 * 1024 && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
   res.statusCode = 200;
@@ -72,6 +74,7 @@ function sendBig(req, res, obj) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Vary', 'Accept-Encoding');
   if (gz) res.setHeader('Content-Encoding', 'gzip');
+  Object.entries(extraHeaders || {}).forEach(([k, v]) => res.setHeader(k, v));
   res.end(gz ? zlib.gzipSync(raw) : raw);
 }
 
@@ -140,9 +143,10 @@ async function admin(req, res) {
     return send(res, 401, { ok: false, error: 'Wrong password' });
   }
   fails.delete(ip);
-  const body = await readBody(req);
+  const body = await readBody(req, ADMIN_MAX_BODY);
   if (!body) return send(res, 400, { ok: false, error: 'Bad request' });
   try {
+    if (/^menu-/.test(String(body.action))) return send(res, 200, Object.assign({ ok: true }, await adminMenu(body)));
     const result = await update((data) => core.admin(data, body.action, body));
     cache = null;
     send(res, 200, Object.assign({ ok: true }, result));
@@ -150,6 +154,72 @@ async function admin(req, res) {
     if (e instanceof core.InputError) return send(res, 400, { ok: false, error: e.message });
     console.error(e);
     send(res, 500, { ok: false, error: 'Server error' });
+  }
+}
+
+/** Admin panel: the menu of a shop. menu-get -> { products }, menu-set / menu-clear -> shop list. */
+async function adminMenu(body) {
+  const code = core.normCode(body.code);
+  const shopOf = (data) => {
+    const shop = code && data.shops[code];
+    if (!shop) throw new core.InputError('Licence code not found.');
+    return shop;
+  };
+  const files = getFiles();
+  if (body.action === 'menu-get') {
+    const shop = shopOf(await readFresh());
+    const f = shop.menu ? await files.read(mc.path(code)) : null;
+    return { products: (f && f.data && f.data.products) || [], rev: shop.menu ? shop.menu.rev : 0 };
+  }
+  if (body.action === 'menu-set') {
+    const products = mc.cleanMenu(body.products);
+    shopOf(await readFresh());
+    const now = Date.now(), iso = new Date(now).toISOString();
+    await files.write(mc.path(code), { rev: now, savedAt: iso, products });
+    const result = await update((data) => {
+      const shop = shopOf(data);
+      shop.menu = { rev: now, count: products.length, updatedAt: iso };
+      return { changed: true, result: core.admin(data, 'list').result };
+    });
+    cache = null;
+    return result;
+  }
+  if (body.action === 'menu-clear') {
+    const result = await update((data) => {
+      const shop = shopOf(data);
+      const had = !!shop.menu;
+      delete shop.menu;
+      return { changed: had, result: core.admin(data, 'list').result };
+    });
+    cache = null;
+    return result;
+  }
+  throw new core.InputError('Unknown action.');
+}
+
+/** POST /api/menu  { code }  - the shop's app fetches the menu its seller set (see menu-core.js). */
+async function menu(req, res) {
+  if (req.method === 'OPTIONS') { res.statusCode = 204; Object.entries(CORS).forEach(([k, v]) => res.setHeader(k, v)); return res.end(); }
+  if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'POST only' }, CORS);
+  const body = await readBody(req);
+  if (!body) return send(res, 400, { ok: false, error: 'Bad request' }, CORS);
+  try {
+    const code = core.normCode(body.code);
+    let data = await readCached();
+    let shop = code && data.shops[code];
+    // a menu set a moment ago on another server instance
+    if ((!shop || !shop.menu || (Number(body.rev) || 0) > shop.menu.rev) && Date.now() - cache.at >= REFRESH_GAP_MS) {
+      data = await readFresh();
+      shop = code && data.shops[code];
+    }
+    if (!shop) return send(res, 403, { ok: false, error: 'Unknown licence code.' }, CORS);
+    if (shop.blocked) return send(res, 403, { ok: false, error: 'Licence blocked.' }, CORS);
+    const f = shop.menu ? await getFiles().read(mc.path(shop.code)) : null;
+    const m = f && f.data;
+    sendBig(req, res, { ok: true, rev: (m && m.rev) || 0, products: (m && m.products) || [] }, CORS);
+  } catch (e) {
+    console.error(e);
+    send(res, 500, { ok: false, error: 'Server error' }, CORS);
   }
 }
 
@@ -349,4 +419,4 @@ async function owner(req, res) {
   }
 }
 
-module.exports = { licence, admin, sync, owner };
+module.exports = { licence, admin, sync, owner, menu };

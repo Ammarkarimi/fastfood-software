@@ -164,6 +164,8 @@ function check(data, body, now) {
     desktop: desktopOn(shop),
     vendor, serverDate: today
   };
+  // menu set by the seller (admin panel); the app fetches the items from /api/menu
+  if (shop.menu && shop.menu.count) result.menu = { rev: shop.menu.rev, count: shop.menu.count };
   if (syncOn(data, shop)) {
     result.sync = true;
     result.ownerRev = (shop.sync && shop.sync.ownerRev) || 0;

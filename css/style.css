@@ -447,6 +447,7 @@ textarea.input { resize: vertical; }
 }
 .modal-sm { max-width: 420px; }
 .modal-lg { max-width: 760px; }
+.menu-preview { max-height: 46vh; overflow: auto; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel-2); border-radius: var(--r-lg) var(--r-lg) 0 0; }
 .modal-head h2 { font-size: 15px; }
 .modal-body { padding: 16px; overflow-y: auto; }

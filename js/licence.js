@@ -71,11 +71,33 @@
         sync: !!res.sync,
         ownerRev: Number(res.ownerRev) || 0,
         syncMinutes: Number(res.syncMinutes) || 60,
+        // menu set up for this shop in the admin panel (fetched with L.fetchMenu)
+        menu: res.menu && Number(res.menu.count) > 0 ? { rev: Number(res.menu.rev) || 0, count: Number(res.menu.count) } : null,
         lastVerifiedAt: now
       });
-      return save().then(function () { changed(before); return { result: res }; });
+      return save().then(function () {
+        changed(before);
+        if (!code && App.menuCheck) App.menuCheck();
+        return { result: res };
+      });
     }).catch(function (e) {
       return { offline: true, error: e };
+    });
+  };
+
+  /** The menu set up for this shop by the seller: resolves { rev, products }. */
+  L.fetchMenu = function () {
+    var m = L.state.menu || {};
+    return fetch(API.replace(/licence$/, 'menu'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ code: L.state.code, rev: m.rev || 0 }),
+      cache: 'no-store'
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok || !j.ok) throw new Error(j.error || 'HTTP ' + r.status);
+        return j;
+      });
     });
   };
 

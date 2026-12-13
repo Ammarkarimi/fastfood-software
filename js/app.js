@@ -435,6 +435,51 @@
     return DB.putMany('products', list);
   };
 
+  // ---------------------------------------------------------------- menu from the seller
+  /** Menu set up for this shop in the admin panel: { rev, count } or null. */
+  App.shopMenu = function () {
+    var m = window.Licence && Licence.state && Licence.state.menu;
+    return m && m.count > 0 ? m : null;
+  };
+  /** Replaces the items on this device with the shop's menu. Resolves the number of items. */
+  App.loadShopMenu = function () {
+    return Licence.fetchMenu().then(function (res) {
+      var now = Date.now();
+      var list = (res.products || []).filter(function (p) { return p && p.id && p.name; }).map(function (p) {
+        return Object.assign({}, p, { image: p.image || App.libraryMatch(p.name), updatedAt: now });
+      });
+      if (!list.length) throw new Error('No menu has been set up for this shop.');
+      return DB.clear('products').then(function () { return DB.putMany('products', list); }).then(function () {
+        App.products = list;
+        return DB.setKV('menuRev', res.rev || 0);
+      }).then(function () {
+        App.refresh();
+        return list.length;
+      });
+    });
+  };
+  App.askLoadShopMenu = function () {
+    var m = App.shopMenu();
+    if (!m) return Promise.resolve(false);
+    return App.confirm('Load the menu set up for this shop (' + m.count + ' items)? The items on this screen are replaced by this menu. Bills already made are not changed.', { ok: 'Load menu', title: 'Shop menu' }).then(function (ok) {
+      if (!ok) return false;
+      return App.requirePin('Enter the owner PIN to change the menu.').then(function (pinOk) {
+        if (!pinOk) return false;
+        return App.loadShopMenu().then(function (n) { App.toast('Menu loaded: ' + n + ' items', 'ok'); return true; },
+          function (err) { App.toast('Could not load the menu: ' + err.message, 'warn'); return false; });
+      });
+    });
+  };
+  /** After a licence check: a new menu from the seller is offered once. */
+  App.menuCheck = function () {
+    var m = App.shopMenu();
+    if (!m || !setupDone) return;
+    Promise.all([DB.getKV('menuRev', 0), DB.getKV('menuAsked', 0)]).then(function (r) {
+      if (m.rev <= r[0] || m.rev <= r[1] || App.topModal()) return;
+      return DB.setKV('menuAsked', m.rev).then(App.askLoadShopMenu);
+    });
+  };
+
   /** Next token / bill number. Resets every day if the setting says so. */
   App.nextBillNo = function () {
     return DB.getKV('counter', { day: '', n: 0, total: 0 }).then(function (c) {
@@ -654,6 +699,7 @@
   // ---------------------------------------------------------------- first run
   function firstRun(prefill) {
     prefill = prefill || {};
+    var shopMenu = App.shopMenu();
     App.modal({
       title: 'Shop setup',
       size: 'md',
@@ -665,7 +711,8 @@
           '<label class="field"><span>GSTIN</span><input class="input" name="gstin"></label>' +
           '<label class="field span-2"><span>Address</span><input class="input" name="address"></label>' +
           '<fieldset class="field span-2 radio-group"><legend>Menu</legend>' +
-            '<label class="check"><input type="radio" name="menu" value="sample" checked> <span>Start with a sample farsan menu (prices can be changed)</span></label>' +
+            (shopMenu ? '<label class="check"><input type="radio" name="menu" value="shop" checked> <span>Use the menu set up for this shop (' + shopMenu.count + ' items)</span></label>' : '') +
+            '<label class="check"><input type="radio" name="menu" value="sample"' + (shopMenu ? '' : ' checked') + '> <span>Start with a sample farsan menu (prices can be changed)</span></label>' +
             '<label class="check"><input type="radio" name="menu" value="empty"> <span>Start with an empty menu</span></label>' +
           '</fieldset>' +
         '</form>' +
@@ -679,14 +726,20 @@
           if (started) return; // load the sample menu only once
           started = true;
           var f = new FormData(form);
-          var sample = f.get('menu') !== 'empty';
+          var choice = f.get('menu'), sample = choice === 'sample';
           var patch = { phone: (f.get('phone') || '').trim(), gstin: (f.get('gstin') || '').trim(), address: (f.get('address') || '').trim() };
           var name = (f.get('shopName') || '').trim();
           if (name) patch.shopName = name;
           setupDone = true;
-          Promise.all([App.saveSettings(patch), sample ? App.loadSample() : null, DB.setKV('setupDone', true)]).then(function () {
+          var menu = choice === 'shop' ? App.loadShopMenu().then(function (n) {
+            return DB.setKV('menuAsked', shopMenu.rev).then(function () { return n; });
+          }, function (err) { return { error: err }; }) : null;
+          Promise.all([App.saveSettings(patch), sample ? App.loadSample() : null, DB.setKV('setupDone', true), menu]).then(function (r) {
             h.close();
-            App.toast(sample ? 'Sample menu added. Prices can be changed in Products.' : 'Add your items in Products.', 'ok');
+            var got = r[3];
+            if (choice === 'shop' && typeof got === 'number') { App.toast('Menu loaded: ' + got + ' items', 'ok'); App.go('billing'); return; }
+            if (choice === 'shop') App.toast('Could not load the shop menu (' + got.error.message + '). Load it later in Settings, Backup and data.', 'warn');
+            else App.toast(sample ? 'Sample menu added. Prices can be changed in Products.' : 'Add your items in Products.', 'ok');
             App.go(sample ? 'billing' : 'products');
           });
         }

@@ -461,6 +461,7 @@ textarea.input { resize: vertical; }
 }
 .modal-sm { max-width: 420px; }
 .modal-lg { max-width: 760px; }
+.menu-preview { max-height: 46vh; overflow: auto; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel-2); border-radius: var(--r-lg) var(--r-lg) 0 0; }
 .modal-head h2 { font-size: 15px; }
 .modal-body { padding: 16px; overflow-y: auto; }
@@ -4323,6 +4324,51 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     return DB.putMany('products', list);
   };
 
+  // ---------------------------------------------------------------- menu from the seller
+  /** Menu set up for this shop in the admin panel: { rev, count } or null. */
+  App.shopMenu = function () {
+    var m = window.Licence && Licence.state && Licence.state.menu;
+    return m && m.count > 0 ? m : null;
+  };
+  /** Replaces the items on this device with the shop's menu. Resolves the number of items. */
+  App.loadShopMenu = function () {
+    return Licence.fetchMenu().then(function (res) {
+      var now = Date.now();
+      var list = (res.products || []).filter(function (p) { return p && p.id && p.name; }).map(function (p) {
+        return Object.assign({}, p, { image: p.image || App.libraryMatch(p.name), updatedAt: now });
+      });
+      if (!list.length) throw new Error('No menu has been set up for this shop.');
+      return DB.clear('products').then(function () { return DB.putMany('products', list); }).then(function () {
+        App.products = list;
+        return DB.setKV('menuRev', res.rev || 0);
+      }).then(function () {
+        App.refresh();
+        return list.length;
+      });
+    });
+  };
+  App.askLoadShopMenu = function () {
+    var m = App.shopMenu();
+    if (!m) return Promise.resolve(false);
+    return App.confirm('Load the menu set up for this shop (' + m.count + ' items)? The items on this screen are replaced by this menu. Bills already made are not changed.', { ok: 'Load menu', title: 'Shop menu' }).then(function (ok) {
+      if (!ok) return false;
+      return App.requirePin('Enter the owner PIN to change the menu.').then(function (pinOk) {
+        if (!pinOk) return false;
+        return App.loadShopMenu().then(function (n) { App.toast('Menu loaded: ' + n + ' items', 'ok'); return true; },
+          function (err) { App.toast('Could not load the menu: ' + err.message, 'warn'); return false; });
+      });
+    });
+  };
+  /** After a licence check: a new menu from the seller is offered once. */
+  App.menuCheck = function () {
+    var m = App.shopMenu();
+    if (!m || !setupDone) return;
+    Promise.all([DB.getKV('menuRev', 0), DB.getKV('menuAsked', 0)]).then(function (r) {
+      if (m.rev <= r[0] || m.rev <= r[1] || App.topModal()) return;
+      return DB.setKV('menuAsked', m.rev).then(App.askLoadShopMenu);
+    });
+  };
+
   /** Next token / bill number. Resets every day if the setting says so. */
   App.nextBillNo = function () {
     return DB.getKV('counter', { day: '', n: 0, total: 0 }).then(function (c) {
@@ -4542,6 +4588,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   // ---------------------------------------------------------------- first run
   function firstRun(prefill) {
     prefill = prefill || {};
+    var shopMenu = App.shopMenu();
     App.modal({
       title: 'Shop setup',
       size: 'md',
@@ -4553,7 +4600,8 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           '<label class="field"><span>GSTIN</span><input class="input" name="gstin"></label>' +
           '<label class="field span-2"><span>Address</span><input class="input" name="address"></label>' +
           '<fieldset class="field span-2 radio-group"><legend>Menu</legend>' +
-            '<label class="check"><input type="radio" name="menu" value="sample" checked> <span>Start with a sample farsan menu (prices can be changed)</span></label>' +
+            (shopMenu ? '<label class="check"><input type="radio" name="menu" value="shop" checked> <span>Use the menu set up for this shop (' + shopMenu.count + ' items)</span></label>' : '') +
+            '<label class="check"><input type="radio" name="menu" value="sample"' + (shopMenu ? '' : ' checked') + '> <span>Start with a sample farsan menu (prices can be changed)</span></label>' +
             '<label class="check"><input type="radio" name="menu" value="empty"> <span>Start with an empty menu</span></label>' +
           '</fieldset>' +
         '</form>' +
@@ -4567,14 +4615,20 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           if (started) return; // load the sample menu only once
           started = true;
           var f = new FormData(form);
-          var sample = f.get('menu') !== 'empty';
+          var choice = f.get('menu'), sample = choice === 'sample';
           var patch = { phone: (f.get('phone') || '').trim(), gstin: (f.get('gstin') || '').trim(), address: (f.get('address') || '').trim() };
           var name = (f.get('shopName') || '').trim();
           if (name) patch.shopName = name;
           setupDone = true;
-          Promise.all([App.saveSettings(patch), sample ? App.loadSample() : null, DB.setKV('setupDone', true)]).then(function () {
+          var menu = choice === 'shop' ? App.loadShopMenu().then(function (n) {
+            return DB.setKV('menuAsked', shopMenu.rev).then(function () { return n; });
+          }, function (err) { return { error: err }; }) : null;
+          Promise.all([App.saveSettings(patch), sample ? App.loadSample() : null, DB.setKV('setupDone', true), menu]).then(function (r) {
             h.close();
-            App.toast(sample ? 'Sample menu added. Prices can be changed in Products.' : 'Add your items in Products.', 'ok');
+            var got = r[3];
+            if (choice === 'shop' && typeof got === 'number') { App.toast('Menu loaded: ' + got + ' items', 'ok'); App.go('billing'); return; }
+            if (choice === 'shop') App.toast('Could not load the shop menu (' + got.error.message + '). Load it later in Settings, Backup and data.', 'warn');
+            else App.toast(sample ? 'Sample menu added. Prices can be changed in Products.' : 'Add your items in Products.', 'ok');
             App.go(sample ? 'billing' : 'products');
           });
         }
@@ -4741,11 +4795,33 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         sync: !!res.sync,
         ownerRev: Number(res.ownerRev) || 0,
         syncMinutes: Number(res.syncMinutes) || 60,
+        // menu set up for this shop in the admin panel (fetched with L.fetchMenu)
+        menu: res.menu && Number(res.menu.count) > 0 ? { rev: Number(res.menu.rev) || 0, count: Number(res.menu.count) } : null,
         lastVerifiedAt: now
       });
-      return save().then(function () { changed(before); return { result: res }; });
+      return save().then(function () {
+        changed(before);
+        if (!code && App.menuCheck) App.menuCheck();
+        return { result: res };
+      });
     }).catch(function (e) {
       return { offline: true, error: e };
+    });
+  };
+
+  /** The menu set up for this shop by the seller: resolves { rev, products }. */
+  L.fetchMenu = function () {
+    var m = L.state.menu || {};
+    return fetch(API.replace(/licence$/, 'menu'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ code: L.state.code, rev: m.rev || 0 }),
+      cache: 'no-store'
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok || !j.ok) throw new Error(j.error || 'HTTP ' + r.status);
+        return j;
+      });
     });
   };
 
@@ -7321,12 +7397,14 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         '<div class="btn-row">' +
           '<button class="btn btn-primary" id="s-backup">' + Icons.svg('download') + 'Create backup</button>' +
           '<label class="btn">' + Icons.svg('upload') + 'Restore backup<input type="file" id="s-restore" accept=".json,application/json" hidden></label>' +
+          (App.shopMenu() ? '<button class="btn" id="s-shopmenu">Load shop menu (' + App.shopMenu().count + ' items)</button>' : '') +
           '<button class="btn" id="s-sample">Add sample menu</button>' +
           '<button class="btn btn-danger-ghost" id="s-wipe">Delete all data</button>' +
         '</div>' +
         '<p class="muted small">Storage: ' + esc(DB.kind() === 'indexeddb' ? 'IndexedDB' : 'localStorage (limited)') + '</p>';
       $('#s-backup', box).addEventListener('click', backup);
       $('#s-restore', box).addEventListener('change', restore);
+      if ($('#s-shopmenu', box)) $('#s-shopmenu', box).addEventListener('click', function () { App.askLoadShopMenu().then(function (ok) { if (ok) drawData(); }); });
       $('#s-sample', box).addEventListener('click', function () { App.loadSample().then(function () { App.toast('Sample menu added', 'ok'); drawData(); }); });
       $('#s-wipe', box).addEventListener('click', wipe);
     });

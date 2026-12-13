@@ -173,7 +173,7 @@
     if (!st.data.shops.length) { box.innerHTML = '<div class="empty"><h2>No shops yet</h2><p class="muted">Create a licence for each shop with "New shop", then send them the code.</p></div>'; return; }
     if (!list.length) { box.innerHTML = '<div class="empty small">No matching shops.</div>'; return; }
     box.innerHTML = '<div class="table-wrap"><table class="table admin-table"><thead><tr>' +
-      '<th>Shop</th><th>Licence code</th><th>Paid until</th><th>Status</th><th>Desktop app</th><th>Last used</th><th></th></tr></thead><tbody>' +
+      '<th>Shop</th><th>Licence code</th><th>Paid until</th><th>Status</th><th>Menu</th><th>Desktop app</th><th>Last used</th><th></th></tr></thead><tbody>' +
       list.map(function (s) {
         var so = statusOf(s);
         return '<tr data-code="' + esc(s.code) + '">' +
@@ -182,6 +182,7 @@
           '<td><span class="mono">' + esc(s.code) + '</span> <button class="icon-btn" data-a="copy" title="Copy code">' + Icons.svg('copy') + '</button></td>' +
           '<td class="nowrap">' + esc(fmt(s.paidUntil)) + '</td>' +
           '<td><span class="badge ' + so.cls + '">' + esc(so.label) + '</span></td>' +
+          '<td><button class="btn btn-sm" data-a="menu" title="Menu for ' + esc(s.shopName) + '">' + (s.menu && s.menu.count ? s.menu.count + ' items' : 'Add menu') + '</button></td>' +
           '<td><label class="switch" title="Windows desktop app for ' + esc(s.shopName) + '"><input type="checkbox" data-desk aria-label="Windows desktop app for ' + esc(s.shopName) + '" ' + (s.desktop ? 'checked' : '') + '><span></span></label></td>' +
           '<td>' + esc(ago(s.lastSeenAt)) + (s.deviceCount ? '<div class="muted small">' + esc(devicesText(s)) + '</div>' : '') + '</td>' +
           '<td class="row-actions"><div class="acts">' +
@@ -342,6 +343,8 @@
       run('unblock', { code: s.code }, s.shopName + ' unblocked');
     } else if (a === 'edit') {
       editShop(s);
+    } else if (a === 'menu') {
+      editMenu(s);
     } else if (a === 'del') {
       App.confirm('Delete the licence for ' + s.shopName + '? Their app will show "Licence not valid" at the next check. This cannot be undone.', { ok: 'Delete', danger: true, title: 'Delete licence' })
         .then(function (ok) { if (ok) run('delete', { code: s.code }, 'Licence deleted'); });
@@ -388,6 +391,81 @@
         '<a class="btn btn-primary" target="_blank" rel="noopener" href="' + esc(waLink(s)) + '">Send on WhatsApp</a>',
       onOpen: function (el) {
         $('[data-copy]', el).addEventListener('click', function () { copy(DESKTOP_URL).then(function () { App.toast('Link copied', 'ok'); }); });
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------ shop menu
+  function rateText(p) {
+    var r = '\u20b9' + p.price;
+    if (p.type === 'weight') return r + (p.per === 1000 ? ' / kg' : ' / ' + p.per + ' g');
+    if (p.type === 'volume') return r + (p.per === 1000 ? ' / litre' : ' / ' + p.per + ' ml');
+    return r + ' / ' + (p.unit || 'piece');
+  }
+  function menuTable(list) {
+    var sorted = list.slice().sort(function (a, b) { return (a.category || '').localeCompare(b.category || '') || (a.sort || 0) - (b.sort || 0) || a.name.localeCompare(b.name); });
+    return '<div class="table-wrap menu-preview"><table class="table"><thead><tr><th>Group</th><th>Item</th><th>Rate</th></tr></thead><tbody>' +
+      sorted.map(function (p) { return '<tr><td class="muted">' + esc(p.category || '-') + '</td><td>' + esc(p.name) + '</td><td class="nowrap">' + esc(rateText(p)) + '</td></tr>'; }).join('') +
+      '</tbody></table></div>';
+  }
+  /** Items in a file: a backup from the app, or a plain list of items. */
+  function itemsOf(dump) {
+    if (Array.isArray(dump)) return dump;
+    if (dump && dump.data && Array.isArray(dump.data.products)) return dump.data.products;
+    if (dump && Array.isArray(dump.products)) return dump.products;
+    return null;
+  }
+  function editMenu(s) {
+    var has = !!(s.menu && s.menu.count);
+    App.modal({
+      title: 'Menu for ' + s.shopName,
+      size: 'lg',
+      body:
+        '<p>' + (has ? '<b>' + s.menu.count + ' items</b>, saved ' + esc(ago(s.menu.updatedAt)) + '. ' : 'No menu yet. ') +
+          'Every screen that uses the licence ' + esc(s.code) + ' gets this menu: a new screen uses it at shop setup, and a screen that is already set up is asked once at its next licence check.</p>' +
+        '<p class="muted small">To make a menu file, set up the items on any screen in the app and use Settings, Backup and data, Create backup. Only the items in the file are used; bills and settings are left out.</p>' +
+        '<div id="m-items">' + (has ? '<p class="muted">Loading items...</p>' : '') + '</div>',
+      footer:
+        (has ? '<button class="btn btn-danger-ghost" data-m="clear">Remove menu</button><button class="btn" data-m="download">' + Icons.svg('download') + 'Download</button>' : '') +
+        '<label class="btn btn-primary">' + Icons.svg('upload') + (has ? 'Upload new menu' : 'Upload menu file') + '<input type="file" data-m="file" accept=".json,application/json" hidden></label>',
+      onOpen: function (el, h) {
+        var current = [];
+        if (has) {
+          api('menu-get', { code: s.code }).then(function (d) {
+            current = d.products || [];
+            $('#m-items', el).innerHTML = current.length ? menuTable(current) : '<p class="muted">No items.</p>';
+          }).catch(function (e) { $('#m-items', el).innerHTML = '<p class="field-error">' + esc(e.message) + '</p>'; });
+        }
+        el.addEventListener('click', function (e) {
+          var b = e.target.closest('[data-m]');
+          if (!b) return;
+          if (b.dataset.m === 'download') {
+            var dump = { app: 'fastfood-pos', version: 1, exportedAt: new Date().toISOString(), data: { products: current, orders: [], expenses: [], kv: [] } };
+            App.downloadFile('menu-' + s.shopName.replace(/[^A-Za-z0-9]+/g, '-') + '.json', JSON.stringify(dump), 'application/json');
+          } else if (b.dataset.m === 'clear') {
+            App.confirm('Remove the menu of ' + s.shopName + '? Screens that already loaded it keep their items.', { ok: 'Remove', danger: true, title: 'Remove menu' }).then(function (ok) {
+              if (ok) run('menu-clear', { code: s.code }, 'Menu removed').then(function () { h.close(); });
+            });
+          }
+        });
+        $('[data-m=file]', el).addEventListener('change', function (e) {
+          var file = e.target.files && e.target.files[0];
+          e.target.value = '';
+          if (!file) return;
+          var reader = new FileReader();
+          reader.onload = function () {
+            var items = null;
+            try { items = itemsOf(JSON.parse(reader.result)); } catch (err) { /* not JSON */ }
+            items = (items || []).filter(function (p) { return p && typeof p.name === 'string' && p.name.trim(); });
+            if (!items.length) { App.toast('No items found in this file. Use a backup file from the app.', 'warn'); return; }
+            $('#m-items', el).innerHTML = '<p><b>New menu: ' + items.length + ' items</b> (not saved yet)</p>' + menuTable(items);
+            App.confirm('Save this menu of ' + items.length + ' items for ' + s.shopName + '?', { ok: 'Save menu', title: 'Save menu' }).then(function (ok) {
+              if (!ok) { $('#m-items', el).innerHTML = current.length ? menuTable(current) : ''; return; }
+              run('menu-set', { code: s.code, products: items }, s.shopName + ': menu saved, ' + items.length + ' items').then(function () { h.close(); });
+            });
+          };
+          reader.readAsText(file);
+        });
       }
     });
   }
