@@ -793,11 +793,13 @@
       App.products = r[1] || [];
       App.held = r[2] || [];
       setupDone = !!r[3];
-      // shops set up before item photos existed get the built-in photos once
+      // items without a photo get the built-in photos once per photo set (2: shop menu photos);
+      // items that already have a photo, including the owner's own, are left as they are
+      var PHOTO_SET = 2;
       DB.getKV('photosMatched', false).then(function (done) {
-        if (done) return;
+        if ((done === true ? 1 : Number(done) || 0) >= PHOTO_SET) return;
         return App.matchLibraryPhotos().then(function (n) {
-          DB.setKV('photosMatched', true);
+          DB.setKV('photosMatched', PHOTO_SET);
           if (n && App.current === 'billing') App.refresh();
         });
       });
