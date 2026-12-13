@@ -3976,7 +3976,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   /** Photo of a product, or its initials on its colour when it has none. */
   App.photoHtml = function (p, cls) {
     var src = App.photoSrc(p && p.image);
-    var words = String((p && p.name) || '').split(/\s+/).filter(Boolean);
+    var words = String((p && p.name) || '').replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean); // 'Thepla (4 pcs)' -> T4, not T(
     var ini = ((words[0] || '?')[0] + (words[1] ? words[1][0] : '')).toUpperCase();
     return '<span class="ph ' + (cls || '') + '" style="--tile:' + App.safeColor(p && p.color) + '">' +
       (src ? '<img src="' + App.esc(src) + '" alt="" loading="lazy" decoding="async">' : '<b aria-hidden="true">' + App.esc(ini) + '</b>') + '</span>';
