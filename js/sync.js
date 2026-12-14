@@ -63,19 +63,20 @@
   }
   function monthEnd(m) { var p = m.split('-'); return App.dateKey(new Date(+p[0], +p[1], 0)); }
 
-  /** Bills and expenses of days from..to (date keys). */
-  function daysData(from, to) {
+  /** Bills and expenses of days from..to (date keys). db: another shop's data (combined billing). */
+  function daysData(from, to, db) {
+    db = db || DB;
     return Promise.all([
-      DB.range('orders', 'createdAt', App.startOfDay(from), App.endOfDay(to)),
-      DB.range('expenses', 'date', from, to)
+      db.range('orders', 'createdAt', App.startOfDay(from), App.endOfDay(to)),
+      db.range('expenses', 'date', from, to)
     ]).then(function (r) { return { orders: r[0], expenses: r[1] }; });
   }
 
   /** Months that hold data, the last 13 months (first time this device sends). */
-  function allMonths(today) {
+  function allMonths(today, db) {
     var d = App.parseDateKey(today); d.setDate(1); d.setMonth(d.getMonth() - 12);
     var from = App.dateKey(d), seen = {};
-    return daysData(from, App.addDays(today, -1)).then(function (x) {
+    return daysData(from, App.addDays(today, -1), db).then(function (x) {
       x.orders.forEach(function (o) { seen[(o.day || App.dateKey(o.createdAt)).slice(0, 7)] = 1; });
       x.expenses.forEach(function (e) { seen[e.date.slice(0, 7)] = 1; });
       return Object.keys(seen).sort();
@@ -232,6 +233,74 @@
     });
   };
 
+  // ---------------------------------------------------------------- the other shop (combined billing)
+  /** Marks a day of another shop's data as changed, so it is sent again. */
+  S.markOther = function (db, day) {
+    if (!db || !/^\d{4}-\d{2}-\d{2}$/.test(String(day || ''))) return Promise.resolve();
+    return db.getKV(KEY, null).then(function (s) {
+      var st = Object.assign(blank(), s || {});
+      if (st.dirty[day]) return;
+      st.dirty[day] = 1;
+      return db.setKV(KEY, st);
+    });
+  };
+
+  var otherRunning = false;
+  /**
+   * Sends another shop's bills and expenses from this screen, for combined billing, where that
+   * shop's own tab may not be opened for days. Its items and the owner's item changes are left
+   * to that shop's own tab.
+   */
+  S.runOther = function (db, lic) {
+    var li = lic && Licence.info(lic).mode;
+    if (!db || !lic || !lic.sync || !lic.code || li === 'locked' || li === 'none' || otherRunning || !navigator.onLine) return Promise.resolve({ skipped: true });
+    otherRunning = true;
+    var st, today = App.dateKey(), sentDirty = {}, months, live, liveHash;
+    return db.getKV(KEY, null).then(function (s) {
+      st = Object.assign(blank(), s || {});
+      Object.keys(st.dirty).forEach(function (d) { sentDirty[d] = 1; });
+      if (st.liveDate && st.liveDate !== today) sentDirty[st.liveDate] = 1;
+      var m = {};
+      Object.keys(sentDirty).forEach(function (d) { if (d < today) m[d.slice(0, 7)] = 1; });
+      return (st.initDone ? Promise.resolve([]) : allMonths(today, db)).then(function (all) {
+        all.forEach(function (x) { m[x] = 1; });
+        months = Object.keys(m).sort();
+        return daysData(today, today, db);
+      });
+    }).then(function (t) {
+      live = { date: today, orders: t.orders, expenses: t.expenses };
+      liveHash = hash(JSON.stringify(live));
+      var needLive = liveHash !== st.liveHash || st.liveDate !== today;
+      if (!needLive && !months.length) return { nothing: true };
+      var base = { code: lic.code, deviceId: lic.deviceId };
+      if (st.ownerRev >= 0) base.ownerRev = st.ownerRev;
+      return (needLive ? post(Object.assign({ live: live }, base)) : Promise.resolve()).then(function () {
+        if (needLive) { st.liveHash = liveHash; st.liveDate = today; }
+        return months.reduce(function (chain, mo) {
+          return chain.then(function () {
+            var to = monthEnd(mo);
+            if (to >= today) to = App.addDays(today, -1);
+            return daysData(mo + '-01', to, db).then(function (x) {
+              return post(Object.assign({ months: [{ month: mo, orders: x.orders, expenses: x.expenses }] }, base));
+            });
+          });
+        }, Promise.resolve());
+      }).then(function () {
+        Object.keys(sentDirty).forEach(function (d) { delete st.dirty[d]; });
+        st.initDone = true;
+        st.lastSentAt = Date.now();
+        st.lastError = '';
+        return { sent: true };
+      });
+    }).catch(function (e) {
+      if (st) st.lastError = (e && e.name === 'AbortError') ? 'No reply from the server' : String((e && e.message) || e);
+      return { error: st ? st.lastError : String(e) };
+    }).then(function (r) {
+      otherRunning = false;
+      return (st ? db.setKV(KEY, st) : Promise.resolve()).then(function () { return r; });
+    });
+  };
+
   // ---------------------------------------------------------------- settings
   S.renderStatus = function (box) {
     if (!box) return;
@@ -264,8 +333,15 @@
         var every = (Licence.state.syncMinutes || 60) * 60e3;
         if (Date.now() - (S.state.lastTryAt || 0) >= every || S.state.lastTryAt > Date.now()) S.run(false);
       }
-      setTimeout(due, 20000);
-      setInterval(due, 60000);
+      // combined billing: the other shop's bills go out on the same timer
+      function dueOther() {
+        var c = window.Combo && Combo.partner;
+        if (!c || !navigator.onLine) return;
+        var every = (c.lic.syncMinutes || 60) * 60e3;
+        if (Date.now() - (c.lastSyncTry || 0) >= every) { c.lastSyncTry = Date.now(); S.runOther(c.db, c.lic); }
+      }
+      setTimeout(function () { due(); dueOther(); }, 20000);
+      setInterval(function () { due(); dueOther(); }, 60000);
       window.addEventListener('online', function () { if (S.state.lastError) setTimeout(function () { S.run(false); }, 5000); });
     });
   };

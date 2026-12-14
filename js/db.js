@@ -63,16 +63,16 @@
   };
 
   // ---------- localStorage backend ----------
-  function LsBackend() { this.kind = 'localstorage'; this.cache = {}; }
+  function LsBackend(suffix) { this.kind = 'localstorage'; this.cache = {}; this.prefix = 'ffpos' + (suffix == null ? SUFFIX : suffix) + ':'; }
   LsBackend.prototype.load = function (store) {
     if (!this.cache[store]) {
-      try { this.cache[store] = JSON.parse(localStorage.getItem('ffpos' + (current ? '-' + current : '') + ':' + store) || '{}'); }
+      try { this.cache[store] = JSON.parse(localStorage.getItem(this.prefix + store) || '{}'); }
       catch (e) { this.cache[store] = {}; }
     }
     return this.cache[store];
   };
   LsBackend.prototype.save = function (store) {
-    localStorage.setItem('ffpos' + (current ? '-' + current : '') + ':' + store, JSON.stringify(this.cache[store] || {}));
+    localStorage.setItem(this.prefix + store, JSON.stringify(this.cache[store] || {}));
   };
   LsBackend.prototype.keyOf = function (store, v) { return v[STORES[store].keyPath]; };
   LsBackend.prototype.getAll = function (store) {
@@ -102,12 +102,14 @@
     });
   };
 
-  function openIdb() {
+  /** existing: only open a database that is already there (another shop's), never create one. */
+  function openIdb(name, existing) {
     return new Promise(function (resolve, reject) {
       if (!('indexedDB' in window) || !window.indexedDB) return reject(new Error('no indexedDB'));
       var req;
-      try { req = indexedDB.open(DB_NAME, DB_VERSION); } catch (e) { return reject(e); }
+      try { req = indexedDB.open(name || DB_NAME, DB_VERSION); } catch (e) { return reject(e); }
       req.onupgradeneeded = function () {
+        if (existing) { req.transaction.abort(); return; }
         var db = req.result;
         Object.keys(STORES).forEach(function (name) {
           if (db.objectStoreNames.contains(name)) return;
@@ -116,13 +118,32 @@
           Object.keys(idx).forEach(function (i) { os.createIndex(i, idx[i]); });
         });
       };
-      req.onsuccess = function () { resolve(new IdbBackend(req.result)); };
+      req.onsuccess = function () {
+        var db = req.result;
+        db.onversionchange = function () { db.close(); }; // e.g. that shop is being removed
+        resolve(new IdbBackend(db));
+      };
       req.onerror = function () { reject(req.error); };
       req.onblocked = function () { reject(new Error('indexedDB blocked')); };
     });
   }
 
   var backend = null;
+
+  /** The same API as DB, on one backend (used for another shop on this device). */
+  function api(b) {
+    return {
+      kind: function () { return b.kind; },
+      getAll: function (s) { return b.getAll(s); },
+      get: function (s, k) { return b.get(s, k); },
+      put: function (s, v) { return b.put(s, v); },
+      putMany: function (s, vs) { return b.putMany(s, vs); },
+      delete: function (s, k) { return b.delete(s, k); },
+      range: function (s, i, lo, hi) { return b.range(s, i, lo, hi); },
+      getKV: function (key, fallback) { return b.get('kv', key).then(function (r) { return r ? r.value : fallback; }); },
+      setKV: function (key, value) { return b.put('kv', { key: key, value: value }); }
+    };
+  }
 
   var DB = {
     STORES: Object.keys(STORES),
@@ -197,6 +218,19 @@
           } catch (e) { done(''); }
         });
       }));
+    },
+    /**
+     * Opens another shop's data on this device (same API as DB), or resolves null when that shop
+     * has no data here. Uses the same kind of storage as the open shop.
+     */
+    openOther: function (id) {
+      if (typeof id !== 'string' || id === current || !shopList.some(function (x) { return x.id === id; })) return Promise.resolve(null);
+      var suffix = id ? '-' + id : '';
+      if (backend && backend.kind === 'localstorage') {
+        try { if (!localStorage.getItem('ffpos' + suffix + ':kv')) return Promise.resolve(null); } catch (e) { return Promise.resolve(null); }
+        return Promise.resolve(api(new LsBackend(suffix)));
+      }
+      return openIdb('fastfood-pos' + suffix, true).then(api, function () { return null; });
     },
     /** Removes a shop (not the open one) and all its data from this device. */
     remove: function (id) {

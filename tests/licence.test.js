@@ -136,6 +136,32 @@ test('delete and vendor settings', () => {
   assert.equal(core.check(data, { code }, NOW).result.status, 'invalid');
 });
 
+test('combined billing: two licences linked both ways, only for those shops', () => {
+  const { data, code: a } = withShop({ shopName: 'Fast Food' });
+  const b = core.admin(data, 'create', { shopName: 'Gathiya', paidUntil: '2026-12-31' }, NOW).result.created;
+  const c = core.admin(data, 'create', { shopName: 'Other client', paidUntil: '2026-12-31' }, NOW).result.created;
+  assert.equal(core.check(data, { code: a }, NOW).result.together, undefined);
+  core.admin(data, 'update', { code: a, together: b }, NOW);
+  assert.deepEqual(core.check(data, { code: a }, NOW).result.together, { code: b, main: true, shopName: 'Gathiya' });
+  assert.deepEqual(core.check(data, { code: b }, NOW).result.together, { code: a, main: false, shopName: 'Fast Food' });
+  assert.equal(core.check(data, { code: c }, NOW).result.together, undefined);
+  // other edits keep the link
+  core.admin(data, 'update', { code: b, shopName: 'GathiyaRath' }, NOW);
+  assert.equal(core.check(data, { code: a }, NOW).result.together.shopName, 'GathiyaRath');
+  assert.throws(() => core.admin(data, 'update', { code: a, together: a }, NOW), core.InputError);
+  assert.throws(() => core.admin(data, 'update', { code: a, together: 'FFP-0000-0000' }, NOW), core.InputError);
+  // linking to another shop drops the old link
+  core.admin(data, 'update', { code: a, together: c }, NOW);
+  assert.equal(core.check(data, { code: b }, NOW).result.together, undefined);
+  assert.equal(core.check(data, { code: c }, NOW).result.together.code, a);
+  // unlink, and delete removes the link from the partner
+  core.admin(data, 'update', { code: c, together: '' }, NOW);
+  assert.equal(core.check(data, { code: a }, NOW).result.together, undefined);
+  core.admin(data, 'update', { code: a, together: b }, NOW);
+  core.admin(data, 'delete', { code: b }, NOW);
+  assert.equal(core.check(data, { code: a }, NOW).result.together, undefined);
+});
+
 test('store: conditional writes and retry on conflict', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ffp-'));
   const store = fileStore(path.join(dir, 'licences.json'));

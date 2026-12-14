@@ -9,7 +9,12 @@
   var esc = App.esc, $ = App.$, $$ = App.$$;
 
   var cart = emptyCart();
-  var ui = { cat: 'All', q: '', lastOrder: null };
+  var ui = { cat: 'All', q: '', lastOrder: null, shop: 'all' };
+
+  // combined billing (combo.js): the other shop's items are in this screen too, with marked ids
+  function combo() { return !!(window.Combo && Combo.active()); }
+  function prod(id) { return window.Combo ? Combo.product(id) : App.productById(id); }
+  function shopLabel(id) { return Combo.isOther(id) ? Combo.otherName() : Combo.mainName(); }
   var root = null;
 
   function emptyCart() {
@@ -105,6 +110,10 @@
   // ------------------------------------------------------------------ render
   function render(el) {
     root = el;
+    if (window.Combo && Combo.mainTab) return Combo.renderNotice(el);
+    if (combo()) {
+      Combo.reloadProducts().then(function (changed) { if (changed && root === el) { renderCats(); renderGrid(); renderCart(); } });
+    }
     el.innerHTML =
       '<div class="billing">' +
         '<section class="menu">' +
@@ -113,6 +122,7 @@
             '<button class="btn" id="b-held" title="Held bills (F8)">' + Icons.svg('pause') + 'Held bills <span class="count" id="b-held-n">' + App.held.length + '</span></button>' +
             '<button class="btn" id="b-last" title="Print the last saved bill again">' + Icons.svg('reprint') + 'Reprint last</button>' +
           '</div>' +
+          (combo() ? '<div class="tabs shop-tabs-row" id="b-shops" role="tablist"></div>' : '') +
           '<div class="tabs" id="b-cats" role="tablist"></div>' +
           '<div class="grid" id="b-grid"></div>' +
         '</section>' +
@@ -139,6 +149,12 @@
       if (t.dataset.addProduct) return App.go('products');
       pick(t.dataset.id);
     });
+    if (combo()) $('#b-shops', el).addEventListener('click', function (e) {
+      var c = e.target.closest('[data-shop]');
+      if (!c) return;
+      ui.shop = c.dataset.shop;
+      renderCats(); renderGrid();
+    });
     $('#b-cats', el).addEventListener('click', function (e) {
       var c = e.target.closest('[data-cat]');
       if (!c) return;
@@ -151,17 +167,39 @@
     renderCart();
   }
 
+  /** Items of the shop(s) shown: this shop, and in combined billing the other shop too. */
+  function shownProducts() {
+    if (!combo()) return App.sortedProducts();
+    if (ui.shop === 'main') return App.sortedProducts();
+    if (ui.shop === 'other') return Combo.products();
+    return App.sortedProducts().concat(Combo.products());
+  }
+
   function visibleProducts() {
     var q = ui.q.trim().toLowerCase();
-    return App.sortedProducts().filter(function (p) {
+    // a search looks in both shops
+    var list = combo() && q ? App.sortedProducts().concat(Combo.products()) : shownProducts();
+    return list.filter(function (p) {
       if (p.active === false) return false;
       if (q) return (p.name + ' ' + (p.category || '') + ' ' + (p.code || '')).toLowerCase().indexOf(q) >= 0;
       return ui.cat === 'All' || p.category === ui.cat;
     });
   }
 
+  function categories() {
+    var seen = {};
+    shownProducts().forEach(function (p) { if (p.category && p.active !== false) seen[p.category] = 1; });
+    return Object.keys(seen).sort();
+  }
+
   function renderCats() {
-    var cats = App.categories();
+    var sb = $('#b-shops', root);
+    if (sb) {
+      sb.innerHTML = [['all', 'Both shops'], ['main', Combo.mainName()], ['other', Combo.otherName()]].map(function (x) {
+        return '<button class="tab ' + (x[0] === ui.shop ? 'on' : '') + '" role="tab" data-shop="' + x[0] + '">' + esc(x[1]) + '</button>';
+      }).join('');
+    }
+    var cats = combo() ? categories() : App.categories();
     if (ui.cat !== 'All' && cats.indexOf(ui.cat) < 0) ui.cat = 'All';
     $('#b-cats', root).innerHTML = ['All'].concat(cats).map(function (c) {
       return '<button class="tab ' + (c === ui.cat ? 'on' : '') + '" role="tab" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
@@ -180,6 +218,7 @@
       (photos ? App.photoHtml(p, 'tile-ph') : '') +
       (p.code ? '<span class="tile-code">' + esc(p.code) + '</span>' : '') +
       '<span class="tile-name">' + esc(p.name) + '</span>' +
+      (combo() && ui.shop === 'all' ? '<span class="tile-shop">' + esc(shopLabel(p.id)) + '</span>' : '') +
       '<span class="tile-foot"><span class="tile-price">' + esc(App.money(p.price, { auto: true })) + '</span><span class="tile-unit">/ ' + esc(Pricing.perLabel(p)) + '</span></span>' +
       '<span class="tile-count" data-count hidden></span>' + badge +
     '</button>';
@@ -188,7 +227,7 @@
   function renderGrid() {
     var list = visibleProducts();
     var html = list.map(tileHtml).join('');
-    if (!App.products.length) {
+    if (!App.products.length && !combo()) {
       html = '<button class="tile tile-add" data-add-product="1"><span class="tile-name">No items in the menu</span><span class="tile-foot"><span class="tile-unit">Open Products to add items</span></span></button>';
     } else if (!list.length) {
       html = '<div class="empty small">No item found for "' + esc(ui.q || ui.cat) + '".</div>';
@@ -206,7 +245,7 @@
   function renderGridBadges() {
     if (!root) return;
     $$('#b-grid .tile[data-id]', root).forEach(function (t) {
-      var p = App.productById(t.dataset.id);
+      var p = prod(t.dataset.id);
       var q = qtyInCart(t.dataset.id);
       var b = t.querySelector('[data-count]');
       t.classList.toggle('in-cart', q > 0);
@@ -238,9 +277,9 @@
       }
       return '<div class="line ' + (it.lineId === flashId ? 'flash' : '') + '" data-line="' + esc(it.lineId) + '">' +
         '<button class="line-main" data-edit title="Change quantity">' +
-          (App.settings.showPhotos !== false ? App.photoHtml(App.productById(it.productId) || { name: it.name }, 'line-ph') : '') +
+          (App.settings.showPhotos !== false ? App.photoHtml(prod(it.productId) || { name: it.name }, 'line-ph') : '') +
           '<span class="line-text"><span class="line-name">' + esc(it.name) + '</span>' +
-          '<span class="line-meta">@ ' + esc(App.money(it.price, { auto: true })) + ' / ' + esc(Pricing.perLabel(it)) +
+          '<span class="line-meta">' + (combo() ? '<span class="line-shop">' + esc(shopLabel(it.productId)) + '</span> ' : '') + '@ ' + esc(App.money(it.price, { auto: true })) + ' / ' + esc(Pricing.perLabel(it)) +
             (it.note ? ', ' + esc(it.note) : '') + '</span></span>' +
         '</button>' +
         qtyCtl +
@@ -323,7 +362,7 @@
 
   // ------------------------------------------------------------------ picking items
   function pick(id) {
-    var p = App.productById(id);
+    var p = prod(id);
     if (!p) return;
     if (p.type === 'count' && App.settings.quickAddCount) {
       addToCart(p, 1);
@@ -331,7 +370,7 @@
   }
 
   function editLine(it) {
-    var p = App.productById(it.productId) || { id: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price };
+    var p = prod(it.productId) || { id: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price };
     // keep the price the line was added with
     p = Object.assign({}, p, { price: it.price, per: it.per, unit: it.unit, type: it.type });
     qtyModal(p, it);
@@ -362,7 +401,7 @@
     var body =
       '<div class="qm">' +
         '<div class="qm-head" style="--tile:' + App.safeColor(p.color) + '">' +
-          (App.settings.showPhotos !== false ? App.photoHtml(App.productById(p.id) || p, 'qm-ph') : '') +
+          (App.settings.showPhotos !== false ? App.photoHtml(prod(p.id) || p, 'qm-ph') : '') +
           '<div><div class="qm-name">' + esc(p.name) + '</div><div class="muted">Rate ' + esc(App.priceTag(p)) +
             (measured && Pricing.baseOf(p) !== 100 ? ' (' + esc(App.money(Pricing.amountFor(p, 100))) + ' per 100 ' + small + ')' : '') + '</div></div>' +
         '</div>' +
@@ -785,6 +824,8 @@
 
   function saveOrder(st, t) {
     var s = App.settings;
+    var others = cart.items.some(function (it) { return window.Combo && Combo.isOther(it.productId); });
+    if (others && !combo()) return Promise.reject(new Error('this bill has items of the other shop, but combined billing is off. Remove those items or turn combined billing on in Settings, Shop details.'));
     return App.nextBillNo().then(function (counter) {
       var now = Date.now();
       var cash = st.method === 'cash';
@@ -810,11 +851,15 @@
         customerName: cart.customerName, customerPhone: cart.customerPhone,
         orderType: cart.orderType, note: cart.note
       };
-      return DB.put('orders', order).then(function () {
-        return App.adjustStock(order.items, -1);
-      }).then(function () {
+      var saved = others
+        ? Combo.saveBill(order)
+        : DB.put('orders', order).then(function () { return App.adjustStock(order.items, -1); }).then(function () { return order; });
+      return saved.then(function (o2) {
+        order = o2;
         ui.lastOrder = order;
-        DB.setKV('lastOrderId', order.id);
+        // a combined bill with only the other shop's items is not in this shop's orders
+        if (!order.combo || order.combo.id === order.id) DB.setKV('lastOrderId', order.id);
+        else { DB.setKV('lastOrderId', ''); DB.setKV('lastComboBill', order); }
         clearCart();
         if (root) { $('.billing', root).classList.remove('show-cart'); renderGrid(); }
         App.updateStatus();
@@ -825,7 +870,7 @@
 
   function reprintLast() {
     var p = ui.lastOrder ? Promise.resolve(ui.lastOrder)
-      : DB.getKV('lastOrderId', null).then(function (id) { return id ? DB.get('orders', id) : null; });
+      : DB.getKV('lastOrderId', null).then(function (id) { return id ? DB.get('orders', id) : DB.getKV('lastComboBill', null); });
     p.then(function (o) {
       if (!o) { App.toast('No saved bill to reprint.'); return; }
       ui.lastOrder = o;

@@ -178,7 +178,8 @@
         var so = statusOf(s);
         return '<tr data-code="' + esc(s.code) + '">' +
           '<td><b>' + esc(s.shopName) + '</b><div class="muted small">' + esc([s.phone, s.notes].filter(Boolean).join(' - ')) + '</div>' +
-            (s.ownerName ? '<div class="muted small">Owner: ' + esc(s.ownerName) + '</div>' : '') + '</td>' +
+            (s.ownerName ? '<div class="muted small">Owner: ' + esc(s.ownerName) + '</div>' : '') +
+            (s.together && findShop(s.together.code) ? '<div class="muted small">Billed together with ' + esc(findShop(s.together.code).shopName) + '</div>' : '') + '</td>' +
           '<td><span class="mono">' + esc(s.code) + '</span> <button class="icon-btn" data-a="copy" title="Copy code">' + Icons.svg('copy') + '</button></td>' +
           '<td class="nowrap">' + esc(fmt(s.paidUntil)) + '</td>' +
           '<td><span class="badge ' + so.cls + '">' + esc(so.label) + '</span></td>' +
@@ -500,6 +501,7 @@
           '<label class="check desk-check"><input type="checkbox" name="desktop" ' + (d.desktop ? 'checked' : '') + '> <span><b>Windows desktop app</b><br><span class="muted small">Same licence code. The shop installs the app on its computer and it works without internet.</span></span></label>' +
         '</div>' +
         '<label class="field span-2"><span>Notes</span><input class="input" name="notes" value="' + esc(d.notes || '') + '" placeholder="e.g. city, monthly fee"></label>' +
+        (isNew ? '' : togetherField(s)) +
         (isNew ? '' : '<p class="muted small span-2">Licence code: <span class="mono">' + esc(s.code) + '</span></p>') +
       '</form>',
       footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="a-save">' + (isNew ? 'Create licence' : 'Save') + '</button>',
@@ -515,6 +517,8 @@
           if (!f.reportValidity()) return;
           var p = { shopName: f.elements.shopName.value, phone: f.elements.phone.value, notes: f.elements.notes.value, paidUntil: f.elements.paidUntil.value, desktop: f.elements.desktop.checked };
           if (!isNew) p.code = s.code;
+          var tw = f.elements.together;
+          if (tw && tw.value !== ((s.together && s.together.code) || '')) p.together = tw.value;
           $('#a-save', el).disabled = true;
           run(isNew ? 'create' : 'update', p, isNew ? '' : 'Saved').then(function (res) {
             h.close();
@@ -526,6 +530,18 @@
         f.addEventListener('submit', save);
       }
     });
+  }
+
+  /** Combined billing: one billing screen for this shop and one other shop of the same client. */
+  function togetherField(s) {
+    var cur = (s.together && s.together.code) || '';
+    var others = st.data.shops.filter(function (x) { return x.code !== s.code; });
+    return '<label class="field span-2"><span>Bill together with (one billing screen for two shops)</span><select class="input" name="together">' +
+      '<option value="">No, separate billing</option>' + others.map(function (x) {
+        return '<option value="' + esc(x.code) + '" ' + (x.code === cur ? 'selected' : '') + '>' + esc(x.shopName + ' (' + x.code + ')') + '</option>';
+      }).join('') + '</select>' +
+      '<span class="muted small">Only for a client with both shops on the same computer or tablet. Bills are made in this shop\'s tab with the items of both shops; each shop keeps its own reports.' +
+      (s.together && !s.together.main ? ' Now set from the other shop.' : '') + '</span></label>';
   }
 
   function created(s) {

@@ -866,6 +866,15 @@ body.admin { overflow: hidden; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
+/* combined billing (two shops on one screen) */
+.shop-tabs-row .tab { font-weight: 600; }
+.tile-shop { font-size: 11px; color: var(--muted); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.line-shop { font-weight: 600; color: var(--text); }
+.combo-box { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 10px; }
+.combo-title { margin: 0; font-size: 15px; }
+.combo-note { margin: 0 0 10px; }
+.k-shop { font-weight: 700; text-transform: uppercase; padding-top: 6px; border-bottom: 1px dashed currentColor; }
+
 </style>
 </head>
 <body>
@@ -3678,16 +3687,16 @@ var qrcode = function() {
   };
 
   // ---------- localStorage backend ----------
-  function LsBackend() { this.kind = 'localstorage'; this.cache = {}; }
+  function LsBackend(suffix) { this.kind = 'localstorage'; this.cache = {}; this.prefix = 'ffpos' + (suffix == null ? SUFFIX : suffix) + ':'; }
   LsBackend.prototype.load = function (store) {
     if (!this.cache[store]) {
-      try { this.cache[store] = JSON.parse(localStorage.getItem('ffpos' + (current ? '-' + current : '') + ':' + store) || '{}'); }
+      try { this.cache[store] = JSON.parse(localStorage.getItem(this.prefix + store) || '{}'); }
       catch (e) { this.cache[store] = {}; }
     }
     return this.cache[store];
   };
   LsBackend.prototype.save = function (store) {
-    localStorage.setItem('ffpos' + (current ? '-' + current : '') + ':' + store, JSON.stringify(this.cache[store] || {}));
+    localStorage.setItem(this.prefix + store, JSON.stringify(this.cache[store] || {}));
   };
   LsBackend.prototype.keyOf = function (store, v) { return v[STORES[store].keyPath]; };
   LsBackend.prototype.getAll = function (store) {
@@ -3717,12 +3726,14 @@ var qrcode = function() {
     });
   };
 
-  function openIdb() {
+  /** existing: only open a database that is already there (another shop's), never create one. */
+  function openIdb(name, existing) {
     return new Promise(function (resolve, reject) {
       if (!('indexedDB' in window) || !window.indexedDB) return reject(new Error('no indexedDB'));
       var req;
-      try { req = indexedDB.open(DB_NAME, DB_VERSION); } catch (e) { return reject(e); }
+      try { req = indexedDB.open(name || DB_NAME, DB_VERSION); } catch (e) { return reject(e); }
       req.onupgradeneeded = function () {
+        if (existing) { req.transaction.abort(); return; }
         var db = req.result;
         Object.keys(STORES).forEach(function (name) {
           if (db.objectStoreNames.contains(name)) return;
@@ -3731,13 +3742,32 @@ var qrcode = function() {
           Object.keys(idx).forEach(function (i) { os.createIndex(i, idx[i]); });
         });
       };
-      req.onsuccess = function () { resolve(new IdbBackend(req.result)); };
+      req.onsuccess = function () {
+        var db = req.result;
+        db.onversionchange = function () { db.close(); }; // e.g. that shop is being removed
+        resolve(new IdbBackend(db));
+      };
       req.onerror = function () { reject(req.error); };
       req.onblocked = function () { reject(new Error('indexedDB blocked')); };
     });
   }
 
   var backend = null;
+
+  /** The same API as DB, on one backend (used for another shop on this device). */
+  function api(b) {
+    return {
+      kind: function () { return b.kind; },
+      getAll: function (s) { return b.getAll(s); },
+      get: function (s, k) { return b.get(s, k); },
+      put: function (s, v) { return b.put(s, v); },
+      putMany: function (s, vs) { return b.putMany(s, vs); },
+      delete: function (s, k) { return b.delete(s, k); },
+      range: function (s, i, lo, hi) { return b.range(s, i, lo, hi); },
+      getKV: function (key, fallback) { return b.get('kv', key).then(function (r) { return r ? r.value : fallback; }); },
+      setKV: function (key, value) { return b.put('kv', { key: key, value: value }); }
+    };
+  }
 
   var DB = {
     STORES: Object.keys(STORES),
@@ -3812,6 +3842,19 @@ var qrcode = function() {
           } catch (e) { done(''); }
         });
       }));
+    },
+    /**
+     * Opens another shop's data on this device (same API as DB), or resolves null when that shop
+     * has no data here. Uses the same kind of storage as the open shop.
+     */
+    openOther: function (id) {
+      if (typeof id !== 'string' || id === current || !shopList.some(function (x) { return x.id === id; })) return Promise.resolve(null);
+      var suffix = id ? '-' + id : '';
+      if (backend && backend.kind === 'localstorage') {
+        try { if (!localStorage.getItem('ffpos' + suffix + ':kv')) return Promise.resolve(null); } catch (e) { return Promise.resolve(null); }
+        return Promise.resolve(api(new LsBackend(suffix)));
+      }
+      return openIdb('fastfood-pos' + suffix, true).then(api, function () { return null; });
     },
     /** Removes a shop (not the open one) and all its data from this device. */
     remove: function (id) {
@@ -4817,6 +4860,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       var licMode = window.Licence ? Licence.info().mode : 'ok';
       if (licMode !== 'none' && !setupDone && App.products.length === 0) firstRun();
       App.updateLicenceStatus();
+      if (window.Combo) Combo.init();
       if (window.Licence) Licence.start();
       if (DB.kind() === 'localstorage') App.toast('Limited browser storage in use. Take a backup regularly.', 'warn');
     }).catch(function (err) {
@@ -4861,7 +4905,8 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     });
   };
 
-  function request(code) {
+  function request(code, st) {
+    st = st || L.state;
     var ctrl = window.AbortController ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 12000) : null;
     return fetch(API, {
@@ -4870,9 +4915,9 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       headers: { 'Content-Type': 'text/plain' },
       body: JSON.stringify({
         code: code,
-        deviceId: L.state.deviceId,
+        deviceId: st.deviceId,
         platform: window.desktopApp ? 'windows' : (App.touch ? 'tablet' : 'browser'),
-        shopName: App.settings.shopName
+        shopName: st === L.state ? App.settings.shopName : (st.shopName || '')
       }),
       cache: 'no-store',
       signal: ctrl ? ctrl.signal : undefined
@@ -4894,32 +4939,49 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     return request(useCode).then(function (res) {
       if (!res || !res.ok) throw new Error('Bad response');
       if (code && res.status === 'invalid') return { result: res };
-      var now = Date.now();
-      L.state = Object.assign({}, L.state, {
-        code: res.code || useCode,
-        // the server answers "blocked" + reason "desktop" when the licence does not include the Windows app
-        status: res.reason === 'desktop' ? 'desktop' : res.status,
-        shopName: res.shopName || '',
-        paidUntil: res.paidUntil || '',
-        desktop: typeof res.desktop === 'boolean' ? res.desktop : null,
-        vendor: res.vendor || L.state.vendor || null,
-        // owner dashboard (see sync.js)
-        sync: !!res.sync,
-        ownerRev: Number(res.ownerRev) || 0,
-        syncMinutes: Number(res.syncMinutes) || 60,
-        // menu set up for this shop in the admin panel (fetched with L.fetchMenu)
-        menu: res.menu && Number(res.menu.count) > 0 ? { rev: Number(res.menu.rev) || 0, count: Number(res.menu.count) } : null,
-        lastVerifiedAt: now
-      });
+      L.state = fromReply(L.state, res, useCode);
       return save().then(function () {
         changed(before);
         if (!code && App.menuCheck) App.menuCheck();
+        if (window.Combo) Combo.init();
         return { result: res };
       });
     }).catch(function (e) {
       return { offline: true, error: e };
     });
   };
+
+  /** Another shop's licence on this device (combined billing): its state updated, or null when offline. */
+  L.checkOther = function (st) {
+    if (!st || !st.code) return Promise.resolve(null);
+    return request(st.code, st).then(function (res) {
+      if (!res || !res.ok) throw new Error('Bad response');
+      return fromReply(st, res, st.code);
+    }).catch(function () { return null; });
+  };
+
+  /** Licence state from a server reply. */
+  function fromReply(old, res, useCode) {
+    var now = Date.now();
+    return Object.assign({}, old, {
+      code: res.code || useCode,
+      // the server answers "blocked" + reason "desktop" when the licence does not include the Windows app
+      status: res.reason === 'desktop' ? 'desktop' : res.status,
+      shopName: res.shopName || '',
+      paidUntil: res.paidUntil || '',
+      desktop: typeof res.desktop === 'boolean' ? res.desktop : null,
+      vendor: res.vendor || old.vendor || null,
+      // owner dashboard (see sync.js)
+      sync: !!res.sync,
+      ownerRev: Number(res.ownerRev) || 0,
+      syncMinutes: Number(res.syncMinutes) || 60,
+      // menu set up for this shop in the admin panel (fetched with L.fetchMenu)
+      menu: res.menu && Number(res.menu.count) > 0 ? { rev: Number(res.menu.rev) || 0, count: Number(res.menu.count) } : null,
+      // combined billing with another shop of the same client (see combo.js)
+      together: res.together && res.together.code ? { code: String(res.together.code), main: !!res.together.main, shopName: String(res.together.shopName || '') } : null,
+      lastVerifiedAt: now
+    });
+  }
 
   /** The menu set up for this shop by the seller: resolves { rev, products }. */
   L.fetchMenu = function () {
@@ -4961,8 +5023,8 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   };
 
   /** Current licence situation: mode = none | ok | warn | locked (+ reason). */
-  L.info = function () {
-    var s = L.state || {};
+  L.info = function (other) {
+    var s = other || L.state || {};
     if (!s.code) return { mode: 'none' };
     var today = App.dateKey();
     var daysLeft = s.paidUntil ? Math.round((App.parseDateKey(s.paidUntil) - App.parseDateKey(today)) / 864e5) : null;
@@ -5172,28 +5234,41 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     return '<div class="r-row ' + (cls || '') + '"><span>' + label + '</span><span>' + value + '</span></div>';
   }
 
+  /**
+   * A part of a combined bill (combo.js) prints the whole bill, as the customer got it,
+   * with the part's current status and payment.
+   */
+  function whole(o) {
+    if (!o || !o.combo || !o.combo.full) return o;
+    return Object.assign({}, o.combo.full, { status: o.status, payment: o.payment, paidAt: o.paidAt, cancelledAt: o.cancelledAt });
+  }
+  /** Shop name, address and bill number prefix: of the combined bill, or of this shop. */
+  function headOf(o) { return o.head || App.settings; }
+
   /** Receipt HTML for an order. */
   function receiptHtml(o, opts) {
     opts = opts || {};
-    var s = App.settings;
+    o = whole(o);
+    var s = App.settings, hd = headOf(o);
+    var pre = hd.billPrefix || '';
     var m = function (n) { return esc(App.money(n)); };
     var h = '<div class="receipt w-' + esc(s.paperWidth) + '">';
     h += '<div class="r-center">';
-    h += '<div class="r-shop">' + esc(s.shopName) + '</div>';
-    if (s.tagline) h += '<div class="r-small">' + esc(s.tagline) + '</div>';
-    if (s.address) h += '<div class="r-small">' + esc(s.address).replace(/\n/g, '<br>') + '</div>';
-    if (s.phone) h += '<div class="r-small">Ph: ' + esc(s.phone) + '</div>';
-    if (s.gstin) h += '<div class="r-small">GSTIN: ' + esc(s.gstin) + '</div>';
+    h += '<div class="r-shop">' + esc(hd.shopName) + '</div>';
+    if (hd.tagline) h += '<div class="r-small">' + esc(hd.tagline) + '</div>';
+    if (hd.address) h += '<div class="r-small">' + esc(hd.address).replace(/\n/g, '<br>') + '</div>';
+    if (hd.phone) h += '<div class="r-small">Ph: ' + esc(hd.phone) + '</div>';
+    if (hd.gstin) h += '<div class="r-small">GSTIN: ' + esc(hd.gstin) + '</div>';
     h += '</div>';
 
     if (o.status === 'cancelled') h += '<div class="r-center r-cancel">*** CANCELLED ***</div>';
     if (opts.copy) h += '<div class="r-center r-small">(' + esc(opts.copy) + ')</div>';
 
     if (s.printTokenBig) {
-      h += '<div class="r-token"><span>BILL NO.</span><b>' + esc((s.billPrefix || '') + o.billNo) + '</b></div>';
+      h += '<div class="r-token"><span>BILL NO.</span><b>' + esc(pre + o.billNo) + '</b></div>';
     }
     h += '<div class="r-hr"></div>';
-    h += line('Bill No: ' + esc(s.billPrefix || '') + esc(o.billNo), esc(o.orderType || ''));
+    h += line('Bill No: ' + esc(pre) + esc(o.billNo), esc(o.orderType || ''));
     h += line(esc(App.fmtDate(o.createdAt)), esc(App.fmtTime(o.createdAt)));
     if (o.customerName || o.customerPhone) h += line('Customer', esc([o.customerName, o.customerPhone].filter(Boolean).join(' · ')));
     h += '<div class="r-hr"></div>';
@@ -5234,7 +5309,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       if (svg) h += '<div class="r-qr">' + svg + '<div class="r-small">Scan to pay ' + m(o.total) + ' · ' + esc(s.upiId) + '</div></div>';
     }
 
-    if (s.footer) h += '<div class="r-center r-foot">' + esc(s.footer) + '</div>';
+    if (hd.footer) h += '<div class="r-center r-foot">' + esc(hd.footer) + '</div>';
     h += '</div>';
     return h;
   }
@@ -5242,17 +5317,32 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   /** Kitchen order ticket (KOT): what to make and how much. No prices. */
   function kotHtml(o, opts) {
     opts = opts || {};
-    var s = App.settings;
+    o = whole(o);
+    var s = App.settings, pre = headOf(o).billPrefix || '';
     var h = '<div class="receipt kot w-' + esc(s.paperWidth) + '">';
     h += '<div class="r-center k-title">KOT</div>';
     if (o.status === 'cancelled') h += '<div class="r-center r-cancel">*** CANCELLED ***</div>';
     if (opts.copy) h += '<div class="r-center r-small">(' + esc(opts.copy) + ')</div>';
-    h += '<div class="r-token"><span>BILL NO.</span><b>' + esc((s.billPrefix || '') + o.billNo) + '</b></div>';
+    h += '<div class="r-token"><span>BILL NO.</span><b>' + esc(pre + o.billNo) + '</b></div>';
     h += line(esc(o.orderType || ''), esc(App.fmtDate(o.createdAt)) + ' ' + esc(App.fmtTime(o.createdAt)));
     if (o.customerName) h += line('Customer', esc(o.customerName));
     h += '<div class="r-hr"></div>';
     h += '<table class="r-items k-items"><thead><tr><th class="l">Item</th><th>Qty</th></tr></thead><tbody>';
+    // combined bill: the items of each shop under its name, for each shop's kitchen
+    var groups = [], byShop = {};
     o.items.forEach(function (it) {
+      var k = it.shopName || '';
+      if (!byShop[k]) { byShop[k] = []; groups.push(k); }
+      byShop[k].push(it);
+    });
+    var items = [];
+    groups.forEach(function (k) { items = items.concat(byShop[k]); });
+    var lastShop = null;
+    items.forEach(function (it) {
+      if (groups.length > 1 && it.shopName !== lastShop) {
+        lastShop = it.shopName;
+        h += '<tr><td class="l k-shop" colspan="2">' + esc(lastShop || '') + '</td></tr>';
+      }
       h += '<tr><td class="l">' + esc(it.name) + (it.note ? '<div class="k-note">(' + esc(it.note) + ')</div>' : '') + '</td>' +
         '<td>' + esc(Pricing.lineQty(it)) + '</td></tr>';
     });
@@ -5356,7 +5446,12 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   var esc = App.esc, $ = App.$, $$ = App.$$;
 
   var cart = emptyCart();
-  var ui = { cat: 'All', q: '', lastOrder: null };
+  var ui = { cat: 'All', q: '', lastOrder: null, shop: 'all' };
+
+  // combined billing (combo.js): the other shop's items are in this screen too, with marked ids
+  function combo() { return !!(window.Combo && Combo.active()); }
+  function prod(id) { return window.Combo ? Combo.product(id) : App.productById(id); }
+  function shopLabel(id) { return Combo.isOther(id) ? Combo.otherName() : Combo.mainName(); }
   var root = null;
 
   function emptyCart() {
@@ -5452,6 +5547,10 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   // ------------------------------------------------------------------ render
   function render(el) {
     root = el;
+    if (window.Combo && Combo.mainTab) return Combo.renderNotice(el);
+    if (combo()) {
+      Combo.reloadProducts().then(function (changed) { if (changed && root === el) { renderCats(); renderGrid(); renderCart(); } });
+    }
     el.innerHTML =
       '<div class="billing">' +
         '<section class="menu">' +
@@ -5460,6 +5559,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
             '<button class="btn" id="b-held" title="Held bills (F8)">' + Icons.svg('pause') + 'Held bills <span class="count" id="b-held-n">' + App.held.length + '</span></button>' +
             '<button class="btn" id="b-last" title="Print the last saved bill again">' + Icons.svg('reprint') + 'Reprint last</button>' +
           '</div>' +
+          (combo() ? '<div class="tabs shop-tabs-row" id="b-shops" role="tablist"></div>' : '') +
           '<div class="tabs" id="b-cats" role="tablist"></div>' +
           '<div class="grid" id="b-grid"></div>' +
         '</section>' +
@@ -5486,6 +5586,12 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       if (t.dataset.addProduct) return App.go('products');
       pick(t.dataset.id);
     });
+    if (combo()) $('#b-shops', el).addEventListener('click', function (e) {
+      var c = e.target.closest('[data-shop]');
+      if (!c) return;
+      ui.shop = c.dataset.shop;
+      renderCats(); renderGrid();
+    });
     $('#b-cats', el).addEventListener('click', function (e) {
       var c = e.target.closest('[data-cat]');
       if (!c) return;
@@ -5498,17 +5604,39 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     renderCart();
   }
 
+  /** Items of the shop(s) shown: this shop, and in combined billing the other shop too. */
+  function shownProducts() {
+    if (!combo()) return App.sortedProducts();
+    if (ui.shop === 'main') return App.sortedProducts();
+    if (ui.shop === 'other') return Combo.products();
+    return App.sortedProducts().concat(Combo.products());
+  }
+
   function visibleProducts() {
     var q = ui.q.trim().toLowerCase();
-    return App.sortedProducts().filter(function (p) {
+    // a search looks in both shops
+    var list = combo() && q ? App.sortedProducts().concat(Combo.products()) : shownProducts();
+    return list.filter(function (p) {
       if (p.active === false) return false;
       if (q) return (p.name + ' ' + (p.category || '') + ' ' + (p.code || '')).toLowerCase().indexOf(q) >= 0;
       return ui.cat === 'All' || p.category === ui.cat;
     });
   }
 
+  function categories() {
+    var seen = {};
+    shownProducts().forEach(function (p) { if (p.category && p.active !== false) seen[p.category] = 1; });
+    return Object.keys(seen).sort();
+  }
+
   function renderCats() {
-    var cats = App.categories();
+    var sb = $('#b-shops', root);
+    if (sb) {
+      sb.innerHTML = [['all', 'Both shops'], ['main', Combo.mainName()], ['other', Combo.otherName()]].map(function (x) {
+        return '<button class="tab ' + (x[0] === ui.shop ? 'on' : '') + '" role="tab" data-shop="' + x[0] + '">' + esc(x[1]) + '</button>';
+      }).join('');
+    }
+    var cats = combo() ? categories() : App.categories();
     if (ui.cat !== 'All' && cats.indexOf(ui.cat) < 0) ui.cat = 'All';
     $('#b-cats', root).innerHTML = ['All'].concat(cats).map(function (c) {
       return '<button class="tab ' + (c === ui.cat ? 'on' : '') + '" role="tab" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
@@ -5527,6 +5655,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       (photos ? App.photoHtml(p, 'tile-ph') : '') +
       (p.code ? '<span class="tile-code">' + esc(p.code) + '</span>' : '') +
       '<span class="tile-name">' + esc(p.name) + '</span>' +
+      (combo() && ui.shop === 'all' ? '<span class="tile-shop">' + esc(shopLabel(p.id)) + '</span>' : '') +
       '<span class="tile-foot"><span class="tile-price">' + esc(App.money(p.price, { auto: true })) + '</span><span class="tile-unit">/ ' + esc(Pricing.perLabel(p)) + '</span></span>' +
       '<span class="tile-count" data-count hidden></span>' + badge +
     '</button>';
@@ -5535,7 +5664,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   function renderGrid() {
     var list = visibleProducts();
     var html = list.map(tileHtml).join('');
-    if (!App.products.length) {
+    if (!App.products.length && !combo()) {
       html = '<button class="tile tile-add" data-add-product="1"><span class="tile-name">No items in the menu</span><span class="tile-foot"><span class="tile-unit">Open Products to add items</span></span></button>';
     } else if (!list.length) {
       html = '<div class="empty small">No item found for "' + esc(ui.q || ui.cat) + '".</div>';
@@ -5553,7 +5682,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   function renderGridBadges() {
     if (!root) return;
     $$('#b-grid .tile[data-id]', root).forEach(function (t) {
-      var p = App.productById(t.dataset.id);
+      var p = prod(t.dataset.id);
       var q = qtyInCart(t.dataset.id);
       var b = t.querySelector('[data-count]');
       t.classList.toggle('in-cart', q > 0);
@@ -5585,9 +5714,9 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       }
       return '<div class="line ' + (it.lineId === flashId ? 'flash' : '') + '" data-line="' + esc(it.lineId) + '">' +
         '<button class="line-main" data-edit title="Change quantity">' +
-          (App.settings.showPhotos !== false ? App.photoHtml(App.productById(it.productId) || { name: it.name }, 'line-ph') : '') +
+          (App.settings.showPhotos !== false ? App.photoHtml(prod(it.productId) || { name: it.name }, 'line-ph') : '') +
           '<span class="line-text"><span class="line-name">' + esc(it.name) + '</span>' +
-          '<span class="line-meta">@ ' + esc(App.money(it.price, { auto: true })) + ' / ' + esc(Pricing.perLabel(it)) +
+          '<span class="line-meta">' + (combo() ? '<span class="line-shop">' + esc(shopLabel(it.productId)) + '</span> ' : '') + '@ ' + esc(App.money(it.price, { auto: true })) + ' / ' + esc(Pricing.perLabel(it)) +
             (it.note ? ', ' + esc(it.note) : '') + '</span></span>' +
         '</button>' +
         qtyCtl +
@@ -5670,7 +5799,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
 
   // ------------------------------------------------------------------ picking items
   function pick(id) {
-    var p = App.productById(id);
+    var p = prod(id);
     if (!p) return;
     if (p.type === 'count' && App.settings.quickAddCount) {
       addToCart(p, 1);
@@ -5678,7 +5807,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   }
 
   function editLine(it) {
-    var p = App.productById(it.productId) || { id: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price };
+    var p = prod(it.productId) || { id: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price };
     // keep the price the line was added with
     p = Object.assign({}, p, { price: it.price, per: it.per, unit: it.unit, type: it.type });
     qtyModal(p, it);
@@ -5709,7 +5838,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     var body =
       '<div class="qm">' +
         '<div class="qm-head" style="--tile:' + App.safeColor(p.color) + '">' +
-          (App.settings.showPhotos !== false ? App.photoHtml(App.productById(p.id) || p, 'qm-ph') : '') +
+          (App.settings.showPhotos !== false ? App.photoHtml(prod(p.id) || p, 'qm-ph') : '') +
           '<div><div class="qm-name">' + esc(p.name) + '</div><div class="muted">Rate ' + esc(App.priceTag(p)) +
             (measured && Pricing.baseOf(p) !== 100 ? ' (' + esc(App.money(Pricing.amountFor(p, 100))) + ' per 100 ' + small + ')' : '') + '</div></div>' +
         '</div>' +
@@ -6132,6 +6261,8 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
 
   function saveOrder(st, t) {
     var s = App.settings;
+    var others = cart.items.some(function (it) { return window.Combo && Combo.isOther(it.productId); });
+    if (others && !combo()) return Promise.reject(new Error('this bill has items of the other shop, but combined billing is off. Remove those items or turn combined billing on in Settings, Shop details.'));
     return App.nextBillNo().then(function (counter) {
       var now = Date.now();
       var cash = st.method === 'cash';
@@ -6157,11 +6288,15 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         customerName: cart.customerName, customerPhone: cart.customerPhone,
         orderType: cart.orderType, note: cart.note
       };
-      return DB.put('orders', order).then(function () {
-        return App.adjustStock(order.items, -1);
-      }).then(function () {
+      var saved = others
+        ? Combo.saveBill(order)
+        : DB.put('orders', order).then(function () { return App.adjustStock(order.items, -1); }).then(function () { return order; });
+      return saved.then(function (o2) {
+        order = o2;
         ui.lastOrder = order;
-        DB.setKV('lastOrderId', order.id);
+        // a combined bill with only the other shop's items is not in this shop's orders
+        if (!order.combo || order.combo.id === order.id) DB.setKV('lastOrderId', order.id);
+        else { DB.setKV('lastOrderId', ''); DB.setKV('lastComboBill', order); }
         clearCart();
         if (root) { $('.billing', root).classList.remove('show-cart'); renderGrid(); }
         App.updateStatus();
@@ -6172,7 +6307,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
 
   function reprintLast() {
     var p = ui.lastOrder ? Promise.resolve(ui.lastOrder)
-      : DB.getKV('lastOrderId', null).then(function (id) { return id ? DB.get('orders', id) : null; });
+      : DB.getKV('lastOrderId', null).then(function (id) { return id ? DB.get('orders', id) : DB.getKV('lastComboBill', null); });
     p.then(function (o) {
       if (!o) { App.toast('No saved bill to reprint.'); return; }
       ui.lastOrder = o;
@@ -6709,7 +6844,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           '<td>' + esc(o.customerName || '') + '</td>' +
           '<td>' + esc((o.payment || '').toUpperCase()) + '</td>' +
           '<td class="num"><b>' + esc(App.money(o.total)) + '</b></td>' +
-          '<td>' + statusBadge(o) + '</td>' +
+          '<td>' + statusBadge(o) + (o.combo ? ' <span class="badge">Combined</span>' : '') + '</td>' +
         '</tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -6722,7 +6857,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     App.modal({
       title: 'Bill No. ' + (App.settings.billPrefix || '') + o.billNo + '  (' + App.fmtDateTime(o.createdAt) + ')',
       size: 'md',
-      body: '<div class="receipt-preview">' + Receipt.html(o) + '</div>',
+      body: (window.Combo ? Combo.noteHtml(o) : '') + '<div class="receipt-preview">' + Receipt.html(o) + '</div>',
       footer: App.ownerMode ? '<span class="spacer"></span><button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print copy</button>' :
         (o.status !== 'cancelled' ? '<button class="btn btn-danger-ghost" data-cancel>Cancel bill</button>' : '') +
         '<span class="spacer"></span>' +
@@ -6755,8 +6890,13 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         el.addEventListener('click', function (e) {
           var m = e.target.closest('[data-m]');
           if (!m) return;
-          o.status = 'paid'; o.payment = m.dataset.m; o.paidAt = Date.now();
+          var paidAt = Date.now();
+          var pay = function (x) { x.status = 'paid'; x.payment = m.dataset.m; x.paidAt = paidAt; };
+          pay(o);
           DB.put('orders', o).then(function () {
+            // combined bill: the other shop's part is paid too
+            return o.combo && window.Combo ? Combo.updateOthers(o, pay) : null;
+          }).catch(function (err) { App.toast(err.message, 'warn'); }).then(function () {
             h2.close(); h.close(); draw(); App.updateStatus();
             App.toast('Payment received for bill ' + o.billNo + ' (' + m.dataset.m.toUpperCase() + ')', 'ok');
           });
@@ -6768,10 +6908,16 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   function cancelOrder(o, h) {
     App.requirePin('Enter the owner PIN to cancel a bill.').then(function (ok) {
       if (!ok) return;
-      App.confirm('Cancel bill ' + o.billNo + ' for ' + App.money(o.total) + '? It will be excluded from sales and the stock will be added back.', { ok: 'Cancel bill', danger: true, title: 'Cancel bill' }).then(function (yes) {
+      var amt = o.combo && o.combo.full ? o.combo.full.total : o.total;
+      App.confirm('Cancel bill ' + o.billNo + ' for ' + App.money(amt) + '? It will be excluded from sales and the stock will be added back.' + (o.combo ? ' This is a combined bill: it is cancelled in both shops.' : ''), { ok: 'Cancel bill', danger: true, title: 'Cancel bill' }).then(function (yes) {
         if (!yes) return;
-        o.status = 'cancelled'; o.cancelledAt = Date.now();
+        var at = Date.now();
+        var cancel = function (x) { x.status = 'cancelled'; x.cancelledAt = at; };
+        cancel(o);
         DB.put('orders', o).then(function () { return App.adjustStock(o.items, +1); }).then(function () {
+          // combined bill: the other shop's part is cancelled too
+          return o.combo && window.Combo ? Combo.updateOthers(o, cancel, +1) : null;
+        }).catch(function (err) { App.toast(err.message, 'warn'); }).then(function () {
           h.close(); draw(); App.updateStatus(); App.toast('Bill ' + o.billNo + ' cancelled');
         });
       });
@@ -7330,7 +7476,8 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         text('phone', 'Phone') +
         text('address', 'Address', { area: true, span: true }) +
         text('gstin', 'GSTIN') +
-        text('footer', 'Message at the end of the bill')) +
+        text('footer', 'Message at the end of the bill') +
+        '<div class="span-2 combo-box" id="s-combo" hidden></div>') +
 
       section('billing', 'Billing', '',
         text('quickWeights', 'Weight buttons (grams)', { span: true, help: 'Shown in the quantity window for items sold by weight. Separate with commas.' }) +
@@ -7389,6 +7536,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     });
     if (desk) fillPrinters();
     if (window.Licence) Licence.renderSettings($('#s-lic', el));
+    if (window.Combo) Combo.renderSettings($('#s-combo', el));
     el.addEventListener('change', onChange);
     $('#s-test', el).addEventListener('click', testPrint);
     $('#s-test-kot', el).addEventListener('click', function () { Receipt.printKot(demoBill(), { copy: 'Test print' }); });
@@ -7645,19 +7793,20 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   }
   function monthEnd(m) { var p = m.split('-'); return App.dateKey(new Date(+p[0], +p[1], 0)); }
 
-  /** Bills and expenses of days from..to (date keys). */
-  function daysData(from, to) {
+  /** Bills and expenses of days from..to (date keys). db: another shop's data (combined billing). */
+  function daysData(from, to, db) {
+    db = db || DB;
     return Promise.all([
-      DB.range('orders', 'createdAt', App.startOfDay(from), App.endOfDay(to)),
-      DB.range('expenses', 'date', from, to)
+      db.range('orders', 'createdAt', App.startOfDay(from), App.endOfDay(to)),
+      db.range('expenses', 'date', from, to)
     ]).then(function (r) { return { orders: r[0], expenses: r[1] }; });
   }
 
   /** Months that hold data, the last 13 months (first time this device sends). */
-  function allMonths(today) {
+  function allMonths(today, db) {
     var d = App.parseDateKey(today); d.setDate(1); d.setMonth(d.getMonth() - 12);
     var from = App.dateKey(d), seen = {};
-    return daysData(from, App.addDays(today, -1)).then(function (x) {
+    return daysData(from, App.addDays(today, -1), db).then(function (x) {
       x.orders.forEach(function (o) { seen[(o.day || App.dateKey(o.createdAt)).slice(0, 7)] = 1; });
       x.expenses.forEach(function (e) { seen[e.date.slice(0, 7)] = 1; });
       return Object.keys(seen).sort();
@@ -7814,6 +7963,74 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     });
   };
 
+  // ---------------------------------------------------------------- the other shop (combined billing)
+  /** Marks a day of another shop's data as changed, so it is sent again. */
+  S.markOther = function (db, day) {
+    if (!db || !/^\d{4}-\d{2}-\d{2}$/.test(String(day || ''))) return Promise.resolve();
+    return db.getKV(KEY, null).then(function (s) {
+      var st = Object.assign(blank(), s || {});
+      if (st.dirty[day]) return;
+      st.dirty[day] = 1;
+      return db.setKV(KEY, st);
+    });
+  };
+
+  var otherRunning = false;
+  /**
+   * Sends another shop's bills and expenses from this screen, for combined billing, where that
+   * shop's own tab may not be opened for days. Its items and the owner's item changes are left
+   * to that shop's own tab.
+   */
+  S.runOther = function (db, lic) {
+    var li = lic && Licence.info(lic).mode;
+    if (!db || !lic || !lic.sync || !lic.code || li === 'locked' || li === 'none' || otherRunning || !navigator.onLine) return Promise.resolve({ skipped: true });
+    otherRunning = true;
+    var st, today = App.dateKey(), sentDirty = {}, months, live, liveHash;
+    return db.getKV(KEY, null).then(function (s) {
+      st = Object.assign(blank(), s || {});
+      Object.keys(st.dirty).forEach(function (d) { sentDirty[d] = 1; });
+      if (st.liveDate && st.liveDate !== today) sentDirty[st.liveDate] = 1;
+      var m = {};
+      Object.keys(sentDirty).forEach(function (d) { if (d < today) m[d.slice(0, 7)] = 1; });
+      return (st.initDone ? Promise.resolve([]) : allMonths(today, db)).then(function (all) {
+        all.forEach(function (x) { m[x] = 1; });
+        months = Object.keys(m).sort();
+        return daysData(today, today, db);
+      });
+    }).then(function (t) {
+      live = { date: today, orders: t.orders, expenses: t.expenses };
+      liveHash = hash(JSON.stringify(live));
+      var needLive = liveHash !== st.liveHash || st.liveDate !== today;
+      if (!needLive && !months.length) return { nothing: true };
+      var base = { code: lic.code, deviceId: lic.deviceId };
+      if (st.ownerRev >= 0) base.ownerRev = st.ownerRev;
+      return (needLive ? post(Object.assign({ live: live }, base)) : Promise.resolve()).then(function () {
+        if (needLive) { st.liveHash = liveHash; st.liveDate = today; }
+        return months.reduce(function (chain, mo) {
+          return chain.then(function () {
+            var to = monthEnd(mo);
+            if (to >= today) to = App.addDays(today, -1);
+            return daysData(mo + '-01', to, db).then(function (x) {
+              return post(Object.assign({ months: [{ month: mo, orders: x.orders, expenses: x.expenses }] }, base));
+            });
+          });
+        }, Promise.resolve());
+      }).then(function () {
+        Object.keys(sentDirty).forEach(function (d) { delete st.dirty[d]; });
+        st.initDone = true;
+        st.lastSentAt = Date.now();
+        st.lastError = '';
+        return { sent: true };
+      });
+    }).catch(function (e) {
+      if (st) st.lastError = (e && e.name === 'AbortError') ? 'No reply from the server' : String((e && e.message) || e);
+      return { error: st ? st.lastError : String(e) };
+    }).then(function (r) {
+      otherRunning = false;
+      return (st ? db.setKV(KEY, st) : Promise.resolve()).then(function () { return r; });
+    });
+  };
+
   // ---------------------------------------------------------------- settings
   S.renderStatus = function (box) {
     if (!box) return;
@@ -7846,13 +8063,326 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         var every = (Licence.state.syncMinutes || 60) * 60e3;
         if (Date.now() - (S.state.lastTryAt || 0) >= every || S.state.lastTryAt > Date.now()) S.run(false);
       }
-      setTimeout(due, 20000);
-      setInterval(due, 60000);
+      // combined billing: the other shop's bills go out on the same timer
+      function dueOther() {
+        var c = window.Combo && Combo.partner;
+        if (!c || !navigator.onLine) return;
+        var every = (c.lic.syncMinutes || 60) * 60e3;
+        if (Date.now() - (c.lastSyncTry || 0) >= every) { c.lastSyncTry = Date.now(); S.runOther(c.db, c.lic); }
+      }
+      setTimeout(function () { due(); dueOther(); }, 20000);
+      setInterval(function () { due(); dueOther(); }, 60000);
       window.addEventListener('online', function () { if (S.state.lastError) setTimeout(function () { S.run(false); }, 5000); });
     });
   };
 
   window.Sync = S;
+})();
+
+</script>
+  <script>
+/*
+ * Combined billing: two shops of one client billed on one screen.
+ *
+ * Only for licences linked in the admin panel ("Bill together with"), and only when both shops are
+ * on this device (Switch shop). Bills are made in the main shop's tab with the items of both shops:
+ * one cart, one bill number, one KOT and one customer bill. On saving, the bill is split: the main
+ * shop's items are saved in the main shop, the other shop's items in the other shop, so each shop
+ * keeps its own orders, reports and owner dashboard. Cancelling or receiving payment for a combined
+ * bill changes both parts.
+ */
+(function () {
+  'use strict';
+  var esc = App.esc;
+  var X = 'x~'; // item ids of the other shop in this screen's cart
+  var RECHECK_MS = 6 * 3600e3;
+
+  var C = {
+    partner: null, // main tab: { id, db, lic, name, products, locked }
+    mainTab: null, // other tab: { id, name } of the main shop's tab
+    missing: false, // linked shop not found on this device
+    conf: { off: false, header: '' }
+  };
+  var sig = '';
+
+  function norm(c) {
+    var s = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return s.indexOf('FFP') === 0 ? s.slice(3) : s;
+  }
+  function together() { return (window.Licence && Licence.state && Licence.state.together) || null; }
+  function lockedLic(lic) { var m = Licence.info(lic || {}).mode; return m === 'locked' || m === 'none'; }
+
+  C.isOther = function (id) { return String(id || '').indexOf(X) === 0; };
+  C.strip = function (id) { return C.isOther(id) ? String(id).slice(X.length) : id; };
+
+  /** Main tab, combined billing on: bills take the items of both shops. */
+  C.active = function () {
+    return !!(C.partner && !C.conf.off && !C.partner.locked && window.Licence && !Licence.locked());
+  };
+  C.mainName = function () { return (Licence.state && Licence.state.shopName) || App.settings.shopName || 'This shop'; };
+  C.otherName = function () { return C.partner ? C.partner.name : ''; };
+  C.defaultHeader = function () { return C.mainName() + ' & ' + (C.otherName() || (together() || {}).shopName || ''); };
+  C.header = function () { return (C.conf.header || '').trim() || C.defaultHeader(); };
+
+  /** The other shop's items, with ids marked for this screen. */
+  function markProducts(list) {
+    return App.sortedProducts(list || []).map(function (p) { return Object.assign({}, p, { id: X + p.id, otherShop: true }); });
+  }
+  C.products = function () { return C.active() ? C.partner.products : []; };
+  C.product = function (id) {
+    if (!C.isOther(id)) return App.productById(id);
+    return C.partner ? C.partner.products.find(function (p) { return p.id === id; }) : undefined;
+  };
+
+  /** Reads the other shop's items again (they may be changed in its own tab). Resolves true if changed. */
+  C.reloadProducts = function () {
+    var p = C.partner;
+    if (!p) return Promise.resolve(false);
+    return p.db.getAll('products').then(function (list) {
+      var before = JSON.stringify(p.raw || []), now = JSON.stringify(list || []);
+      if (before === now) return false;
+      p.raw = list || [];
+      p.products = markProducts(p.raw);
+      return true;
+    }).catch(function () { return false; });
+  };
+
+  function reset() { C.partner = null; C.mainTab = null; C.missing = false; }
+
+  function signature() {
+    return JSON.stringify([C.active(), C.partner && C.partner.id, C.partner && C.partner.products.length, C.mainTab && C.mainTab.id, C.conf.off]);
+  }
+
+  function refreshViews() {
+    var s = signature();
+    if (s === sig) return;
+    sig = s;
+    if ((App.current === 'billing' || App.current === 'settings') && !App.topModal()) App.refresh();
+  }
+
+  /** Works out the combined billing mode. Called at start and after every licence check. */
+  C.init = function () {
+    var t = together();
+    if (App.ownerMode || !t || !DB.shops || !DB.shops.openOther) { reset(); refreshViews(); return Promise.resolve(); }
+    return DB.shops.otherCodes().then(function (list) {
+      var hit = list.find(function (x) { return x.code && norm(x.code) === norm(t.code); });
+      if (!hit) { reset(); C.missing = true; return; }
+      C.missing = false;
+      return t.main ? loadPartner(hit) : loadMain(hit);
+    }).catch(function (e) { console.error(e); reset(); }).then(refreshViews);
+  };
+
+  function loadPartner(hit) {
+    var keep = C.partner && C.partner.id === hit.id ? C.partner.db : null;
+    return Promise.all([keep ? Promise.resolve(keep) : DB.shops.openOther(hit.id), DB.getKV('combo', null)]).then(function (r) {
+      var db = r[0];
+      C.conf = Object.assign({ off: false, header: '' }, r[1] || {});
+      C.mainTab = null;
+      if (!db) { C.partner = null; C.missing = true; return; }
+      return Promise.all([db.getKV('licence', null), db.getAll('products')]).then(function (x) {
+        var lic = x[0] || {};
+        var old = C.partner && C.partner.id === hit.id ? C.partner : null;
+        C.partner = {
+          id: hit.id, db: db, lic: lic, raw: x[1] || [], products: markProducts(x[1]),
+          name: lic.shopName || (together() || {}).shopName || hit.name || 'Other shop',
+          locked: lockedLic(lic), lastSyncTry: old ? old.lastSyncTry : 0
+        };
+        // the other shop's licence is checked from here too, as its own tab may stay closed
+        if (Date.now() - (Number(lic.lastVerifiedAt) || 0) > RECHECK_MS && navigator.onLine !== false) {
+          return Licence.checkOther(lic).then(function (nl) {
+            if (!nl || !C.partner || C.partner.db !== db) return;
+            C.partner.lic = nl;
+            C.partner.locked = lockedLic(nl);
+            if (nl.shopName) C.partner.name = nl.shopName;
+            return db.setKV('licence', nl);
+          });
+        }
+      });
+    });
+  }
+
+  function loadMain(hit) {
+    C.partner = null;
+    return DB.shops.openOther(hit.id).then(function (db) {
+      if (!db) { C.mainTab = null; C.missing = true; return; }
+      return Promise.all([db.getKV('combo', null), db.getKV('licence', null)]).then(function (r) {
+        C.conf = Object.assign({ off: false, header: '' }, r[0] || {});
+        var lic = r[1] || {};
+        C.mainTab = C.conf.off || lockedLic(lic) ? null : { id: hit.id, name: lic.shopName || hit.name || 'the main shop' };
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------- saving a bill
+  function round2(n) { return Pricing.round2(n); }
+  function sum(list, f) { return list.reduce(function (a, x) { return a + (f ? f(x) : x); }, 0); }
+
+  /** Shares of one amount in proportion to the parts' subtotals; the last part takes the rounding rest. */
+  function shares(amount, subs) {
+    var total = sum(subs), out = [], used = 0;
+    subs.forEach(function (s, i) {
+      if (i === subs.length - 1) out.push(round2(amount - used));
+      else { var v = round2(amount * s / total); out.push(v); used = round2(used + v); }
+    });
+    return out;
+  }
+
+  function stockIn(db, products, items, sign) {
+    var changed = [];
+    items.forEach(function (it) {
+      var p = products.find(function (x) { return x.id === it.productId; });
+      if (p && p.trackStock) {
+        p.stock = round2((Number(p.stock) || 0) + sign * (Number(it.qty) || 0));
+        changed.push(p);
+      }
+    });
+    return changed.length ? db.putMany('products', changed) : Promise.resolve();
+  }
+
+  /**
+   * Saves a combined bill (order as built by Billing; the other shop's items have marked ids).
+   * Resolves the part that prints the whole bill.
+   */
+  C.saveBill = function (order) {
+    var p = C.partner;
+    var mainName = C.mainName(), otherName = p.name;
+    var mine = [], theirs = [];
+    order.items.forEach(function (it) {
+      if (C.isOther(it.productId)) theirs.push(Object.assign({}, it, { productId: C.strip(it.productId) }));
+      else mine.push(it);
+    });
+    var s = App.settings;
+    var full = Object.assign({}, order, {
+      items: order.items.map(function (it) {
+        return Object.assign({}, it, { productId: C.strip(it.productId), shopName: C.isOther(it.productId) ? otherName : mainName });
+      }),
+      head: { shopName: C.header(), tagline: s.tagline || '', address: s.address || '', phone: s.phone || '', gstin: s.gstin || '', footer: s.footer || '', billPrefix: s.billPrefix || '' }
+    });
+    var groups = [];
+    if (mine.length) groups.push({ shop: DB.shops.current(), name: mainName, db: DB, items: mine, main: true });
+    if (theirs.length) groups.push({ shop: p.id, name: otherName, db: p.db, items: theirs });
+    var subs = groups.map(function (g) { return round2(sum(g.items, function (it) { return Number(it.amount) || 0; })); });
+    var disc = shares(order.discount || 0, subs), tax = shares(order.tax || 0, subs);
+    // each part's amount before round-off; the bill's round-off goes to the first part only
+    var tot = groups.map(function (g, i) { return round2(subs[i] - disc[i] + (order.taxInclusive ? 0 : tax[i])); });
+    tot[0] = round2(tot[0] + order.total - sum(tot));
+    var shops = groups.map(function (g, i) { return { shop: g.shop, name: g.name, orderId: g.main ? order.id : App.uid(), total: tot[i] }; });
+    var parts = groups.map(function (g, i) {
+      var cash = order.payment === 'cash';
+      return Object.assign({}, order, {
+        id: shops[i].orderId,
+        items: g.items,
+        subtotal: subs[i],
+        discount: disc[i],
+        discountValue: order.discountType === 'percent' ? order.discountValue : disc[i],
+        tax: tax[i],
+        total: tot[i],
+        roundOff: round2(tot[i] - (subs[i] - disc[i] + (order.taxInclusive ? 0 : tax[i]))),
+        cashReceived: cash ? tot[i] : 0,
+        change: 0,
+        combo: { id: order.id, shops: shops, full: full }
+      });
+    });
+    return groups.reduce(function (chain, g, i) {
+      return chain.then(function () {
+        return g.db.put('orders', parts[i]).then(function () {
+          if (g.main) return App.adjustStock(parts[i].items, -1);
+          return Sync.markOther(g.db, parts[i].day).then(function () { return stockIn(g.db, p.raw, parts[i].items, -1); });
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      if (theirs.length) { p.products = markProducts(p.raw); p.lastSyncTry = 0; }
+      return parts[0];
+    });
+  };
+
+  /**
+   * Applies change(order) to the other parts of a combined bill (the part in this shop is saved
+   * by the caller). stockSign: +1 puts the items back in stock (cancelled bill).
+   */
+  C.updateOthers = function (o, change, stockSign) {
+    var list = (o.combo && o.combo.shops) || [];
+    return list.reduce(function (chain, part) {
+      if (part.orderId === o.id) return chain;
+      return chain.then(function () {
+        var get = C.partner && C.partner.id === part.shop ? Promise.resolve(C.partner.db) : DB.shops.openOther(part.shop);
+        return get.then(function (db) {
+          if (!db) throw new Error('The bill of ' + part.name + ' is not on this device.');
+          return db.get('orders', part.orderId).then(function (x) {
+            if (!x) return;
+            change(x);
+            return db.put('orders', x).then(function () { return Sync.markOther(db, x.day || App.dateKey(x.createdAt)); }).then(function () {
+              if (!stockSign) return;
+              var cached = C.partner && C.partner.db === db ? Promise.resolve(C.partner.raw) : db.getAll('products');
+              return cached.then(function (prods) { return stockIn(db, prods, x.items, stockSign); });
+            });
+          });
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      if (C.partner) C.partner.lastSyncTry = 0;
+    });
+  };
+
+  /** One line for the bill window in Orders: what this shop's part of a combined bill is. */
+  C.noteHtml = function (o) {
+    if (!o.combo || !o.combo.shops) return '';
+    var full = o.combo.full || {};
+    var others = o.combo.shops.filter(function (x) { return x.orderId !== o.id; }).map(function (x) { return x.name; });
+    return '<p class="notice small combo-note">Combined bill' + (others.length ? ' with ' + esc(others.join(', ')) : '') + '. Amount for this shop: <b>' +
+      esc(App.money(o.total)) + '</b>' + (full.total != null ? ' of ' + esc(App.money(full.total)) : '') + '. Cancelling or receiving payment changes both shops.</p>';
+  };
+
+  // ---------------------------------------------------------------- screens
+  /** Billing in the other shop's tab: bills are made in the main shop's tab. */
+  C.renderNotice = function (el) {
+    var t = together() || {};
+    el.innerHTML = '<div class="lock-wrap"><div class="card lock-card">' +
+      '<h1>Combined billing</h1>' +
+      '<p>Bills for <b>' + esc(C.mainTab.name) + '</b> and <b>' + esc((Licence.state && Licence.state.shopName) || App.settings.shopName || t.shopName || 'this shop') + '</b> are made together in the ' + esc(C.mainTab.name) + ' tab, with the items of both shops on one screen.</p>' +
+      '<p class="muted small">Orders and Reports here show this shop\'s part of every bill. Items of this shop are changed in Products here.</p>' +
+      '<div class="btn-row lock-actions"><button class="btn btn-primary btn-lg" id="combo-go">Open combined billing</button><a class="btn" href="#orders">Orders</a></div>' +
+    '</div></div>';
+    el.querySelector('#combo-go').addEventListener('click', function () { DB.shops.switchTo(C.mainTab.id); });
+  };
+
+  /** Settings > Shop details: combined billing switch and the name printed on combined bills. */
+  C.renderSettings = function (box) {
+    if (!box) return;
+    var t = together();
+    if (!t) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    var head = '<h3 class="combo-title">Combined billing</h3>';
+    if (C.missing) {
+      box.innerHTML = head + '<p class="muted small">This licence is billed together with <b>' + esc(t.shopName || t.code) + '</b>, but that shop is not on this ' +
+        (window.desktopApp ? 'computer' : 'device') + '. Add it with Switch shop, Add another shop, and enter its licence code.</p>';
+      return;
+    }
+    if (!t.main) {
+      box.innerHTML = head + '<p class="muted small">Bills for this shop are made together with <b>' + esc(t.shopName || '') + '</b>, in that shop\'s tab. The settings for combined bills are there.</p>';
+      return;
+    }
+    var p = C.partner;
+    box.innerHTML = head +
+      '<label class="check"><input type="checkbox" id="combo-on" ' + (C.conf.off ? '' : 'checked') + '> <span>Bill the items of <b>' + esc(p ? p.name : t.shopName) + '</b> on this screen too' +
+        '<small class="muted"> (one bill and one KOT; each shop keeps its own reports)</small></span></label>' +
+      '<label class="field"><span>Name printed on combined bills</span><input class="input" id="combo-head" maxlength="80" value="' + esc(C.conf.header || '') + '" placeholder="' + esc(C.defaultHeader()) + '">' +
+        '<small class="muted">Address, phone, footer, tax and paper size are taken from this shop\'s settings.</small></label>' +
+      (p && p.locked ? '<p class="field-warn small">The licence of ' + esc(p.name) + ' is not active, so its items are not shown in billing.</p>' : '');
+    function save() {
+      C.conf = { off: !box.querySelector('#combo-on').checked, header: box.querySelector('#combo-head').value.trim().slice(0, 80) };
+      return DB.setKV('combo', C.conf).then(function () {
+        var sv = document.getElementById('s-saved');
+        if (sv) { sv.hidden = false; clearTimeout(sv._t); sv._t = setTimeout(function () { sv.hidden = true; }, 1500); }
+        sig = signature();
+      });
+    }
+    box.querySelector('#combo-on').addEventListener('change', function (e) { e.stopPropagation(); save(); });
+    box.querySelector('#combo-head').addEventListener('change', function (e) { e.stopPropagation(); save(); });
+  };
+
+  sig = signature();
+  window.Combo = C;
 })();
 
 </script>

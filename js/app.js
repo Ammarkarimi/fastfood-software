@@ -818,6 +818,7 @@
       var licMode = window.Licence ? Licence.info().mode : 'ok';
       if (licMode !== 'none' && !setupDone && App.products.length === 0) firstRun();
       App.updateLicenceStatus();
+      if (window.Combo) Combo.init();
       if (window.Licence) Licence.start();
       if (DB.kind() === 'localstorage') App.toast('Limited browser storage in use. Take a backup regularly.', 'warn');
     }).catch(function (err) {

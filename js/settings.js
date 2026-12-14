@@ -48,7 +48,8 @@
         text('phone', 'Phone') +
         text('address', 'Address', { area: true, span: true }) +
         text('gstin', 'GSTIN') +
-        text('footer', 'Message at the end of the bill')) +
+        text('footer', 'Message at the end of the bill') +
+        '<div class="span-2 combo-box" id="s-combo" hidden></div>') +
 
       section('billing', 'Billing', '',
         text('quickWeights', 'Weight buttons (grams)', { span: true, help: 'Shown in the quantity window for items sold by weight. Separate with commas.' }) +
@@ -107,6 +108,7 @@
     });
     if (desk) fillPrinters();
     if (window.Licence) Licence.renderSettings($('#s-lic', el));
+    if (window.Combo) Combo.renderSettings($('#s-combo', el));
     el.addEventListener('change', onChange);
     $('#s-test', el).addEventListener('click', testPrint);
     $('#s-test-kot', el).addEventListener('click', function () { Receipt.printKot(demoBill(), { copy: 'Test print' }); });

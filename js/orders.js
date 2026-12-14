@@ -115,7 +115,7 @@
           '<td>' + esc(o.customerName || '') + '</td>' +
           '<td>' + esc((o.payment || '').toUpperCase()) + '</td>' +
           '<td class="num"><b>' + esc(App.money(o.total)) + '</b></td>' +
-          '<td>' + statusBadge(o) + '</td>' +
+          '<td>' + statusBadge(o) + (o.combo ? ' <span class="badge">Combined</span>' : '') + '</td>' +
         '</tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -128,7 +128,7 @@
     App.modal({
       title: 'Bill No. ' + (App.settings.billPrefix || '') + o.billNo + '  (' + App.fmtDateTime(o.createdAt) + ')',
       size: 'md',
-      body: '<div class="receipt-preview">' + Receipt.html(o) + '</div>',
+      body: (window.Combo ? Combo.noteHtml(o) : '') + '<div class="receipt-preview">' + Receipt.html(o) + '</div>',
       footer: App.ownerMode ? '<span class="spacer"></span><button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print copy</button>' :
         (o.status !== 'cancelled' ? '<button class="btn btn-danger-ghost" data-cancel>Cancel bill</button>' : '') +
         '<span class="spacer"></span>' +
@@ -161,8 +161,13 @@
         el.addEventListener('click', function (e) {
           var m = e.target.closest('[data-m]');
           if (!m) return;
-          o.status = 'paid'; o.payment = m.dataset.m; o.paidAt = Date.now();
+          var paidAt = Date.now();
+          var pay = function (x) { x.status = 'paid'; x.payment = m.dataset.m; x.paidAt = paidAt; };
+          pay(o);
           DB.put('orders', o).then(function () {
+            // combined bill: the other shop's part is paid too
+            return o.combo && window.Combo ? Combo.updateOthers(o, pay) : null;
+          }).catch(function (err) { App.toast(err.message, 'warn'); }).then(function () {
             h2.close(); h.close(); draw(); App.updateStatus();
             App.toast('Payment received for bill ' + o.billNo + ' (' + m.dataset.m.toUpperCase() + ')', 'ok');
           });
@@ -174,10 +179,16 @@
   function cancelOrder(o, h) {
     App.requirePin('Enter the owner PIN to cancel a bill.').then(function (ok) {
       if (!ok) return;
-      App.confirm('Cancel bill ' + o.billNo + ' for ' + App.money(o.total) + '? It will be excluded from sales and the stock will be added back.', { ok: 'Cancel bill', danger: true, title: 'Cancel bill' }).then(function (yes) {
+      var amt = o.combo && o.combo.full ? o.combo.full.total : o.total;
+      App.confirm('Cancel bill ' + o.billNo + ' for ' + App.money(amt) + '? It will be excluded from sales and the stock will be added back.' + (o.combo ? ' This is a combined bill: it is cancelled in both shops.' : ''), { ok: 'Cancel bill', danger: true, title: 'Cancel bill' }).then(function (yes) {
         if (!yes) return;
-        o.status = 'cancelled'; o.cancelledAt = Date.now();
+        var at = Date.now();
+        var cancel = function (x) { x.status = 'cancelled'; x.cancelledAt = at; };
+        cancel(o);
         DB.put('orders', o).then(function () { return App.adjustStock(o.items, +1); }).then(function () {
+          // combined bill: the other shop's part is cancelled too
+          return o.combo && window.Combo ? Combo.updateOthers(o, cancel, +1) : null;
+        }).catch(function (err) { App.toast(err.message, 'warn'); }).then(function () {
           h.close(); draw(); App.updateStatus(); App.toast('Bill ' + o.billNo + ' cancelled');
         });
       });

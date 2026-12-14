@@ -25,7 +25,8 @@
     });
   };
 
-  function request(code) {
+  function request(code, st) {
+    st = st || L.state;
     var ctrl = window.AbortController ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 12000) : null;
     return fetch(API, {
@@ -34,9 +35,9 @@
       headers: { 'Content-Type': 'text/plain' },
       body: JSON.stringify({
         code: code,
-        deviceId: L.state.deviceId,
+        deviceId: st.deviceId,
         platform: window.desktopApp ? 'windows' : (App.touch ? 'tablet' : 'browser'),
-        shopName: App.settings.shopName
+        shopName: st === L.state ? App.settings.shopName : (st.shopName || '')
       }),
       cache: 'no-store',
       signal: ctrl ? ctrl.signal : undefined
@@ -58,32 +59,49 @@
     return request(useCode).then(function (res) {
       if (!res || !res.ok) throw new Error('Bad response');
       if (code && res.status === 'invalid') return { result: res };
-      var now = Date.now();
-      L.state = Object.assign({}, L.state, {
-        code: res.code || useCode,
-        // the server answers "blocked" + reason "desktop" when the licence does not include the Windows app
-        status: res.reason === 'desktop' ? 'desktop' : res.status,
-        shopName: res.shopName || '',
-        paidUntil: res.paidUntil || '',
-        desktop: typeof res.desktop === 'boolean' ? res.desktop : null,
-        vendor: res.vendor || L.state.vendor || null,
-        // owner dashboard (see sync.js)
-        sync: !!res.sync,
-        ownerRev: Number(res.ownerRev) || 0,
-        syncMinutes: Number(res.syncMinutes) || 60,
-        // menu set up for this shop in the admin panel (fetched with L.fetchMenu)
-        menu: res.menu && Number(res.menu.count) > 0 ? { rev: Number(res.menu.rev) || 0, count: Number(res.menu.count) } : null,
-        lastVerifiedAt: now
-      });
+      L.state = fromReply(L.state, res, useCode);
       return save().then(function () {
         changed(before);
         if (!code && App.menuCheck) App.menuCheck();
+        if (window.Combo) Combo.init();
         return { result: res };
       });
     }).catch(function (e) {
       return { offline: true, error: e };
     });
   };
+
+  /** Another shop's licence on this device (combined billing): its state updated, or null when offline. */
+  L.checkOther = function (st) {
+    if (!st || !st.code) return Promise.resolve(null);
+    return request(st.code, st).then(function (res) {
+      if (!res || !res.ok) throw new Error('Bad response');
+      return fromReply(st, res, st.code);
+    }).catch(function () { return null; });
+  };
+
+  /** Licence state from a server reply. */
+  function fromReply(old, res, useCode) {
+    var now = Date.now();
+    return Object.assign({}, old, {
+      code: res.code || useCode,
+      // the server answers "blocked" + reason "desktop" when the licence does not include the Windows app
+      status: res.reason === 'desktop' ? 'desktop' : res.status,
+      shopName: res.shopName || '',
+      paidUntil: res.paidUntil || '',
+      desktop: typeof res.desktop === 'boolean' ? res.desktop : null,
+      vendor: res.vendor || old.vendor || null,
+      // owner dashboard (see sync.js)
+      sync: !!res.sync,
+      ownerRev: Number(res.ownerRev) || 0,
+      syncMinutes: Number(res.syncMinutes) || 60,
+      // menu set up for this shop in the admin panel (fetched with L.fetchMenu)
+      menu: res.menu && Number(res.menu.count) > 0 ? { rev: Number(res.menu.rev) || 0, count: Number(res.menu.count) } : null,
+      // combined billing with another shop of the same client (see combo.js)
+      together: res.together && res.together.code ? { code: String(res.together.code), main: !!res.together.main, shopName: String(res.together.shopName || '') } : null,
+      lastVerifiedAt: now
+    });
+  }
 
   /** The menu set up for this shop by the seller: resolves { rev, products }. */
   L.fetchMenu = function () {
@@ -125,8 +143,8 @@
   };
 
   /** Current licence situation: mode = none | ok | warn | locked (+ reason). */
-  L.info = function () {
-    var s = L.state || {};
+  L.info = function (other) {
+    var s = other || L.state || {};
     if (!s.code) return { mode: 'none' };
     var today = App.dateKey();
     var daysLeft = s.paidUntil ? Math.round((App.parseDateKey(s.paidUntil) - App.parseDateKey(today)) / 864e5) : null;

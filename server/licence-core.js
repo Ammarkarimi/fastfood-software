@@ -166,6 +166,9 @@ function check(data, body, now) {
   };
   // menu set by the seller (admin panel); the app fetches the items from /api/menu
   if (shop.menu && shop.menu.count) result.menu = { rev: shop.menu.rev, count: shop.menu.count };
+  // combined billing: two licences of one owner billed on one screen (set in the admin panel)
+  const partner = shop.together && data.shops[shop.together.code];
+  if (partner) result.together = { code: partner.code, main: !!shop.together.main, shopName: partner.shopName };
   if (syncOn(data, shop)) {
     result.sync = true;
     result.ownerRev = (shop.sync && shop.sync.ownerRev) || 0;
@@ -197,6 +200,23 @@ function shopFields(input, partial) {
   // new shops get the desktop app only when it is ticked
   if (!partial || 'desktop' in input) out.desktop = input.desktop === true;
   return out;
+}
+
+/** Links two licences for combined billing (both ways). The shop it is set on is the main one. */
+function setTogether(data, shop, want) {
+  const unlink = (s) => {
+    const old = s.together && data.shops[s.together.code];
+    if (old && old.together && old.together.code === s.code) delete old.together;
+    delete s.together;
+  };
+  if (!want) { unlink(shop); return; }
+  const partner = getShop(data, want);
+  if (partner.code === shop.code) throw new InputError('A shop cannot be billed together with itself.');
+  if (shop.together && shop.together.code === partner.code && shop.together.main) return;
+  unlink(shop);
+  unlink(partner);
+  shop.together = { code: partner.code, main: true };
+  partner.together = { code: shop.code, main: false };
 }
 
 function getShop(data, code) {
@@ -242,6 +262,7 @@ function admin(data, action, p, now) {
     case 'update': {
       const shop = getShop(data, p.code);
       Object.assign(shop, shopFields(p, true), { updatedAt: iso });
+      if ('together' in p) setTogether(data, shop, p.together ? String(p.together) : '');
       return { changed: true, result: list() };
     }
     case 'extend': {
@@ -262,6 +283,7 @@ function admin(data, action, p, now) {
     }
     case 'delete': {
       const shop = getShop(data, p.code);
+      setTogether(data, shop, '');
       delete data.shops[shop.code];
       Object.values(data.owners).forEach((o) => { o.shops = (o.shops || []).filter((c) => c !== shop.code); });
       return { changed: true, result: list() };

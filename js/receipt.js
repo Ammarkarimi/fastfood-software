@@ -31,28 +31,41 @@
     return '<div class="r-row ' + (cls || '') + '"><span>' + label + '</span><span>' + value + '</span></div>';
   }
 
+  /**
+   * A part of a combined bill (combo.js) prints the whole bill, as the customer got it,
+   * with the part's current status and payment.
+   */
+  function whole(o) {
+    if (!o || !o.combo || !o.combo.full) return o;
+    return Object.assign({}, o.combo.full, { status: o.status, payment: o.payment, paidAt: o.paidAt, cancelledAt: o.cancelledAt });
+  }
+  /** Shop name, address and bill number prefix: of the combined bill, or of this shop. */
+  function headOf(o) { return o.head || App.settings; }
+
   /** Receipt HTML for an order. */
   function receiptHtml(o, opts) {
     opts = opts || {};
-    var s = App.settings;
+    o = whole(o);
+    var s = App.settings, hd = headOf(o);
+    var pre = hd.billPrefix || '';
     var m = function (n) { return esc(App.money(n)); };
     var h = '<div class="receipt w-' + esc(s.paperWidth) + '">';
     h += '<div class="r-center">';
-    h += '<div class="r-shop">' + esc(s.shopName) + '</div>';
-    if (s.tagline) h += '<div class="r-small">' + esc(s.tagline) + '</div>';
-    if (s.address) h += '<div class="r-small">' + esc(s.address).replace(/\n/g, '<br>') + '</div>';
-    if (s.phone) h += '<div class="r-small">Ph: ' + esc(s.phone) + '</div>';
-    if (s.gstin) h += '<div class="r-small">GSTIN: ' + esc(s.gstin) + '</div>';
+    h += '<div class="r-shop">' + esc(hd.shopName) + '</div>';
+    if (hd.tagline) h += '<div class="r-small">' + esc(hd.tagline) + '</div>';
+    if (hd.address) h += '<div class="r-small">' + esc(hd.address).replace(/\n/g, '<br>') + '</div>';
+    if (hd.phone) h += '<div class="r-small">Ph: ' + esc(hd.phone) + '</div>';
+    if (hd.gstin) h += '<div class="r-small">GSTIN: ' + esc(hd.gstin) + '</div>';
     h += '</div>';
 
     if (o.status === 'cancelled') h += '<div class="r-center r-cancel">*** CANCELLED ***</div>';
     if (opts.copy) h += '<div class="r-center r-small">(' + esc(opts.copy) + ')</div>';
 
     if (s.printTokenBig) {
-      h += '<div class="r-token"><span>BILL NO.</span><b>' + esc((s.billPrefix || '') + o.billNo) + '</b></div>';
+      h += '<div class="r-token"><span>BILL NO.</span><b>' + esc(pre + o.billNo) + '</b></div>';
     }
     h += '<div class="r-hr"></div>';
-    h += line('Bill No: ' + esc(s.billPrefix || '') + esc(o.billNo), esc(o.orderType || ''));
+    h += line('Bill No: ' + esc(pre) + esc(o.billNo), esc(o.orderType || ''));
     h += line(esc(App.fmtDate(o.createdAt)), esc(App.fmtTime(o.createdAt)));
     if (o.customerName || o.customerPhone) h += line('Customer', esc([o.customerName, o.customerPhone].filter(Boolean).join(' · ')));
     h += '<div class="r-hr"></div>';
@@ -93,7 +106,7 @@
       if (svg) h += '<div class="r-qr">' + svg + '<div class="r-small">Scan to pay ' + m(o.total) + ' · ' + esc(s.upiId) + '</div></div>';
     }
 
-    if (s.footer) h += '<div class="r-center r-foot">' + esc(s.footer) + '</div>';
+    if (hd.footer) h += '<div class="r-center r-foot">' + esc(hd.footer) + '</div>';
     h += '</div>';
     return h;
   }
@@ -101,17 +114,32 @@
   /** Kitchen order ticket (KOT): what to make and how much. No prices. */
   function kotHtml(o, opts) {
     opts = opts || {};
-    var s = App.settings;
+    o = whole(o);
+    var s = App.settings, pre = headOf(o).billPrefix || '';
     var h = '<div class="receipt kot w-' + esc(s.paperWidth) + '">';
     h += '<div class="r-center k-title">KOT</div>';
     if (o.status === 'cancelled') h += '<div class="r-center r-cancel">*** CANCELLED ***</div>';
     if (opts.copy) h += '<div class="r-center r-small">(' + esc(opts.copy) + ')</div>';
-    h += '<div class="r-token"><span>BILL NO.</span><b>' + esc((s.billPrefix || '') + o.billNo) + '</b></div>';
+    h += '<div class="r-token"><span>BILL NO.</span><b>' + esc(pre + o.billNo) + '</b></div>';
     h += line(esc(o.orderType || ''), esc(App.fmtDate(o.createdAt)) + ' ' + esc(App.fmtTime(o.createdAt)));
     if (o.customerName) h += line('Customer', esc(o.customerName));
     h += '<div class="r-hr"></div>';
     h += '<table class="r-items k-items"><thead><tr><th class="l">Item</th><th>Qty</th></tr></thead><tbody>';
+    // combined bill: the items of each shop under its name, for each shop's kitchen
+    var groups = [], byShop = {};
     o.items.forEach(function (it) {
+      var k = it.shopName || '';
+      if (!byShop[k]) { byShop[k] = []; groups.push(k); }
+      byShop[k].push(it);
+    });
+    var items = [];
+    groups.forEach(function (k) { items = items.concat(byShop[k]); });
+    var lastShop = null;
+    items.forEach(function (it) {
+      if (groups.length > 1 && it.shopName !== lastShop) {
+        lastShop = it.shopName;
+        h += '<tr><td class="l k-shop" colspan="2">' + esc(lastShop || '') + '</td></tr>';
+      }
       h += '<tr><td class="l">' + esc(it.name) + (it.note ? '<div class="k-note">(' + esc(it.note) + ')</div>' : '') + '</td>' +
         '<td>' + esc(Pricing.lineQty(it)) + '</td></tr>';
     });

@@ -851,3 +851,12 @@ body.admin { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* combined billing (two shops on one screen) */
+.shop-tabs-row .tab { font-weight: 600; }
+.tile-shop { font-size: 11px; color: var(--muted); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.line-shop { font-weight: 600; color: var(--text); }
+.combo-box { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 10px; }
+.combo-title { margin: 0; font-size: 15px; }
+.combo-note { margin: 0 0 10px; }
+.k-shop { font-weight: 700; text-transform: uppercase; padding-top: 6px; border-bottom: 1px dashed currentColor; }
