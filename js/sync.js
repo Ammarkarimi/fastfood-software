@@ -40,7 +40,27 @@
     if (!v) return;
     if (store === 'orders') mark(v.day || App.dateKey(v.createdAt));
     else if (store === 'expenses') mark(v.date);
+    if (store === 'orders' || store === 'expenses' || store === 'products') soon();
   }
+
+  /*
+   * Website, tablet and phone: a new bill, expense or item change is sent within about a minute
+   * (at most one send a minute), so the owner dashboard is nearly live. The Windows app keeps
+   * the normal interval.
+   */
+  var LIVE_GAP = 60e3, soonTimer = null;
+  function soon() {
+    if (window.desktopApp || soonTimer || !on()) return;
+    var last = (S.state && S.state.lastTryAt) || 0;
+    var wait = Math.max(5000, Math.min(LIVE_GAP, last + LIVE_GAP - Date.now()));
+    soonTimer = setTimeout(function () {
+      soonTimer = null;
+      if (!navigator.onLine || !on()) return;
+      if (S.running) { soon(); return; }
+      S.run(false); // if it fails, the normal timer and "back online" send it later
+    }, wait);
+  }
+
   // every change to a bill or expense marks its day, so that day is sent again
   var put = DB.put, putMany = DB.putMany, del = DB.delete, clear = DB.clear;
   DB.put = function (store, value) { markValue(store, value); return put.apply(DB, arguments); };
@@ -315,7 +335,7 @@
         (st.lastError ? '<tr><th>Last try</th><td><span class="badge warn">' + App.esc(st.lastError) + '</span></td></tr>' : '') +
       '</table>' +
       '<div class="btn-row"><button class="btn" data-sync-now>' + Icons.svg('upload') + 'Send now</button></div>' +
-      '<p class="muted small">Bills, expenses and items of this shop are sent to the owner dashboard about every ' + every + ' minutes when online. Item and rate changes made by the owner arrive here the same way.</p>';
+      '<p class="muted small">Bills, expenses and items of this shop are sent to the owner dashboard ' + (window.desktopApp ? 'about every ' + every + ' minutes' : 'within about a minute of each change') + ' when online. Item and rate changes made by the owner arrive here about every ' + every + ' minutes.</p>';
     var b = box.querySelector('[data-sync-now]');
     b.onclick = function () {
       b.disabled = true;

@@ -208,7 +208,8 @@
         });
       });
     }, Promise.resolve()).then(function () {
-      if (theirs.length) { p.products = markProducts(p.raw); p.lastSyncTry = 0; }
+      // website: the other shop's bills go to the owner dashboard within a minute too
+      if (theirs.length) { p.products = markProducts(p.raw); if (!window.desktopApp) p.lastSyncTry = 0; }
       return parts[0];
     });
   };
@@ -237,7 +238,7 @@
         });
       });
     }, Promise.resolve()).then(function () {
-      if (C.partner) C.partner.lastSyncTry = 0;
+      if (C.partner && !window.desktopApp) C.partner.lastSyncTry = 0;
     });
   };
 

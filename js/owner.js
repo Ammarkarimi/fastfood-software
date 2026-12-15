@@ -155,7 +155,7 @@
         '</div>' : '') +
       (list.length ? '<div class="ov-grid">' + list.map(shopCard).join('') + '</div>' :
         '<div class="empty"><h2>No shops yet</h2><p class="muted">Ask your software provider to add your shops to your login.</p></div>') +
-      '<p class="muted small ov-note">Each shop sends its bills about every ' + ((o.overview && o.overview.syncMinutes) || 60) + ' minutes while its billing app is open and online. Figures are from the time shown on each shop.</p>';
+      '<p class="muted small ov-note">Shops billing on the website, a tablet or a phone send each bill within about a minute; the Windows app sends about every ' + ((o.overview && o.overview.syncMinutes) || 60) + ' minutes. Only while the billing app is open and online. This page updates itself every 30 seconds. Figures are from the time shown on each shop.</p>';
     $('#ov-refresh', el).addEventListener('click', function (e) {
       e.currentTarget.disabled = true;
       loadOverview().then(function () { DB.forget(); o.month = {}; App.refresh(); });
@@ -228,6 +228,7 @@
   function loadOverview() {
     return api('overview').then(function (r) {
       o.overview = r;
+      lastLoad = Date.now();
       App.syncMinutes = r.syncMinutes;
       if (!curShop() && r.shops.length) o.shop = r.shops[0].code;
       $('#o-owner').textContent = r.owner.name;
@@ -264,7 +265,15 @@
     }, function (err) { App.toast(err.message, 'warn'); });
   });
   $('#o-logout').addEventListener('click', function () { logout(); });
-  setInterval(function () { if (o.token && !document.hidden && App.current === 'overview' && !App.topModal()) loadOverview().then(function () { App.refresh(); }).catch(function () {}); }, 5 * 60e3);
+  // All shops: updated every 30 seconds while the page is in view, and at once when it comes back into view
+  var LIVE_MS = 30e3, lastLoad = 0, loading = false;
+  function liveUpdate() {
+    if (!o.token || document.hidden || App.current !== 'overview' || App.topModal() || loading || Date.now() - lastLoad < LIVE_MS - 1000) return;
+    loading = true;
+    loadOverview().then(function () { if (App.current === 'overview' && !App.topModal()) App.refresh(); }).catch(function () {}).then(function () { loading = false; lastLoad = Date.now(); });
+  }
+  setInterval(liveUpdate, LIVE_MS);
+  document.addEventListener('visibilitychange', liveUpdate);
 
   App.applyLook();
   start();
