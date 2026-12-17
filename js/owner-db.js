@@ -49,6 +49,25 @@
     return p;
   }
 
+  function sig(r) { return r ? JSON.stringify([r.orders || [], r.expenses || []]) : ''; }
+
+  /**
+   * Reads this month's bills and expenses again (new bills from the shop).
+   * Resolves true when a screen that already showed this month has something new to show.
+   */
+  DB.checkLive = function () {
+    var mo = App.dateKey().slice(0, 7), old = st.months[mo], code = st.code;
+    if (!code) return Promise.resolve(false);
+    var before = old ? old.promise.catch(function () { return null; }) : Promise.resolve(null);
+    return Promise.all([before, DB.api('month', { code: code, month: mo })]).then(function (x) {
+      var r = x[1];
+      if (code !== st.code) return false;
+      if (r.updatedAt && (!DB.updatedAt || r.updatedAt > DB.updatedAt)) DB.updatedAt = r.updatedAt;
+      st.months[mo] = { at: Date.now(), promise: Promise.resolve(r) };
+      return !!x[0] && sig(x[0]) !== sig(r);
+    });
+  };
+
   DB.open = function () { return Promise.resolve(); };
   DB.kind = function () { return 'remote'; };
 

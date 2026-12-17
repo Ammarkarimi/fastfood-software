@@ -267,10 +267,45 @@
   $('#o-logout').addEventListener('click', function () { logout(); });
   // All shops: updated every 30 seconds while the page is in view, and at once when it comes back into view
   var LIVE_MS = 30e3, lastLoad = 0, loading = false;
+  // Reports and Orders of one shop: today's new bills appear by themselves too
+  var LIVE_PAGES = ['reports', 'orders', 'expenses'];
+  var lastCheck = 0;
+  function typing() {
+    var a = document.activeElement;
+    return !!(a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.closest('#page'));
+  }
+  /** Draws the page again, keeping where the owner had scrolled to. */
+  function redraw(page) {
+    var box = $('#page'), top = box ? box.scrollTop : 0, win = window.scrollY;
+    App.refresh();
+    [60, 400].forEach(function (ms) {
+      setTimeout(function () {
+        if (App.current !== page) return;
+        var b = $('#page');
+        if (b && b.scrollTop !== top) b.scrollTop = top;
+        if (window.scrollY !== win) window.scrollTo(0, win);
+      }, ms);
+    });
+  }
   function liveUpdate() {
-    if (!o.token || document.hidden || App.current !== 'overview' || App.topModal() || loading || Date.now() - lastLoad < LIVE_MS - 1000) return;
+    if (!o.token || document.hidden || App.topModal() || loading) return;
+    var page = App.current;
+    if (page === 'overview') {
+      if (Date.now() - lastLoad < LIVE_MS - 1000) return;
+      loading = true;
+      loadOverview().then(function () { if (App.current === 'overview' && !App.topModal()) redraw('overview'); }).catch(function () {}).then(function () { loading = false; lastLoad = Date.now(); });
+      return;
+    }
+    if (LIVE_PAGES.indexOf(page) < 0 || typing() || Date.now() - lastCheck < LIVE_MS - 1000) return;
     loading = true;
-    loadOverview().then(function () { if (App.current === 'overview' && !App.topModal()) App.refresh(); }).catch(function () {}).then(function () { loading = false; lastLoad = Date.now(); });
+    var code = o.shop;
+    DB.checkLive().then(function (changed) {
+      if (!changed || code !== o.shop) return;
+      // the "Data up to" time under the shop name
+      return loadOverview().catch(function () {}).then(function () {
+        if (App.current === page && code === o.shop && !App.topModal() && !typing() && !document.hidden) redraw(page);
+      });
+    }).catch(function () {}).then(function () { loading = false; lastCheck = Date.now(); });
   }
   setInterval(liveUpdate, LIVE_MS);
   document.addEventListener('visibilitychange', liveUpdate);
