@@ -110,6 +110,10 @@ The check runs in the app on the shop's device, so it stops normal use but canno
 | Reports | Net sales, bills, average bill, expenses, profit, sales by hour / day / month, payment modes, categories, order types, item-wise quantity (kg / pieces) and sales. Print the summary on the receipt printer, export to CSV. |
 | Settings | Shop details for the bill, quantity and amount presets, round off, GST (inclusive or exclusive), UPI ID, paper size, receipt printer, direct printing, KOT, owner PIN, theme, backup and restore. |
 
+### Language
+
+The screens can be shown in English, Hindi or Gujarati: Settings > Appearance > **Language**, or the language box on the activation screen and on the owner dashboard. The choice belongs to that computer, tablet or phone, so the cashier and the owner can each use their own language. Item names, shop names, customer names and notes stay exactly as typed. Bills and KOTs have their own setting, Settings > Printing > **Language on bills and KOT** (English by default); the footer message is printed as typed, so change it in Shop details if it should be in Hindi or Gujarati. The admin panel stays in English. The words are in `js/lang-text.js`.
+
 ### Owner PIN
 
 Settings > Owner PIN. With a PIN set, Products, Expenses, Reports, Settings and bill cancellation ask for the PIN; Billing and Orders stay open for staff. "Lock owner screens" at the bottom of the left menu locks them again.

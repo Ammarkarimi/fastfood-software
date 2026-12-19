@@ -195,6 +195,7 @@
     if (i.mode === 'none') {
       el.innerHTML =
         '<div class="lock-wrap"><div class="card lock-card">' +
+          '<div class="lang-pick">' + I18N.selectHtml('lic-lang') + '</div>' +
           '<h1>Activate FastFood POS</h1>' +
           '<p>Enter the licence code you received to start billing.</p>' +
           '<form id="lic-form" class="lic-form"><input class="input input-lg lic-input" name="code" placeholder="FFP-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" required>' +
@@ -203,6 +204,7 @@
           '<p class="muted small">An internet connection is needed for activation. After that the app also works offline.</p>' +
           L.downloadHtml() +
         '</div></div>';
+      el.querySelector('#lic-lang').addEventListener('change', function (e) { I18N.set(e.target.value); });
       var form = el.querySelector('#lic-form');
       form.addEventListener('submit', function (e) {
         e.preventDefault();

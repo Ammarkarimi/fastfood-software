@@ -50,6 +50,7 @@
     box.hidden = false;
     box.innerHTML =
       '<div class="lock-wrap"><form class="card lock-card" id="o-form" autocomplete="on">' +
+        '<div class="lang-pick">' + I18N.selectHtml('o-lang-login') + '</div>' +
         '<div class="owner-login-head"><span class="brand-mark" aria-hidden="true">FF</span><div><h1>Owner dashboard</h1><p class="muted">Sales, bills and items of all your shops.</p></div></div>' +
         '<label class="field"><span>Mobile number</span><input class="input input-lg" name="phone" type="tel" inputmode="tel" autocomplete="username" required></label>' +
         '<label class="field"><span>Password</span><input class="input input-lg" name="password" type="password" autocomplete="current-password" required></label>' +
@@ -58,6 +59,7 @@
         '<p class="muted small" style="margin-top:12px">Your login is given by your software provider.</p>' +
       '</form></div>';
     var f = $('#o-form');
+    $('#o-lang-login').addEventListener('change', function (e) { I18N.set(e.target.value); });
     f.elements.phone.focus();
     f.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -247,6 +249,11 @@
     $('#o-login').hidden = true;
     document.body.classList.remove('owner-login');
     $('#o-shell').hidden = false;
+    var lg = $('#o-lang');
+    if (lg && !lg.firstChild) {
+      lg.innerHTML = I18N.selectHtml('o-lang-sel');
+      $('#o-lang-sel').addEventListener('change', function (e) { I18N.set(e.target.value); });
+    }
     $('#page').innerHTML = '<div class="empty small">Loading...</div>';
     loadOverview().then(function (r) {
       return r.shops.length ? selectShop(o.shop) : null;

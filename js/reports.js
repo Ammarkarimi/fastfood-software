@@ -8,6 +8,12 @@
   var ui = { from: null, to: null, preset: 'today' };
   var root = null, data = null, ro = null;
 
+  /** "9am" in English; in Hindi or Gujarati the hour as that language writes it. */
+  function hourName(h) {
+    if (window.I18N && I18N.lang() !== 'en') return new Date(2000, 0, 1, h % 24).toLocaleTimeString(App.locale(), { hour: 'numeric' });
+    return (h % 12 || 12) + (h % 24 < 12 ? 'am' : 'pm');
+  }
+
   function render(el) {
     root = el;
     if (ui.preset) range(ui.preset); // presets follow the current date
@@ -181,7 +187,7 @@
     return '<div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Item</th><th class="num">Quantity sold</th><th class="num">Bills</th><th class="num">Sales</th><th class="num">Share</th></tr></thead><tbody>' +
       r.itemList.map(function (x, i) {
         var pct = r.itemTotal ? x.amount / r.itemTotal * 100 : 0;
-        return '<tr><td class="muted">' + (i + 1) + '</td><td><b>' + esc(x.name) + '</b></td>' +
+        return '<tr><td class="muted">' + (i + 1) + '</td><td><b class="notranslate">' + esc(x.name) + '</b></td>' +
           '<td class="num">' + esc(Pricing.formatQty(x.type, Pricing.round2(x.qty), x.unit)) + '</td>' +
           '<td class="num">' + x.bills + '</td>' +
           '<td class="num"><b>' + esc(App.money(x.amount)) + '</b></td>' +
@@ -199,8 +205,8 @@
       var lo = hs.length ? Math.min.apply(null, hs) : 9, hi = hs.length ? Math.max.apply(null, hs) : 21;
       lo = Math.min(lo, 9); hi = Math.max(hi, 21);
       for (var h = lo; h <= hi; h++) {
-        var lbl = (h % 12 || 12) + (h < 12 ? 'am' : 'pm');
-        out.push({ label: lbl, full: lbl + ' – ' + ((h + 1) % 12 || 12) + (h + 1 < 12 || h + 1 === 24 ? 'am' : 'pm'), value: hours[h] ? Pricing.round2(hours[h].v) : 0, n: hours[h] ? hours[h].n : 0 });
+        var lbl = hourName(h);
+        out.push({ label: lbl, full: lbl + ' – ' + hourName(h + 1), value: hours[h] ? Pricing.round2(hours[h].v) : 0, n: hours[h] ? hours[h].n : 0 });
       }
       return { title: 'Sales by hour', rows: out };
     }
@@ -213,7 +219,7 @@
       var k = ui.from.slice(0, 7);
       while (k <= ui.to.slice(0, 7)) {
         var dt = App.parseDateKey(k + '-01');
-        var lab = dt.toLocaleDateString(App.settings.locale, { month: 'short', year: '2-digit' });
+        var lab = dt.toLocaleDateString(App.locale(), { month: 'short', year: '2-digit' });
         out.push({ label: lab, full: lab, value: months[k] ? Pricing.round2(months[k].v) : 0, n: months[k] ? months[k].n : 0 });
         dt.setMonth(dt.getMonth() + 1); k = App.dateKey(dt).slice(0, 7);
       }
@@ -222,8 +228,8 @@
     for (var d = ui.from; d <= ui.to; d = App.addDays(d, 1)) {
       var dd = App.parseDateKey(d);
       out.push({
-        label: dd.toLocaleDateString(App.settings.locale, span > 14 ? { day: 'numeric' } : { weekday: 'short', day: 'numeric' }),
-        full: dd.toLocaleDateString(App.settings.locale, { weekday: 'short', day: 'numeric', month: 'short' }),
+        label: dd.toLocaleDateString(App.locale(), span > 14 ? { day: 'numeric' } : { weekday: 'short', day: 'numeric' }),
+        full: dd.toLocaleDateString(App.locale(), { weekday: 'short', day: 'numeric', month: 'short' }),
         value: days[d] ? Pricing.round2(days[d].v) : 0, n: days[d] ? days[d].n : 0
       });
     }

@@ -27,6 +27,9 @@
     } catch (e) { return ''; }
   }
 
+  /** Text the shop typed: printed as it is, in any bill language. */
+  function u(s) { return '<span class="notranslate">' + s + '</span>'; }
+
   function line(label, value, cls) {
     return '<div class="r-row ' + (cls || '') + '"><span>' + label + '</span><span>' + value + '</span></div>';
   }
@@ -43,7 +46,7 @@
   function headOf(o) { return o.head || App.settings; }
 
   /** Receipt HTML for an order. */
-  function receiptHtml(o, opts) {
+  function receiptRaw(o, opts) {
     opts = opts || {};
     o = whole(o);
     var s = App.settings, hd = headOf(o);
@@ -51,32 +54,32 @@
     var m = function (n) { return esc(App.money(n)); };
     var h = '<div class="receipt w-' + esc(s.paperWidth) + '">';
     h += '<div class="r-center">';
-    h += '<div class="r-shop">' + esc(hd.shopName) + '</div>';
-    if (hd.tagline) h += '<div class="r-small">' + esc(hd.tagline) + '</div>';
-    if (hd.address) h += '<div class="r-small">' + esc(hd.address).replace(/\n/g, '<br>') + '</div>';
-    if (hd.phone) h += '<div class="r-small">Ph: ' + esc(hd.phone) + '</div>';
-    if (hd.gstin) h += '<div class="r-small">GSTIN: ' + esc(hd.gstin) + '</div>';
+    h += '<div class="r-shop notranslate">' + esc(hd.shopName) + '</div>';
+    if (hd.tagline) h += '<div class="r-small notranslate">' + esc(hd.tagline) + '</div>';
+    if (hd.address) h += '<div class="r-small notranslate">' + esc(hd.address).replace(/\n/g, '<br>') + '</div>';
+    if (hd.phone) h += '<div class="r-small">Ph: ' + u(esc(hd.phone)) + '</div>';
+    if (hd.gstin) h += '<div class="r-small">GSTIN: ' + u(esc(hd.gstin)) + '</div>';
     h += '</div>';
 
     if (o.status === 'cancelled') h += '<div class="r-center r-cancel">*** CANCELLED ***</div>';
     if (opts.copy) h += '<div class="r-center r-small">(' + esc(opts.copy) + ')</div>';
 
     if (s.printTokenBig) {
-      h += '<div class="r-token"><span>BILL NO.</span><b>' + esc(pre + o.billNo) + '</b></div>';
+      h += '<div class="r-token"><span>BILL NO.</span><b>' + u(esc(pre + o.billNo)) + '</b></div>';
     }
     h += '<div class="r-hr"></div>';
-    h += line('Bill No: ' + esc(pre) + esc(o.billNo), esc(o.orderType || ''));
+    h += line('Bill No: ' + u(esc(pre) + esc(o.billNo)), esc(o.orderType || ''));
     h += line(esc(App.fmtDate(o.createdAt)), esc(App.fmtTime(o.createdAt)));
-    if (o.customerName || o.customerPhone) h += line('Customer', esc([o.customerName, o.customerPhone].filter(Boolean).join(' · ')));
+    if (o.customerName || o.customerPhone) h += line('Customer', u(esc([o.customerName, o.customerPhone].filter(Boolean).join(' · '))));
     h += '<div class="r-hr"></div>';
 
     h += '<table class="r-items"><thead><tr><th class="l">Item</th><th>Qty</th><th>Amt</th></tr></thead><tbody>';
     o.items.forEach(function (it) {
-      h += '<tr><td class="l">' + esc(it.name) +
+      h += '<tr><td class="l">' + u(esc(it.name)) +
         '<div class="r-small">@ ' + esc(App.money(it.price, { auto: true })) + '/' + esc(Pricing.perLabel(it)) + '</div></td>' +
         '<td>' + esc(Pricing.lineQty(it)) + '</td>' +
         '<td>' + m(it.amount) + '</td></tr>';
-      if (it.note) h += '<tr><td class="l r-small" colspan="3">(' + esc(it.note) + ')</td></tr>';
+      if (it.note) h += '<tr><td class="l r-small notranslate" colspan="3">(' + esc(it.note) + ')</td></tr>';
     });
     h += '</tbody></table>';
     h += '<div class="r-hr"></div>';
@@ -84,8 +87,8 @@
     h += line('Subtotal', m(o.subtotal));
     if (o.discount > 0) h += line('Discount' + (o.discountType === 'percent' ? ' (' + Pricing.trimNum(o.discountValue, 2) + '%)' : ''), '-' + m(o.discount));
     if (o.tax > 0) {
-      if (o.taxInclusive) h += line(esc(o.taxLabel || 'Tax') + ' ' + Pricing.trimNum(o.taxRate, 2) + '% (incl.)', m(o.tax), 'r-small');
-      else h += line(esc(o.taxLabel || 'Tax') + ' ' + Pricing.trimNum(o.taxRate, 2) + '%', m(o.tax));
+      if (o.taxInclusive) h += line(u(esc(o.taxLabel || 'Tax')) + ' ' + Pricing.trimNum(o.taxRate, 2) + '% (incl.)', m(o.tax), 'r-small');
+      else h += line(u(esc(o.taxLabel || 'Tax')) + ' ' + Pricing.trimNum(o.taxRate, 2) + '%', m(o.tax));
     }
     if (o.roundOff) h += line('Round off', (o.roundOff > 0 ? '+' : '-') + esc(App.money(Math.abs(o.roundOff))));
     h += '<div class="r-hr"></div>';
@@ -99,20 +102,20 @@
       h += line('Cash received', m(o.cashReceived));
       h += line('Change', m(o.change || 0));
     }
-    if (o.note) h += '<div class="r-small">Note: ' + esc(o.note) + '</div>';
+    if (o.note) h += '<div class="r-small">Note: ' + u(esc(o.note)) + '</div>';
 
     if (s.upiId && s.showUpiOnReceipt && (o.payment === 'upi' || o.status === 'due') && o.status !== 'cancelled') {
       var svg = qrSvg(upiLink(o.total, 'Bill ' + o.billNo));
-      if (svg) h += '<div class="r-qr">' + svg + '<div class="r-small">Scan to pay ' + m(o.total) + ' · ' + esc(s.upiId) + '</div></div>';
+      if (svg) h += '<div class="r-qr">' + svg + '<div class="r-small">Scan to pay ' + m(o.total) + ' · ' + u(esc(s.upiId)) + '</div></div>';
     }
 
-    if (hd.footer) h += '<div class="r-center r-foot">' + esc(hd.footer) + '</div>';
+    if (hd.footer) h += '<div class="r-center r-foot notranslate">' + esc(hd.footer) + '</div>';
     h += '</div>';
     return h;
   }
 
   /** Kitchen order ticket (KOT): what to make and how much. No prices. */
-  function kotHtml(o, opts) {
+  function kotRaw(o, opts) {
     opts = opts || {};
     o = whole(o);
     var s = App.settings, pre = headOf(o).billPrefix || '';
@@ -120,9 +123,9 @@
     h += '<div class="r-center k-title">KOT</div>';
     if (o.status === 'cancelled') h += '<div class="r-center r-cancel">*** CANCELLED ***</div>';
     if (opts.copy) h += '<div class="r-center r-small">(' + esc(opts.copy) + ')</div>';
-    h += '<div class="r-token"><span>BILL NO.</span><b>' + esc(pre + o.billNo) + '</b></div>';
+    h += '<div class="r-token"><span>BILL NO.</span><b>' + u(esc(pre + o.billNo)) + '</b></div>';
     h += line(esc(o.orderType || ''), esc(App.fmtDate(o.createdAt)) + ' ' + esc(App.fmtTime(o.createdAt)));
-    if (o.customerName) h += line('Customer', esc(o.customerName));
+    if (o.customerName) h += line('Customer', u(esc(o.customerName)));
     h += '<div class="r-hr"></div>';
     h += '<table class="r-items k-items"><thead><tr><th class="l">Item</th><th>Qty</th></tr></thead><tbody>';
     // combined bill: the items of each shop under its name, for each shop's kitchen
@@ -138,18 +141,32 @@
     items.forEach(function (it) {
       if (groups.length > 1 && it.shopName !== lastShop) {
         lastShop = it.shopName;
-        h += '<tr><td class="l k-shop" colspan="2">' + esc(lastShop || '') + '</td></tr>';
+        h += '<tr><td class="l k-shop notranslate" colspan="2">' + esc(lastShop || '') + '</td></tr>';
       }
-      h += '<tr><td class="l">' + esc(it.name) + (it.note ? '<div class="k-note">(' + esc(it.note) + ')</div>' : '') + '</td>' +
+      h += '<tr><td class="l">' + u(esc(it.name)) + (it.note ? '<div class="k-note notranslate">(' + esc(it.note) + ')</div>' : '') + '</td>' +
         '<td>' + esc(Pricing.lineQty(it)) + '</td></tr>';
     });
     h += '</tbody></table>';
     h += '<div class="r-hr"></div>';
     h += line('Items', String(o.items.length));
-    if (o.note) h += '<div class="k-note">Note: ' + esc(o.note) + '</div>';
+    if (o.note) h += '<div class="k-note">Note: ' + u(esc(o.note)) + '</div>';
     h += '</div>';
     return h;
   }
+
+  /** Bills and KOTs in the language chosen for them in Settings (dates too). */
+  function inBillLang(build) {
+    return function (o, opts) {
+      var l = App.settings.billLang || 'en';
+      App.dateLang = l;
+      try {
+        var h = build(o, opts);
+        return window.I18N ? I18N.html(h, l) : h;
+      } finally { App.dateLang = null; }
+    };
+  }
+  var receiptHtml = inBillLang(receiptRaw);
+  var kotHtml = inBillLang(kotRaw);
 
   function setPage(width) {
     var st = document.getElementById('print-page-style');

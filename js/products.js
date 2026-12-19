@@ -81,7 +81,7 @@
       '<th>Item</th><th>Category</th><th>Code</th><th>Sold by</th><th class="num">Rate</th><th>Stock</th><th>Active</th><th></th></tr></thead><tbody>' +
       list.map(function (p) {
         return '<tr data-id="' + esc(p.id) + '" class="' + (p.active === false ? 'inactive' : '') + '">' +
-          '<td><button class="item-cell" data-act="edit" title="Edit">' + App.photoHtml(p, 'list-ph') + '<b>' + esc(p.name) + '</b></button></td>' +
+          '<td><button class="item-cell" data-act="edit" title="Edit">' + App.photoHtml(p, 'list-ph') + '<b class="notranslate">' + esc(p.name) + '</b></button></td>' +
           '<td>' + esc(p.category || '-') + '</td>' +
           '<td>' + esc(p.code || '') + '</td>' +
           '<td>' + (p.type === 'weight' ? 'Weight' : p.type === 'volume' ? 'Volume' : 'Count') + '</td>' +

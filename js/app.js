@@ -23,6 +23,7 @@
     upiName: '',
     showUpiOnReceipt: true,
     paperWidth: '80',            // '58' | '80' | 'a4'
+    billLang: 'en',              // language on bills and KOTs: 'en' | 'hi' | 'gu'
     autoPrint: false,
     printTokenBig: true,
     tokenReset: 'daily',         // 'daily' | 'never'
@@ -193,11 +194,18 @@
   App.startOfDay = function (k) { return App.parseDateKey(k).getTime(); };
   App.endOfDay = function (k) { var d = App.parseDateKey(k); d.setDate(d.getDate() + 1); return d.getTime() - 1; };
   App.addDays = function (k, n) { var d = App.parseDateKey(k); d.setDate(d.getDate() + n); return App.dateKey(d); };
+  /** Locale for dates: the bill language while a bill is drawn, else the screen language. */
+  function dateLocale() {
+    if (App.dateLang) return App.dateLang !== 'en' && window.I18N ? I18N.locale(App.dateLang) : (App.settings.locale || 'en-IN');
+    if (window.I18N && I18N.lang() !== 'en') return I18N.locale();
+    return App.settings.locale || 'en-IN';
+  }
+  App.locale = dateLocale;
   App.fmtDate = function (t) {
-    return new Date(t).toLocaleDateString(App.settings.locale || 'en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    return new Date(t).toLocaleDateString(dateLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
   };
   App.fmtTime = function (t) {
-    return new Date(t).toLocaleTimeString(App.settings.locale || 'en-IN', { hour: '2-digit', minute: '2-digit' });
+    return new Date(t).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
   };
   App.fmtDateTime = function (t) { return App.fmtDate(t) + ', ' + App.fmtTime(t); };
 
@@ -549,7 +557,7 @@
       var name = (x.current ? (App.settings.shopName || x.name) : x.name) || 'New shop';
       return '<button type="button" role="tab" class="shop-tab' + (x.current ? ' active' : '') + '" data-shop="' + App.esc(x.id) + '"' +
         ' aria-selected="' + (x.current ? 'true' : 'false') + '" title="' + App.esc(name) + '">' +
-        '<span class="shop-tab-mark">' + App.esc(initials(name)) + '</span><span class="shop-tab-name">' + App.esc(name) + '</span></button>';
+        '<span class="shop-tab-mark notranslate">' + App.esc(initials(name)) + '</span><span class="shop-tab-name notranslate">' + App.esc(name) + '</span></button>';
     }).join('');
   }
   function onShopTab(e) {
@@ -570,7 +578,7 @@
           var name = x.current ? (App.settings.shopName || x.name) : x.name;
           return '<div class="shop-row' + (x.current ? ' current' : '') + '">' +
             '<span class="ph shop-ph" style="--tile:#3a78a8"><b>' + App.esc(initials(name || 'New shop')) + '</b></span>' +
-            '<span class="shop-row-name"><b>' + App.esc(name || 'New shop (not set up yet)') + '</b></span>' +
+            '<span class="shop-row-name"><b' + (name ? ' class="notranslate"' : '') + '>' + App.esc(name || 'New shop (not set up yet)') + '</b></span>' +
             (x.current ? '<span class="badge good">In use</span>' :
               '<button class="btn btn-primary" data-open="' + App.esc(x.id) + '">Open</button>' +
               '<button class="icon-btn" data-remove="' + App.esc(x.id) + '" title="Remove from this device" aria-label="Remove ' + App.esc(name) + ' from this device">' + Icons.svg('trash') + '</button>') +
@@ -680,7 +688,7 @@
     var c = App.$('#clock');
     if (c) {
       var d = new Date();
-      c.textContent = d.toLocaleDateString(App.settings.locale || 'en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) + '  ' + App.fmtTime(d);
+      c.textContent = d.toLocaleDateString(App.locale(), { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) + '  ' + App.fmtTime(d);
     }
   }
 

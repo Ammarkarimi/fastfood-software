@@ -196,13 +196,13 @@
     var sb = $('#b-shops', root);
     if (sb) {
       sb.innerHTML = [['all', 'Both shops'], ['main', Combo.mainName()], ['other', Combo.otherName()]].map(function (x) {
-        return '<button class="tab ' + (x[0] === ui.shop ? 'on' : '') + '" role="tab" data-shop="' + x[0] + '">' + esc(x[1]) + '</button>';
+        return '<button class="tab ' + (x[0] === ui.shop ? 'on' : '') + (x[0] === 'all' ? '' : ' notranslate') + '" role="tab" data-shop="' + x[0] + '">' + esc(x[1]) + '</button>';
       }).join('');
     }
     var cats = combo() ? categories() : App.categories();
     if (ui.cat !== 'All' && cats.indexOf(ui.cat) < 0) ui.cat = 'All';
     $('#b-cats', root).innerHTML = ['All'].concat(cats).map(function (c) {
-      return '<button class="tab ' + (c === ui.cat ? 'on' : '') + '" role="tab" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
+      return '<button class="tab ' + (c === ui.cat ? 'on' : '') + (c === 'All' ? '' : ' notranslate') + '" role="tab" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
     }).join('');
   }
 
@@ -217,8 +217,8 @@
     return '<button class="tile' + (photos ? ' with-photo' : '') + '" data-id="' + esc(p.id) + '" style="--tile:' + App.safeColor(p.color) + '">' +
       (photos ? App.photoHtml(p, 'tile-ph') : '') +
       (p.code ? '<span class="tile-code">' + esc(p.code) + '</span>' : '') +
-      '<span class="tile-name">' + esc(p.name) + '</span>' +
-      (combo() && ui.shop === 'all' ? '<span class="tile-shop">' + esc(shopLabel(p.id)) + '</span>' : '') +
+      '<span class="tile-name notranslate">' + esc(p.name) + '</span>' +
+      (combo() && ui.shop === 'all' ? '<span class="tile-shop notranslate">' + esc(shopLabel(p.id)) + '</span>' : '') +
       '<span class="tile-foot"><span class="tile-price">' + esc(App.money(p.price, { auto: true })) + '</span><span class="tile-unit">/ ' + esc(Pricing.perLabel(p)) + '</span></span>' +
       '<span class="tile-count" data-count hidden></span>' + badge +
     '</button>';
@@ -278,8 +278,8 @@
       return '<div class="line ' + (it.lineId === flashId ? 'flash' : '') + '" data-line="' + esc(it.lineId) + '">' +
         '<button class="line-main" data-edit title="Change quantity">' +
           (App.settings.showPhotos !== false ? App.photoHtml(prod(it.productId) || { name: it.name }, 'line-ph') : '') +
-          '<span class="line-text"><span class="line-name">' + esc(it.name) + '</span>' +
-          '<span class="line-meta">' + (combo() ? '<span class="line-shop">' + esc(shopLabel(it.productId)) + '</span> ' : '') + '@ ' + esc(App.money(it.price, { auto: true })) + ' / ' + esc(Pricing.perLabel(it)) +
+          '<span class="line-text"><span class="line-name notranslate">' + esc(it.name) + '</span>' +
+          '<span class="line-meta">' + (combo() ? '<span class="line-shop notranslate">' + esc(shopLabel(it.productId)) + '</span> ' : '') + '@ ' + esc(App.money(it.price, { auto: true })) + ' / ' + esc(Pricing.perLabel(it)) +
             (it.note ? ', ' + esc(it.note) : '') + '</span></span>' +
         '</button>' +
         qtyCtl +
@@ -402,7 +402,7 @@
       '<div class="qm">' +
         '<div class="qm-head" style="--tile:' + App.safeColor(p.color) + '">' +
           (App.settings.showPhotos !== false ? App.photoHtml(prod(p.id) || p, 'qm-ph') : '') +
-          '<div><div class="qm-name">' + esc(p.name) + '</div><div class="muted">Rate ' + esc(App.priceTag(p)) +
+          '<div><div class="qm-name notranslate">' + esc(p.name) + '</div><div class="muted">Rate ' + esc(App.priceTag(p)) +
             (measured && Pricing.baseOf(p) !== 100 ? ' (' + esc(App.money(Pricing.amountFor(p, 100))) + ' per 100 ' + small + ')' : '') + '</div></div>' +
         '</div>' +
         (measured ?
@@ -665,7 +665,7 @@
           $('#held-list', el).innerHTML = App.held.slice().reverse().map(function (x) {
             var items = x.cart.items.map(function (i) { return i.name; }).join(', ');
             return '<div class="held-row" data-id="' + esc(x.id) + '">' +
-              '<div class="held-info"><b>' + esc(x.label) + '</b><span class="muted small">' + esc(App.fmtTime(x.createdAt)) + ' · ' + esc(items) + '</span></div>' +
+              '<div class="held-info notranslate"><b>' + esc(x.label) + '</b><span class="muted small">' + esc(App.fmtTime(x.createdAt)) + ' · ' + esc(items) + '</span></div>' +
               '<b class="held-total">' + esc(App.money(x.total)) + '</b>' +
               '<button class="btn btn-primary btn-sm" data-resume>Resume</button>' +
               '<button class="icon-btn" data-del title="Delete" aria-label="Delete">' + Icons.svg('trash') + '</button>' +

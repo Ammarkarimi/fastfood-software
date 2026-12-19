@@ -111,8 +111,8 @@
         return '<tr class="clickable ' + (o.status === 'cancelled' ? 'inactive' : '') + '" data-oid="' + esc(o.id) + '" tabindex="0">' +
           '<td><b>' + esc((App.settings.billPrefix || '') + o.billNo) + '</b></td>' +
           '<td class="nowrap">' + esc(ui.from === ui.to ? App.fmtTime(o.createdAt) : App.fmtDateTime(o.createdAt)) + '</td>' +
-          '<td class="ellipsis" title="' + esc(items) + '">' + esc(items) + '</td>' +
-          '<td>' + esc(o.customerName || '') + '</td>' +
+          '<td class="ellipsis notranslate" title="' + esc(items) + '">' + esc(items) + '</td>' +
+          '<td class="notranslate">' + esc(o.customerName || '') + '</td>' +
           '<td>' + esc((o.payment || '').toUpperCase()) + '</td>' +
           '<td class="num"><b>' + esc(App.money(o.total)) + '</b></td>' +
           '<td>' + statusBadge(o) + (o.combo ? ' <span class="badge">Combined</span>' : '') + '</td>' +

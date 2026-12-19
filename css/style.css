@@ -717,6 +717,9 @@ body.admin { overflow: hidden; }
 .owner-login-head h1 { margin-bottom: 2px; }
 .owner-login-wrap .lock-wrap { max-width: 420px; }
 .owner-login-wrap .field { margin-bottom: 10px; }
+.owner-lang { margin-left: auto; }
+.owner-lang select, .lang-pick select { width: auto; min-width: 0; padding-top: 4px; padding-bottom: 4px; }
+.lang-pick { display: flex; justify-content: flex-end; margin: -8px -8px 6px 0; }
 .btn-lg-w { min-width: 140px; }
 .ov-total { margin-bottom: 14px; }
 .ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; align-items: start; }

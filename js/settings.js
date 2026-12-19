@@ -27,6 +27,13 @@
     }).join('') + '</select>' + (help ? '<small class="muted">' + help + '</small>' : '') + '</label>';
   }
 
+  /** Language names are shown in their own script, in every screen language. */
+  function langSelect(attr, value) {
+    return '<select class="input notranslate" ' + attr + '>' + I18N.LANGS.map(function (x) {
+      return '<option value="' + x.id + '"' + (x.id === value ? ' selected' : '') + '>' + x.name + '</option>';
+    }).join('') + '</select>';
+  }
+
   function render(el) {
     root = el;
     var s = App.settings, c = s.currency;
@@ -77,6 +84,7 @@
 
       section('printing', 'Printing', '',
         select('paperWidth', 'Paper size', [['58', '58 mm thermal'], ['80', '80 mm thermal'], ['a4', 'A4']]) +
+        '<label class="field"><span>Language on bills and KOT</span>' + langSelect('data-k="billLang"', s.billLang || 'en') + '</label>' +
         '<div class="field"><span>&nbsp;</span><div class="btn-row"><button class="btn" id="s-test">' + Icons.svg('print') + 'Print test bill</button>' +
           '<button class="btn" id="s-test-kot">' + Icons.svg('print') + 'Print test KOT</button></div></div>' +
         (desk ? '<label class="field"><span>Receipt printer</span><select class="input" data-k="printerName" id="s-printer"><option value="">System default printer</option></select>' +
@@ -93,6 +101,8 @@
           : '<button class="btn btn-primary" id="s-pin">Set PIN</button>') + '</div>') +
 
       section('appearance', 'Appearance', '',
+        '<label class="field"><span class="notranslate">Language / भाषा / ભાષા</span>' + langSelect('id="s-lang"', I18N.lang()) +
+          '<small class="muted">Screen language on this computer or tablet. Item names stay as you typed them.</small></label>' +
         select('theme', 'Theme', [['auto', 'Follow Windows setting'], ['light', 'Light'], ['dark', 'Dark']])) +
 
       section('data', 'Backup and data', '', '<div class="span-2" id="s-data"></div>') +
@@ -161,6 +171,7 @@
 
   function onChange(e) {
     var t = e.target, k = t.dataset && t.dataset.k;
+    if (t.id === 's-lang') { I18N.set(t.value); return; }
     if (!k) return;
     var v;
     if (t.dataset.bool) v = t.checked;
