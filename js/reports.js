@@ -5,9 +5,12 @@
 (function () {
   'use strict';
   var esc = App.esc, $ = App.$;
-  var ui = { from: null, to: null, preset: 'today', tab: 'summary' };
-  var TABS = [['summary', 'Summary'], ['gst', 'GST'], ['items', 'Item-wise'], ['sales', 'Sales (bill-wise)'], ['daily', 'Daily sales']];
+  var ui = { from: null, to: null, preset: 'today', tab: 'summary', shop: 'all' };
+  var TABS = [['summary', 'Summary'], ['gst', 'GST'], ['items', 'Item-wise'], ['sales', 'Sales (bill-wise)'], ['daily', 'Daily sales'], ['full', 'Full report']];
   var root = null, data = null, ro = null;
+  // Combined billing: the other shop (name, db, settings, products) and the Shop filter
+  // (both shops / this shop / the other shop / only combined bills), as in Orders.
+  var other = null, raw = null;
 
   /** "9am" in English; in Hindi or Gujarati the hour as that language writes it. */
   function hourName(h) {
@@ -33,6 +36,7 @@
         '</div>' +
         '<label class="field inline"><span>From</span><input type="date" class="input input-sm" id="r-from" value="' + ui.from + '"></label>' +
         '<label class="field inline"><span>To</span><input type="date" class="input input-sm" id="r-to" value="' + ui.to + '"></label>' +
+        '<select class="input input-sm" id="r-shop" aria-label="Shop" hidden></select>' +
       '</div>' +
       '<div id="r-body" class="report-body"></div>';
 
@@ -43,6 +47,7 @@
     });
     $('#r-from', el).addEventListener('change', function (e) { ui.from = e.target.value || ui.from; if (ui.to < ui.from) ui.to = ui.from; ui.preset = ''; load(); });
     $('#r-to', el).addEventListener('change', function (e) { ui.to = e.target.value || ui.to; if (ui.to < ui.from) ui.from = ui.to; ui.preset = ''; load(); });
+    $('#r-shop', el).addEventListener('change', function (e) { ui.shop = e.target.value; compute(); });
     $('#r-print', el).addEventListener('click', printReport);
     $('#r-csv', el).addEventListener('click', exportCsv);
     $('#r-tabs', el).addEventListener('click', function (e) {
@@ -125,7 +130,7 @@
         var key = it.productId + '|' + it.type + '|' + (it.unit || '');
         var x = r.items[key] || (r.items[key] = { name: it.name, type: it.type, unit: it.unit, qty: 0, amount: 0, bills: 0 });
         x.qty += it.qty; x.amount += it.amount; x.bills++;
-        var p = App.productById(it.productId);
+        var p = productOf(it.productId);
         var c = (p && p.category) || 'Other';
         r.cats[c] = (r.cats[c] || 0) + it.amount;
       });
@@ -161,14 +166,65 @@
     $('#r-from', root).value = ui.from; $('#r-to', root).value = ui.to;
     var body = $('#r-body', root);
     body.classList.add('loading');
+    var from = App.startOfDay(ui.from), to = App.endOfDay(ui.to);
+    var combo = !App.ownerMode && window.Combo && DB.shops;
     Promise.all([
-      DB.range('orders', 'createdAt', App.startOfDay(ui.from), App.endOfDay(ui.to)),
-      App.expenseTotal(ui.from, ui.to)
+      DB.range('orders', 'createdAt', from, to),
+      App.expenseTotal(ui.from, ui.to),
+      combo ? Combo.otherShop() : null
     ]).then(function (res) {
-      data = crunch(res[0], res[1]);
-      draw();
+      var shop = res[2];
+      raw = { mine: res[0], myExp: res[1], theirs: [], theirExp: { list: [], total: 0 } };
+      if (!shop) { other = null; return; }
+      return Promise.all([
+        shop.db.range('orders', 'createdAt', from, to),
+        shop.db.range('expenses', 'date', ui.from, ui.to).catch(function () { return []; }),
+        other && other.id === shop.id ? other.settings : shop.db.getKV('settings', null).catch(function () { return null; }),
+        other && other.id === shop.id ? other.products : shop.db.getAll('products').catch(function () { return []; })
+      ]).then(function (x) {
+        raw.theirs = x[0];
+        raw.theirExp = { list: x[1], total: Pricing.round2(x[1].reduce(function (a, e) { return a + e.amount; }, 0)) };
+        var byId = {};
+        (x[3] || []).forEach(function (p) { byId[p.id] = p; });
+        other = { id: shop.id, name: shop.name, here: Combo.mainName(), settings: x[2] || {}, products: x[3] || [], byId: byId };
+      }, function () { other = null; });
+    }).then(function () {
+      var sel = root && $('#r-shop', root);
+      if (sel) {
+        sel.hidden = !other;
+        if (other) {
+          if (['all', 'here', 'there', 'combined'].indexOf(ui.shop) < 0) ui.shop = 'all';
+          var o = function (v, label, cls) { return '<option value="' + v + '"' + (ui.shop === v ? ' selected' : '') + (cls ? ' class="notranslate"' : '') + '>' + esc(label) + '</option>'; };
+          sel.innerHTML = o('all', 'Both shops') + o('here', other.here, 1) + o('there', other.name, 1) + o('combined', 'Combined bills');
+        }
+      }
+      compute();
       body.classList.remove('loading');
     });
+  }
+
+  /** The bills and expenses for the Shop filter, then the numbers. */
+  function compute() {
+    if (!raw || !root) return;
+    var mode = other ? ui.shop : 'here';
+    var list = mode === 'here' ? raw.mine : !other ? raw.mine
+      : Combo.bills(raw.mine, raw.theirs, mode).map(function (b) { return b.view; });
+    var exp = mode === 'here' ? raw.myExp : mode === 'there' ? raw.theirExp : mode === 'combined' ? { list: [], total: 0 }
+      : { list: raw.myExp.list.concat(raw.theirExp.list), total: Pricing.round2(raw.myExp.total + raw.theirExp.total) };
+    data = crunch(list, exp);
+    draw();
+  }
+
+  function productOf(id) {
+    return App.productById(id) || (other && other.byId[id]) || (other && window.Combo && Combo.product && Combo.product(Combo.mark(id))) || null;
+  }
+
+  /** The settings (name, GSTIN, tax) of the shop the report is for. */
+  function shopSettings() { return other && ui.shop === 'there' ? Object.assign({}, App.settings, other.settings) : App.settings; }
+  function shopTitle() {
+    if (!other || ui.shop === 'here') return App.settings.shopName;
+    if (ui.shop === 'there') return other.settings.shopName || other.name;
+    return other.here + ' & ' + other.name + (ui.shop === 'combined' ? ' (combined bills)' : '');
   }
 
   function rangeLabel() {
@@ -198,13 +254,14 @@
     var r = data, body = $('#r-body', root);
     if (ro) { ro.disconnect(); ro = null; }
     if (ui.tab === 'gst') { body.innerHTML = gstView(r); return; }
-    if (!r.bills && !(ui.tab === 'summary' && r.expenses) && !(ui.tab === 'sales' && r.all.length)) {
+    if (!r.bills && !(ui.tab === 'summary' && r.expenses) && !((ui.tab === 'sales' || ui.tab === 'full') && r.all.length)) {
       body.innerHTML = '<div class="empty small">No sales for ' + esc(rangeLabel()) + '.</div>';
       return;
     }
     if (ui.tab === 'items') { body.innerHTML = itemsView(r); return; }
     if (ui.tab === 'sales') { body.innerHTML = salesView(r); return; }
     if (ui.tab === 'daily') { body.innerHTML = dailyView(r); return; }
+    if (ui.tab === 'full') { body.innerHTML = fullView(r); return; }
     var pays = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['due', 'Credit (due)']].map(function (x) {
       return { label: x[1], value: r.pay[x[0]] ? r.pay[x[0]].v : 0, sub: plural(r.pay[x[0]] ? r.pay[x[0]].n : 0, 'bill') };
     }).filter(function (x) { return x.value > 0; });
@@ -272,6 +329,50 @@
       rows + '</tbody><tfoot><tr><td colspan="6"><b>Total</b></td>' + num(r.discount) + num(r.tax) + '<td class="num"><b>' + esc(App.money(r.sales)) + '</b></td></tr></tfoot></table></div></section>';
   }
 
+  /**
+   * Full report: every bill with its items, cancelled bills, and for an edited bill each earlier
+   * version (items and total before the edit, and when it was changed). The other reports show the
+   * bills as they are now; changes are shown only here.
+   */
+  function itemText(it) { return it.name + ' ' + (it.qty != null && typeof it.qty === 'string' ? it.qty : Pricing.lineQty(it)) + ' ' + App.money(it.amount); }
+  function editedCount(r) { return r.all.filter(function (o) { return o.edits; }).length; }
+  function history(o) {
+    var log = o.editLog || [];
+    var whole = o.combo && o.combo.shops && o.combo.shops.length > 1;
+    var out = log.map(function (v, i) {
+      return { at: v.at, n: i + 1, items: (v.items || []).map(itemText).join(', '), total: v.total, pay: payName(v), whole: whole };
+    });
+    return { list: out, lost: Math.max(0, (o.edits || 0) - log.length) };
+  }
+  function fullView(r) {
+    var edited = editedCount(r);
+    var rows = r.all.slice().reverse().map(function (o) {
+      var x = o.status === 'cancelled', h = history(o);
+      var status = (x ? '<span class="badge bad">Cancelled</span>' : o.status === 'due' ? '<span class="badge warn">Due</span>' : '<span class="badge good">Paid</span>') +
+        (o.edits ? ' <span class="badge warn">Edited</span>' : '');
+      var html = '<tr class="' + (x ? 'is-cancelled' : '') + '"><td><b class="notranslate">' + esc(billNo(o)) + '</b></td>' +
+        '<td class="nowrap">' + esc(App.fmtDateTime(o.createdAt)) + '</td>' +
+        '<td class="notranslate full-items">' + o.items.map(function (it) { return '<div>' + esc(itemText(it)) + '</div>'; }).join('') + '</td>' +
+        '<td>' + esc(payName(Object.assign({}, o, { status: x ? (o.payment === 'due' ? 'due' : 'paid') : o.status }))) + '</td><td>' + status + '</td>' +
+        '<td class="num"><b>' + esc(App.money(o.total)) + '</b></td></tr>';
+      var notes = [];
+      var nt = function (t) { return '<span class="notranslate">' + esc(t) + '</span>'; };
+      if (x && o.cancelledAt) notes.push('<div><span>Cancelled at</span> ' + nt(App.fmtDateTime(o.cancelledAt)) + '</div>');
+      h.list.forEach(function (v) {
+        notes.push('<div><b>Before edit ' + v.n + '</b>' + (v.whole ? ' <span>(whole combined bill)</span>' : '') +
+          ' &middot; <span>Changed at</span> ' + nt(App.fmtDateTime(v.at)) + ' &middot; ' + nt(v.items) +
+          ' &middot; <span>Total</span> ' + nt(App.money(v.total)) + ' &middot; <span>' + esc(v.pay) + '</span></div>');
+      });
+      if (h.lost) notes.push('<div><span>' + (h.lost === 1 ? 'Edited once before this record was kept.' : 'Edited ' + h.lost + ' times before this record was kept.') + '</span> <span>Last change at</span> ' + nt(App.fmtDateTime(o.editedAt)) + '</div>');
+      if (notes.length) html += '<tr class="full-note"><td></td><td colspan="5">' + notes.join('') + '</td></tr>';
+      return html;
+    }).join('');
+    return '<section class="card"><h2>Full report, ' + esc(rangeLabel()) + '</h2>' +
+      '<p class="muted small">' + plural(r.all.length, 'bill') + ', ' + r.cancelled + ' cancelled, ' + edited + ' edited. Total sales ' + esc(App.money(r.sales)) + ' (cancelled bills not counted). Each edited bill shows what it was before the change.</p>' +
+      '<div class="table-wrap"><table class="table full-table"><thead><tr><th>Bill / token no.</th><th>Date and time</th><th>Items</th><th>Payment</th><th>Status</th><th class="num">Total</th></tr></thead><tbody>' +
+      rows + '</tbody><tfoot><tr><td colspan="5"><b>Total sales</b></td><td class="num"><b>' + esc(App.money(r.sales)) + '</b></td></tr></tfoot></table></div></section>';
+  }
+
   function dailyView(r) {
     var t = { bills: 0, cancelled: 0, discount: 0, tax: 0, cash: 0, upi: 0, card: 0, due: 0, sales: 0 };
     var rows = r.dayList.map(function (x) {
@@ -288,8 +389,8 @@
   }
 
   function gstView(r) {
-    var s = App.settings, lbl = s.taxLabel || 'GST';
-    var edit = App.ownerMode ? '' : '<button class="btn btn-sm" data-gst-settings>' + Icons.svg('settings') + 'Edit GST settings</button>';
+    var s = shopSettings(), lbl = s.taxLabel || 'GST';
+    var edit = App.ownerMode || (other && ui.shop === 'there') ? '' : '<button class="btn btn-sm" data-gst-settings>' + Icons.svg('settings') + 'Edit GST settings</button>';
     var info = '<div class="gst-info"><span><span class="muted">GSTIN</span> <b class="notranslate">' + esc(s.gstin || 'Not set') + '</b></span>' +
       '<span><span class="muted">Now</span> <b>' + (s.taxEnabled ? esc(lbl) + ' ' + Pricing.trimNum(s.taxRate, 2) + '%, ' + (s.taxInclusive ? 'included in item rates' : 'added to the bill') : 'Tax is off') + '</b></span></div>';
     var head = '<section class="card"><div class="card-head"><h2>' + esc(lbl) + ' report, ' + esc(rangeLabel()) + '</h2>' + edit + '</div>' + info;
@@ -321,7 +422,7 @@
     html += '<section class="card"><h2>Bill-wise</h2><div class="table-wrap"><table class="table"><thead><tr><th>Bill / token no.</th><th>Date</th><th class="num">Tax rate</th><th class="num">Taxable value</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">Invoice total</th></tr></thead><tbody>' +
       r.orders.slice().sort(function (a, b) { return a.createdAt - b.createdAt; }).map(function (o) {
         var tx = taxSplit(o);
-        return '<tr><td><b class="notranslate">' + esc(billNo(o)) + '</b>' + (o.edits ? ' <span class="badge warn">Edited</span>' : '') + '</td><td>' + esc(App.fmtDateTime(o.createdAt)) + '</td>' +
+        return '<tr><td><b class="notranslate">' + esc(billNo(o)) + '</b></td><td>' + esc(App.fmtDateTime(o.createdAt)) + '</td>' +
           '<td class="num">' + Pricing.trimNum(o.taxRate || 0, 2) + '%</td>' + num(tx.taxable) + num(tx.cgst) + num(tx.sgst) + num(o.total) + '</tr>';
       }).join('') + '</tbody></table></div></section>';
     return html;
@@ -508,13 +609,14 @@
     if (!data) return;
     if (ui.tab === 'gst') return printGst();
     if (ui.tab === 'daily') return printDaily();
+    if (ui.tab === 'full') return printFull();
     printSummary();
   }
 
   function printHead(title) {
-    var s = App.settings;
-    return '<div class="receipt w-' + esc(s.paperWidth) + '">' +
-      '<div class="r-center"><div class="r-shop">' + esc(s.shopName) + '</div>' + (s.gstin ? '<div class="r-small">GSTIN: ' + esc(s.gstin) + '</div>' : '') +
+    var s = shopSettings();
+    return '<div class="receipt w-' + esc(App.settings.paperWidth) + '">' +
+      '<div class="r-center"><div class="r-shop">' + esc(shopTitle()) + '</div>' + (s.gstin ? '<div class="r-small">GSTIN: ' + esc(s.gstin) + '</div>' : '') +
       '<div><b>' + title + '</b></div><div class="r-small">' + esc(rangeLabel()) + '</div><div class="r-small">Printed ' + esc(App.fmtDateTime(Date.now())) + '</div></div><div class="r-hr"></div>';
   }
   function pRow(a, b, cls) { return '<div class="r-row ' + (cls || '') + '"><span>' + a + '</span><span>' + b + '</span></div>'; }
@@ -550,17 +652,37 @@
     Receipt.printHtml(h + '</div>', App.settings.paperWidth || '80');
   }
 
+  function printFull() {
+    var r = data, m = function (v) { return esc(App.money(v)); };
+    var h = printHead('FULL REPORT');
+    h += pRow('Bills', r.all.length) + pRow('Cancelled', r.cancelled) + pRow('Edited', editedCount(r)) + '<div class="r-hr"></div>';
+    r.all.forEach(function (o) {
+      var x = o.status === 'cancelled', hs = history(o);
+      h += pRow('<b>No. ' + esc(billNo(o)) + '</b>', esc(App.fmtDateTime(o.createdAt)));
+      o.items.forEach(function (it) { h += pRow(esc(it.name + ' ' + Pricing.lineQty(it)), m(it.amount)); });
+      h += pRow('<b>Total</b>' + (x ? ' (CANCELLED)' : ' (' + esc(payName(o).toUpperCase()) + ')'), '<b>' + m(o.total) + '</b>');
+      if (x && o.cancelledAt) h += '<div class="r-small">Cancelled ' + esc(App.fmtDateTime(o.cancelledAt)) + '</div>';
+      hs.list.forEach(function (v) {
+        h += '<div class="r-small">Before edit ' + v.n + (v.whole ? ' (whole bill)' : '') + ', changed ' + esc(App.fmtDateTime(v.at)) + ': ' + esc(v.items) + '. Total ' + m(v.total) + '</div>';
+      });
+      if (hs.lost) h += '<div class="r-small">Edited ' + hs.lost + 'x earlier, last ' + esc(App.fmtDateTime(o.editedAt)) + '</div>';
+      h += '<div class="r-hr"></div>';
+    });
+    h += pRow('TOTAL SALES', m(r.sales), 'r-total');
+    Receipt.printHtml(h + '</div>', App.settings.paperWidth || '80');
+  }
+
   function exportCsv() {
     if (!data) return;
     var r = data, n = Pricing.round2, name = ui.tab + '_' + ui.from + '_to_' + ui.to + '.csv', rows;
     if (ui.tab === 'items') return exportItems();
     if (ui.tab === 'gst') {
-      rows = [['Bill / token no.', 'Date', 'Time', 'GSTIN', 'Tax rate %', 'Taxable value', 'CGST', 'SGST', 'Total tax', 'Round off', 'Invoice total', 'Edited']];
+      rows = [['Bill / token no.', 'Date', 'Time', 'GSTIN', 'Tax rate %', 'Taxable value', 'CGST', 'SGST', 'Total tax', 'Round off', 'Invoice total']];
       r.orders.slice().sort(function (a, b) { return a.createdAt - b.createdAt; }).forEach(function (o) {
         var tx = taxSplit(o), d = new Date(o.createdAt);
-        rows.push([billNo(o), App.dateKey(d), d.toTimeString().slice(0, 5), App.settings.gstin || '', o.taxRate || 0, tx.taxable, tx.cgst, tx.sgst, tx.tax, n(o.roundOff || 0), o.total, o.edits ? 'Yes' : '']);
+        rows.push([billNo(o), App.dateKey(d), d.toTimeString().slice(0, 5), shopSettings().gstin || '', o.taxRate || 0, tx.taxable, tx.cgst, tx.sgst, tx.tax, n(o.roundOff || 0), o.total]);
       });
-      rows.push(['Total', '', '', '', '', r.taxable, r.cgst, r.sgst, r.tax, n(r.roundOff), r.sales, '']);
+      rows.push(['Total', '', '', '', '', r.taxable, r.cgst, r.sgst, r.tax, n(r.roundOff), r.sales]);
       name = 'gst_' + ui.from + '_to_' + ui.to + '.csv';
     } else if (ui.tab === 'sales') {
       rows = [['Bill / token no.', 'Running no.', 'Date', 'Time', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Payment', 'Status', 'Edited']];
@@ -570,6 +692,15 @@
           n(o.subtotal || 0), n(o.discount || 0), n(o.tax || 0), n(o.roundOff || 0), o.total, o.payment || '', o.status || '', o.edits ? 'Yes' : '']);
       });
       name = 'sales_bill_wise_' + ui.from + '_to_' + ui.to + '.csv';
+    } else if (ui.tab === 'full') {
+      rows = [['Bill / token no.', 'Running no.', 'Date', 'Time', 'Status', 'Payment', 'Items', 'Discount', 'Tax', 'Total', 'Cancelled at', 'Times edited', 'Last edited', 'Before the edits']];
+      r.all.forEach(function (o) {
+        var d = new Date(o.createdAt), hs = history(o);
+        rows.push([billNo(o), o.serial || '', App.dateKey(d), d.toTimeString().slice(0, 5), o.status || '', o.payment || '', o.items.map(itemText).join('; '),
+          n(o.discount || 0), n(o.tax || 0), o.total, o.cancelledAt ? App.fmtDateTime(o.cancelledAt) : '', o.edits || '', o.editedAt ? App.fmtDateTime(o.editedAt) : '',
+          hs.list.map(function (v) { return 'Edit ' + v.n + ' at ' + App.fmtDateTime(v.at) + ': ' + v.items + ' = ' + v.total + (v.whole ? ' (whole combined bill)' : ''); }).join(' | ')]);
+      });
+      name = 'full_report_' + ui.from + '_to_' + ui.to + '.csv';
     } else if (ui.tab === 'daily') {
       rows = [['Date', 'Bills', 'Cancelled', 'First running no.', 'Last running no.', 'Cash', 'UPI', 'Card', 'Credit (due)', 'Discount', 'Tax', 'Total sales']];
       r.dayList.forEach(function (x) {

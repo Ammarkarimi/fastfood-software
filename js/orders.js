@@ -4,12 +4,12 @@
 (function () {
   'use strict';
   var esc = App.esc, $ = App.$;
-  var ui = { from: null, to: null, q: '', status: 'all', pay: 'all', preset: 'today' };
+  var ui = { from: null, to: null, q: '', status: 'all', pay: 'all', preset: 'today', shop: 'all' };
   var root = null, orders = [];
-  // combined billing: bills whose items are all of the other shop. They use a bill number of the
-  // same series, so they are listed here too (not counted in this shop's totals); otherwise this
-  // shop's bill numbers would look as if some were missing.
-  var others = [];
+  // Combined billing: the other shop's bills too (theirs), and the names of both shops (pair).
+  // Bills of both shops share one number series; the Shop filter shows both shops (every number,
+  // full amounts), one shop's part of each bill, or only the bills with items of both shops.
+  var theirs = [], pair = null, shown = [], billOf = new Map();
 
   function render(el) {
     root = el;
@@ -33,6 +33,7 @@
         '<select class="input input-sm" id="o-pay" aria-label="Payment">' +
           opt('all', 'Any payment', ui.pay) + opt('cash', 'Cash', ui.pay) + opt('upi', 'UPI', ui.pay) + opt('card', 'Card', ui.pay) +
         '</select>' +
+        '<select class="input input-sm" id="o-shop" aria-label="Shop" hidden></select>' +
         '<label class="search">' + Icons.svg('search') + '<input id="o-q" type="search" placeholder="Bill no., customer or item" value="' + esc(ui.q) + '"></label>' +
       '</div>' +
       '<div id="o-summary" class="kpis small-kpis"></div>' +
@@ -44,8 +45,9 @@
       var row = e.target.closest('[data-oid]');
       if (row) { var o = orders.find(function (x) { return x.id === row.dataset.oid; }); if (o) openOrder(o); return; }
       var xr = e.target.closest('[data-xid]');
-      if (xr) { var x = others.find(function (k) { return k.id === xr.dataset.xid; }); if (x) openOther(x); }
+      if (xr) { var x = theirs.find(function (k) { return k.id === xr.dataset.xid; }); if (x) openOther(x); }
     });
+    $('#o-shop', el).addEventListener('change', function (e) { ui.shop = e.target.value; draw(); });
     $('#o-from', el).addEventListener('change', function (e) { ui.preset = ''; ui.from = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.to = ui.from; load(); });
     $('#o-to', el).addEventListener('change', function (e) { ui.preset = ''; ui.to = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.from = ui.to; load(); });
     $('#o-status', el).addEventListener('change', function (e) { ui.status = e.target.value; draw(); });
@@ -84,13 +86,28 @@
     return Promise.all([DB.range('orders', 'createdAt', from, to), other]).then(function (res) {
       orders = res[0].sort(function (a, b) { return b.createdAt - a.createdAt; });
       var shop = res[1];
-      if (!shop) { others = []; return; }
+      if (!shop) { theirs = []; pair = null; return; }
+      pair = { here: Combo.mainName(), other: shop.name, otherId: shop.id };
       return shop.db.range('orders', 'createdAt', from, to).then(function (list) {
-        others = list.filter(function (o) {
-          return o.combo && o.combo.shops && !o.combo.shops.some(function (x) { return x.shop === here; });
-        }).map(function (o) { return Object.assign({}, o, { otherShop: shop.name }); });
-      }, function () { others = []; });
-    }).then(draw);
+        theirs = list.map(function (o) { return Object.assign({}, o, { otherShop: shop.name }); });
+      }, function () { theirs = []; });
+    }).then(function () {
+      var sel = root && $('#o-shop', root);
+      if (sel) {
+        sel.hidden = !pair;
+        if (pair) {
+          sel.innerHTML = opt('all', 'Both shops', ui.shop) + '<option value="here" ' + (ui.shop === 'here' ? 'selected' : '') + ' class="notranslate">' + esc(pair.here) + '</option>' +
+            '<option value="there" ' + (ui.shop === 'there' ? 'selected' : '') + ' class="notranslate">' + esc(pair.other) + '</option>' + opt('combined', 'Combined bills', ui.shop);
+        }
+      }
+      draw();
+    });
+  }
+
+  /** One entry per bill for the Shop filter (see Combo.bills). */
+  function bills() {
+    if (!pair) return orders.map(function (o) { return { here: o, there: null, view: o }; });
+    return Combo.bills(orders, theirs, ui.shop);
   }
 
   function filtered(src) {
@@ -112,9 +129,12 @@
 
   function draw() {
     if (!root) return;
-    var list = filtered();
+    billOf = new Map();
+    var views = bills().map(function (b) { billOf.set(b.view, b); return b.view; });
+    var list = filtered(views).sort(function (a, b) { return b.createdAt - a.createdAt; });
+    shown = list;
     var valid = list.filter(function (o) { return o.status !== 'cancelled'; });
-    var all = list.concat(filtered(others)).sort(function (a, b) { return b.createdAt - a.createdAt; });
+    var all = list;
     var sum = valid.reduce(function (a, o) { return a + o.total; }, 0);
     var due = list.filter(function (o) { return o.status === 'due'; }).reduce(function (a, o) { return a + o.total; }, 0);
     $('#o-summary', root).innerHTML =
@@ -125,25 +145,19 @@
       '<th>Bill No.</th><th>Time</th><th>Items</th><th>Customer</th><th>Payment</th><th class="num">Total</th><th>Status</th></tr></thead><tbody>' +
       all.map(function (o) {
         var items = o.items.map(function (i) { return i.name + ' ' + Pricing.lineQty(i); }).join(', ');
-        if (o.otherShop) {
-          return '<tr class="clickable other-part" data-xid="' + esc(o.id) + '" tabindex="0">' +
-            '<td><b>' + esc((App.settings.billPrefix || '') + o.billNo) + '</b></td>' +
-            '<td class="nowrap">' + esc(ui.from === ui.to ? App.fmtTime(o.createdAt) : App.fmtDateTime(o.createdAt)) + '</td>' +
-            '<td class="ellipsis notranslate" title="' + esc(items) + '">' + esc(items) + '</td>' +
-            '<td class="notranslate">' + esc(o.customerName || '') + '</td>' +
-            '<td>' + esc((o.payment || '').toUpperCase()) + '</td>' +
-            '<td class="num muted">-</td>' +
-            '<td><span class="badge">Only items of</span> <span class="badge notranslate">' + esc(o.otherShop) + '</span></td>' +
-          '</tr>';
-        }
-        return '<tr class="clickable ' + (o.status === 'cancelled' ? 'inactive' : '') + '" data-oid="' + esc(o.id) + '" tabindex="0">' +
+        var bl = billOf.get(o) || { here: o };
+        var shopTag = !pair ? (o.combo ? ' <span class="badge">Combined</span>' : '')
+          : bl.both ? ' <span class="badge">Combined</span>'
+          : ' <span class="badge notranslate">' + esc(bl.here ? pair.here : pair.other) + '</span>';
+        var attr = bl.here ? 'data-oid="' + esc(bl.here.id) + '"' : 'data-xid="' + esc(bl.there.id) + '"';
+        return '<tr class="clickable ' + (o.status === 'cancelled' ? 'inactive' : '') + '" ' + attr + ' tabindex="0">' +
           '<td><b>' + esc((App.settings.billPrefix || '') + o.billNo) + '</b></td>' +
           '<td class="nowrap">' + esc(ui.from === ui.to ? App.fmtTime(o.createdAt) : App.fmtDateTime(o.createdAt)) + '</td>' +
           '<td class="ellipsis notranslate" title="' + esc(items) + '">' + esc(items) + '</td>' +
           '<td class="notranslate">' + esc(o.customerName || '') + '</td>' +
           '<td>' + esc((o.payment || '').toUpperCase()) + '</td>' +
           '<td class="num"><b>' + esc(App.money(o.total)) + '</b></td>' +
-          '<td>' + statusBadge(o) + (o.combo ? ' <span class="badge">Combined</span>' : '') + (o.edits ? ' <span class="badge warn" title="' + esc(App.fmtDateTime(o.editedAt)) + '">Edited</span>' : '') + '</td>' +
+          '<td>' + statusBadge(o) + shopTag + (o.edits ? ' <span class="badge warn" title="' + esc(App.fmtDateTime(o.editedAt)) + '">Edited</span>' : '') + '</td>' +
         '</tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -181,10 +195,12 @@
     App.modal({
       title: 'Bill No. ' + (App.settings.billPrefix || '') + o.billNo + '  (' + App.fmtDateTime(o.createdAt) + ')',
       size: 'md',
-      body: '<p class="notice small">All items of this bill are of ' + esc(o.otherShop) + ', so it is saved in that shop only. It is shown here because it has a bill number of the same series.</p>' +
+      body: '<p class="notice small">' + (o.combo
+          ? 'All items of this bill are of ' + esc(o.otherShop) + ', so it is saved in that shop only. It is shown here because it has a bill number of the same series.'
+          : 'This bill was made in the ' + esc(o.otherShop) + ' tab. Cancel or change it there.') + '</p>' +
         '<div class="receipt-preview">' + Receipt.html(o) + '</div>',
       footer: '<span class="spacer"></span>' +
-        (o.status !== 'cancelled' && Combo.active() ? '<button class="btn" data-edit>' + Icons.svg('edit') + 'Edit bill</button>' : '') +
+        (o.status !== 'cancelled' && o.combo && Combo.active() ? '<button class="btn" data-edit>' + Icons.svg('edit') + 'Edit bill</button>' : '') +
         '<button class="btn" data-kot>' + Icons.svg('print') + 'Print KOT</button>' +
         '<button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print bill</button>',
       onOpen: function (el, h) {
@@ -224,7 +240,7 @@
             // combined bill: the other shop's part is paid too
             return o.combo && window.Combo ? Combo.updateOthers(o, pay) : null;
           }).catch(function (err) { App.toast(err.message, 'warn'); }).then(function () {
-            h2.close(); h.close(); draw(); App.updateStatus();
+            h2.close(); h.close(); load(); App.updateStatus();
             App.toast('Payment received for bill ' + o.billNo + ' (' + m.dataset.m.toUpperCase() + ')', 'ok');
           });
         });
@@ -245,7 +261,7 @@
           // combined bill: the other shop's part is cancelled too
           return o.combo && window.Combo ? Combo.updateOthers(o, cancel, +1) : null;
         }).catch(function (err) { App.toast(err.message, 'warn'); }).then(function () {
-          h.close(); draw(); App.updateStatus(); App.toast('Bill ' + o.billNo + ' cancelled');
+          h.close(); load(); App.updateStatus(); App.toast('Bill ' + o.billNo + ' cancelled');
         });
       });
     });
@@ -271,11 +287,12 @@
   App.toCsv = function (rows) { return '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n'); };
 
   function exportCsv() {
-    var list = filtered();
+    var list = shown.slice();
     if (!list.length) { App.toast('No bills to export'); return; }
-    var rows = [['Date', 'Time', 'Bill / token no.', 'Running no.', 'Status', 'Payment', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Note', 'Edited']];
+    var rows = [['Date', 'Time', 'Shop', 'Bill / token no.', 'Running no.', 'Status', 'Payment', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Note', 'Edited']];
     list.slice().reverse().forEach(function (o) {
-      rows.push([o.day || App.dateKey(o.createdAt), App.fmtTime(o.createdAt), o.billNo, o.serial || '', o.status, o.payment, o.orderType, o.customerName, o.customerPhone,
+      var bl = billOf.get(o) || {};
+      rows.push([o.day || App.dateKey(o.createdAt), App.fmtTime(o.createdAt), !pair ? (Licence.state && Licence.state.shopName) || App.settings.shopName : bl.both && ui.shop !== 'here' && ui.shop !== 'there' ? pair.here + ' & ' + pair.other : (bl.here && ui.shop !== 'there' ? pair.here : pair.other), o.billNo, o.serial || '', o.status, o.payment, o.orderType, o.customerName, o.customerPhone,
         o.items.map(function (i) { return i.name + ' ' + Pricing.lineQty(i) + ' = ' + i.amount; }).join('; '),
         o.subtotal, o.discount, o.tax, o.roundOff, o.total, o.note, o.edits ? 'edited ' + App.fmtDateTime(o.editedAt) : '']);
     });

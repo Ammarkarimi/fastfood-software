@@ -882,3 +882,7 @@ body.admin { overflow: hidden; }
 .direct-web h3 { margin: 0 0 6px; }
 .steps { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 6px; }
 .steps textarea { display: block; width: 100%; margin-top: 6px; font-size: 12px; }
+.full-table .full-items div { white-space: nowrap; }
+.full-table tr.full-note td { padding-top: 0; font-size: 13px; color: var(--muted); border-top: 0; }
+.full-table tr.full-note td div + div { margin-top: 2px; }
+.full-table tr.full-note b { color: var(--text, inherit); font-weight: 600; }

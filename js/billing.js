@@ -864,6 +864,8 @@
       if (ed) {
         order.editedAt = now;
         order.edits = (ed.edits || 0) + 1;
+        // the bill as it was before this edit, for the Full report (last 20 edits)
+        order.editLog = (ed.log || []).concat(ed.before ? [Object.assign({ at: now }, ed.before)] : []).slice(-20);
         if (order.status === 'paid' && ed.status === 'paid' && ed.paidAt) order.paidAt = ed.paidAt;
       }
       var save = function () {
@@ -948,6 +950,11 @@
         id: o.combo ? o.combo.id : o.id,
         billNo: o.billNo, serial: o.serial, createdAt: o.createdAt, day: o.day || App.dateKey(o.createdAt),
         payment: o.payment, status: o.status, paidAt: o.paidAt, edits: o.edits || 0,
+        log: full.editLog || o.editLog || [],
+        before: {
+          items: full.items.map(function (it) { return { name: it.name, qty: Pricing.lineQty(it), amount: it.amount }; }),
+          discount: full.discount || 0, total: full.total, payment: o.payment, status: o.status
+        },
         old: { id: o.id, combo: o.combo ? { shops: o.combo.shops } : null },
         // each shop's part keeps its id, so the bill stays the same bill everywhere
         keep: o.combo ? o.combo.shops.reduce(function (m, x) { m[x.shop] = x.orderId; return m; }, {}) : {}

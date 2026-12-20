@@ -250,6 +250,38 @@
     return DB.shops.openOther(t.id).then(function (db) { return db ? { id: t.id, name: t.name, db: db } : null; }).catch(function () { return null; });
   };
 
+  /**
+   * Bills of both shops (Orders and Reports with the Shop filter). One entry per bill: its part in
+   * this shop (here), in the other shop (there), and what is shown for the filter (view):
+   * 'here' / 'there' = that shop's part; 'combined' = only bills with items of both shops, whole;
+   * 'all' = every bill once, a combined bill whole (all items, full amount).
+   */
+  C.bills = function (mine, theirs, mode) {
+    var map = {}, list = [];
+    var slot = function (k) { if (!map[k]) { map[k] = { here: null, there: null }; list.push(map[k]); } return map[k]; };
+    mine.forEach(function (o) { slot(o.combo && o.combo.id ? 'c:' + o.combo.id : 'h:' + o.id).here = o; });
+    theirs.forEach(function (o) { slot(o.combo && o.combo.id ? 'c:' + o.combo.id : 't:' + o.id).there = o; });
+    return list.map(function (b) {
+      b.both = !!(b.here && b.there);
+      if (mode === 'here') b.view = b.here;
+      else if (mode === 'there') b.view = b.there;
+      else if (mode === 'combined') b.view = b.both ? C.whole(b.here) : null;
+      else b.view = b.both ? C.whole(b.here) : (b.here || b.there);
+      return b;
+    }).filter(function (b) { return b.view; });
+  };
+
+  /** A combined bill as the customer got it: all items and the full amount, status from this part. */
+  C.whole = function (part) {
+    var f = part.combo && part.combo.full;
+    if (!f) return part;
+    return Object.assign({}, f, {
+      id: part.id, billNo: part.billNo, serial: part.serial, createdAt: part.createdAt, day: part.day,
+      status: part.status, payment: part.payment, paidAt: part.paidAt, cancelledAt: part.cancelledAt,
+      combo: part.combo, edits: part.edits, editedAt: part.editedAt, editLog: part.editLog || f.editLog
+    });
+  };
+
   /** Item id of the other shop as used in this screen's cart. */
   C.mark = function (id) { return C.isOther(id) ? id : X + id; };
 
