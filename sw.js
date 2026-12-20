@@ -1,5 +1,11 @@
-/* Offline support: caches the app so it opens without internet once installed. */
-var CACHE = 'ffpos-v26';
+/*
+ * Offline support and fast start: the app files are saved on the device when a version is
+ * installed, and the app always opens from that saved copy, so a slow or dead internet
+ * connection never holds up the shop. A new version (a new CACHE name) is downloaded in the
+ * background as a whole and used from the next start; the page switches to it when it is safe
+ * (see App.watchUpdates in app.js).
+ */
+var CACHE = 'ffpos-v27';
 var FILES = [
   './', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './css/style.css',
   './js/vendor/qrcode.js', './js/icons.js', './js/pricing.js', './js/backup-check.js', './js/boot.js', './js/db.js', './js/sample-data.js', './js/photo-library.js', './js/lang-text.js', './js/i18n.js', './js/app.js', './js/licence.js',
@@ -7,14 +13,20 @@ var FILES = [
   './js/reports.js', './js/settings.js', './js/sync.js', './js/combo.js'
 ];
 
-// built-in item photos are cached too, so the billing screen shows them offline
+// built-in item photos are saved too, so the billing screen shows them offline
 try {
   importScripts('./js/photo-library.js');
   FILES = FILES.concat((self.PHOTO_LIBRARY || []).map(function (x) { return './' + x.file; }));
 } catch (e) { /* photos then load when first shown */ }
 
+// a file that is not saved: the internet is waited for this long, then an older saved copy is used if there is one
+var NET_WAIT_MS = 4000;
+
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
+  // fresh copies, not the browser's HTTP cache, so one version is never mixed with another
+  e.waitUntil(caches.open(CACHE).then(function (c) {
+    return c.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); }));
+  }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener('activate', function (e) {
@@ -23,17 +35,46 @@ self.addEventListener('activate', function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 
-// Network first (so updates arrive), cache as fallback when offline.
+// files that are not part of the app (admin and owner pages) are not saved: they always come fresh
+function fromNetwork(req) { return fetch(req); }
+
+/** The internet first, but only for NET_WAIT_MS: then the saved copy (when there is one). */
+function networkWithTimeout(req) {
+  return new Promise(function (resolve, reject) {
+    var settled = false;
+    var useCache = function () {
+      caches.match(req, { ignoreSearch: true }).then(function (r) {
+        if (settled) return;
+        if (r) { settled = true; resolve(r); }
+      });
+    };
+    var timer = setTimeout(useCache, NET_WAIT_MS);
+    fromNetwork(req).then(function (res) {
+      clearTimeout(timer);
+      if (!settled) { settled = true; resolve(res); }
+    }, function (err) {
+      clearTimeout(timer);
+      caches.match(req, { ignoreSearch: true }).then(function (r) {
+        if (settled) return;
+        settled = true;
+        if (r) resolve(r); else reject(err);
+      });
+    });
+  });
+}
+
 self.addEventListener('fetch', function (e) {
-  var url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.indexOf('/api/') === 0) return;
+  var req = e.request;
+  var url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.indexOf('/api/') === 0) return;
+  var path = url.pathname;
+  // the app itself (also /?x and /#page): the saved page
+  var isApp = req.mode === 'navigate' && (path === '/' || path === '/index.html');
   e.respondWith(
-    fetch(e.request).then(function (res) {
-      var copy = res.clone();
-      caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
-      return res;
-    }).catch(function () {
-      return caches.match(e.request, { ignoreSearch: true }).then(function (r) { return r || caches.match('./index.html'); });
+    caches.open(CACHE).then(function (c) {
+      return c.match(isApp ? './index.html' : req, { ignoreSearch: true });
+    }).then(function (saved) {
+      return saved || networkWithTimeout(req);
     })
   );
 });

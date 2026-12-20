@@ -844,9 +844,34 @@
       App.$('#page').innerHTML = '<div class="empty"><h2>Could not open storage</h2><p>' + App.esc(err && err.message) + '</p></div>';
     });
 
-    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !window.desktopApp) {
-      navigator.serviceWorker.register('sw.js').catch(function () { /* offline install is optional */ });
-    }
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !window.desktopApp) App.watchUpdates();
+  };
+
+  /**
+   * The website opens from the copy saved on the device (sw.js), so it starts at once even on a
+   * weak connection. A new version is downloaded in the background (checked at start, every 30
+   * minutes and when the internet comes back) and the page switches to it when nobody is in the
+   * middle of something: Billing screen, empty cart, no window open, not typing.
+   */
+  App.watchUpdates = function () {
+    var sw = navigator.serviceWorker, had = !!sw.controller, waiting = false;
+    sw.register('sw.js').then(function (reg) {
+      var check = function () { reg.update().catch(function () { /* offline */ }); };
+      setInterval(check, 30 * 60000);
+      window.addEventListener('online', check);
+    }).catch(function () { /* offline install is optional */ });
+    sw.addEventListener('controllerchange', function () {
+      if (!had) { had = true; return; } // first install: this page is already the newest
+      if (waiting) return;
+      waiting = true;
+      var idle = function () {
+        var a = document.activeElement;
+        return App.current === 'billing' && document.querySelector('.cart-empty') && !document.querySelector('.modal-backdrop') &&
+          !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value);
+      };
+      var tryReload = function () { if (idle()) location.reload(); else setTimeout(tryReload, 20000); };
+      setTimeout(tryReload, 3000);
+    });
   };
 
   window.App = App;

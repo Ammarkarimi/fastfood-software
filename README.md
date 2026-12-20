@@ -21,7 +21,7 @@ Without installing anything, the same software also runs in Chrome or Edge: open
 ## Tablets
 
 - **Windows tablets** (Surface and similar): install the Windows app as above. Touch works, and buttons are enlarged automatically on touch screens.
-- **Android tablets and iPad**: the `.exe` does not run there; use the web version at **https://fastfood-pos-xi.vercel.app**. Open it once in Chrome (Android) or Safari (iPad) with internet, then choose **Install app** (Chrome menu) or **Share > Add to Home Screen** (Safari). After that it opens without internet. Bills and products are stored on the tablet itself, not on the website, so each device has its own data.
+- **Android tablets and iPad**: the `.exe` does not run there; use the web version at **https://fastfood-pos-xi.vercel.app**. Open it once in Chrome (Android) or Safari (iPad) with internet, then choose **Install app** (Chrome menu) or **Share > Add to Home Screen** (Safari). After that it opens without internet, and it always opens from the copy saved on the device, so a slow or weak connection does not delay it. Updates download in the background and are switched in when the billing screen is idle (empty cart, no window open), or at the next start. Bills and products are stored on the tablet itself, not on the website, so each device has its own data.
 - On touch screens the on-screen keyboard opens only when a field is tapped, so gram and amount buttons stay visible. In portrait, the bill opens as a full-screen panel from the **View bill** button.
 - **Printing from a tablet**: Android needs a print service for the receipt printer (usually the printer maker's app from the Play Store). iPad prints only to AirPrint printers; most small thermal printers are not AirPrint.
 
