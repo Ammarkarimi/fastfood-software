@@ -65,7 +65,7 @@
     if (opts.copy) h += '<div class="r-center r-small">(' + esc(opts.copy) + ')</div>';
 
     if (s.printTokenBig) {
-      h += '<div class="r-token"><span>BILL NO.</span><b>' + u(esc(pre + o.billNo)) + '</b></div>';
+      h += '<div class="r-token"><span>TOKEN / BILL NO.</span><b>' + u(esc(pre + o.billNo)) + '</b></div>';
     }
     h += '<div class="r-hr"></div>';
     h += line('Bill No: ' + u(esc(pre) + esc(o.billNo)), esc(o.orderType || ''));
@@ -123,7 +123,7 @@
     h += '<div class="r-center k-title">KOT</div>';
     if (o.status === 'cancelled') h += '<div class="r-center r-cancel">*** CANCELLED ***</div>';
     if (opts.copy) h += '<div class="r-center r-small">(' + esc(opts.copy) + ')</div>';
-    h += '<div class="r-token"><span>BILL NO.</span><b>' + u(esc(pre + o.billNo)) + '</b></div>';
+    h += '<div class="r-token"><span>TOKEN / BILL NO.</span><b>' + u(esc(pre + o.billNo)) + '</b></div>';
     h += line(esc(o.orderType || ''), esc(App.fmtDate(o.createdAt)) + ' ' + esc(App.fmtTime(o.createdAt)));
     if (o.customerName) h += line('Customer', u(esc(o.customerName)));
     h += '<div class="r-hr"></div>';
@@ -230,9 +230,19 @@
   function printOrder(o, opts) { return printDocs([receiptHtml(o, opts)]); }
   function printKot(o, opts) { return printDocs([kotHtml(o, opts)]); }
 
-  /** After a bill is saved: the KOT, the customer bill, or both. */
+  /** KOTs printed for each saved bill (Settings > Printing), 2 by default: e.g. kitchen and counter. */
+  function kotCopies() { return Math.max(1, Math.min(3, Math.round(Number(App.settings.kotCopies) || 2))); }
+
+  /**
+   * After a bill is saved (or an edited bill is saved again): the KOT copies, then the customer bill.
+   * All show the same token / bill number.
+   */
   function printSaved(o, what) {
-    return printDocs([what.kot ? kotHtml(o) : '', what.bill ? receiptHtml(o) : '']);
+    var opts = what.edited ? { copy: 'Edited' } : {};
+    var docs = [];
+    if (what.kot) { var k = kotHtml(o, opts); for (var i = 0; i < kotCopies(); i++) docs.push(k); }
+    if (what.bill) docs.push(receiptHtml(o, opts));
+    return printDocs(docs);
   }
 
   window.Receipt = {

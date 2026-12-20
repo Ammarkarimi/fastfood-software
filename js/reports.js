@@ -5,7 +5,8 @@
 (function () {
   'use strict';
   var esc = App.esc, $ = App.$;
-  var ui = { from: null, to: null, preset: 'today' };
+  var ui = { from: null, to: null, preset: 'today', tab: 'summary' };
+  var TABS = [['summary', 'Summary'], ['gst', 'GST'], ['items', 'Item-wise'], ['sales', 'Sales (bill-wise)'], ['daily', 'Daily sales']];
   var root = null, data = null, ro = null;
 
   /** "9am" in English; in Hindi or Gujarati the hour as that language writes it. */
@@ -19,7 +20,10 @@
     if (ui.preset) range(ui.preset); // presets follow the current date
     el.innerHTML =
       '<div class="page-head"><div><h1>Reports</h1></div>' +
-        '<div class="head-actions"><button class="btn" id="r-csv">' + Icons.svg('download') + 'Item sales CSV</button><button class="btn btn-primary" id="r-print">' + Icons.svg('print') + 'Print summary</button></div></div>' +
+        '<div class="head-actions"><button class="btn" id="r-csv">' + Icons.svg('download') + 'Download CSV</button><button class="btn btn-primary" id="r-print">' + Icons.svg('print') + 'Print report</button></div></div>' +
+      '<div class="tabs report-tabs" id="r-tabs" role="tablist">' + TABS.map(function (t) {
+        return '<button class="tab ' + (ui.tab === t[0] ? 'on' : '') + '" role="tab" data-tab="' + t[0] + '">' + t[1] + '</button>';
+      }).join('') + '</div>' +
       '<div class="toolbar wrap">' +
         '<div class="chips" id="r-presets">' +
           ['today:Today', 'yesterday:Yesterday', '7:Last 7 days', '30:Last 30 days', 'month:This month', 'lastmonth:Last month'].map(function (x) {
@@ -39,8 +43,17 @@
     });
     $('#r-from', el).addEventListener('change', function (e) { ui.from = e.target.value || ui.from; if (ui.to < ui.from) ui.to = ui.from; ui.preset = ''; load(); });
     $('#r-to', el).addEventListener('change', function (e) { ui.to = e.target.value || ui.to; if (ui.to < ui.from) ui.from = ui.to; ui.preset = ''; load(); });
-    $('#r-print', el).addEventListener('click', printSummary);
-    $('#r-csv', el).addEventListener('click', exportItems);
+    $('#r-print', el).addEventListener('click', printReport);
+    $('#r-csv', el).addEventListener('click', exportCsv);
+    $('#r-tabs', el).addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tab]');
+      if (b) tab(b.dataset.tab);
+    });
+    $('#r-body', el).addEventListener('click', function (e) {
+      var b = e.target.closest('[data-goto-tab]');
+      if (b) return tab(b.dataset.gotoTab);
+      if (e.target.closest('[data-gst-settings]')) { App.settingsTab = 'tax'; App.go('settings'); }
+    });
     load();
   }
 
@@ -58,6 +71,12 @@
     }
   }
 
+  function tab(t) {
+    ui.tab = t;
+    Array.prototype.forEach.call(root.querySelectorAll('#r-tabs [data-tab]'), function (b) { b.classList.toggle('on', b.dataset.tab === t); });
+    if (data) draw();
+  }
+
   function preset(p) {
     ui.preset = p;
     range(p);
@@ -72,9 +91,29 @@
       orders: valid, cancelled: orders.length - valid.length,
       sales: 0, bills: valid.length, discount: 0, tax: 0, due: 0, dueCount: 0,
       pay: { cash: { n: 0, v: 0 }, upi: { n: 0, v: 0 }, card: { n: 0, v: 0 }, due: { n: 0, v: 0 } },
-      items: {}, cats: {}, types: {}, expenses: expenses.total, expenseList: expenses.list
+      items: {}, cats: {}, types: {}, expenses: expenses.total, expenseList: expenses.list,
+      taxable: 0, roundOff: 0, days: {}, rates: {},
+      all: orders.slice().sort(function (a, b) { return a.createdAt - b.createdAt; })
     };
+    orders.forEach(function (o) {
+      var d = o.day || App.dateKey(o.createdAt);
+      var x = r.days[d] || (r.days[d] = { day: d, bills: 0, cancelled: 0, sales: 0, discount: 0, tax: 0, taxable: 0, roundOff: 0, cash: 0, upi: 0, card: 0, due: 0, first: null, last: null });
+      if (o.status === 'cancelled') { x.cancelled++; return; }
+      var tx = taxSplit(o);
+      x.bills++; x.sales += o.total; x.discount += o.discount || 0; x.tax += tx.tax; x.taxable += tx.taxable; x.roundOff += o.roundOff || 0;
+      var pm = o.status === 'due' ? 'due' : (o.payment || 'cash');
+      x[pm] = (x[pm] || 0) + o.total;
+      if (x.first === null || o.serial < x.first) x.first = o.serial;
+      if (x.last === null || o.serial > x.last) x.last = o.serial;
+      {
+        var rk = Pricing.trimNum(o.taxRate || 0, 2);
+        var rr = r.rates[rk] || (r.rates[rk] = { rate: Number(o.taxRate) || 0, bills: 0, taxable: 0, cgst: 0, sgst: 0, tax: 0, total: 0 });
+        rr.bills++; rr.taxable += tx.taxable; rr.cgst += tx.cgst; rr.sgst += tx.sgst; rr.tax += tx.tax; rr.total += o.total;
+      }
+    });
     valid.forEach(function (o) {
+      var tx = taxSplit(o);
+      r.taxable += tx.taxable; r.roundOff += o.roundOff || 0;
       r.sales += o.total; r.discount += o.discount || 0; r.tax += o.tax || 0;
       if (o.status === 'due') { r.due += o.total; r.dueCount++; }
       var pm = o.status === 'due' ? 'due' : (o.payment || 'cash');
@@ -91,12 +130,31 @@
         r.cats[c] = (r.cats[c] || 0) + it.amount;
       });
     });
-    r.sales = Pricing.round2(r.sales);
+    r.sales = Pricing.round2(r.sales); r.tax = Pricing.round2(r.tax); r.taxable = Pricing.round2(r.taxable);
+    r.cgst = Pricing.round2(r.tax / 2); r.sgst = Pricing.round2(r.tax - r.cgst);
+    r.dayList = Object.keys(r.days).sort().map(function (k) { return r.days[k]; });
+    r.rateList = Object.keys(r.rates).map(function (k) { return r.rates[k]; }).sort(function (a, b) { return a.rate - b.rate; });
     r.profit = Pricing.round2(r.sales - r.expenses);
     r.avg = r.bills ? Pricing.round2(r.sales / r.bills) : 0;
     r.itemList = Object.keys(r.items).map(function (k) { return r.items[k]; }).sort(function (a, b) { return b.amount - a.amount; });
     r.itemTotal = r.itemList.reduce(function (a, x) { return a + x.amount; }, 0);
     return r;
+  }
+
+  /** Taxable value and the tax of one bill, the tax split half CGST and half SGST. */
+  function taxSplit(o) {
+    var tax = Pricing.round2(o.tax || 0);
+    var taxable = Pricing.round2(o.total - (o.roundOff || 0) - tax);
+    var cgst = Pricing.round2(tax / 2);
+    return { taxable: taxable, tax: tax, cgst: cgst, sgst: Pricing.round2(tax - cgst) };
+  }
+
+  function billNo(o) { return (App.settings.billPrefix || '') + o.billNo; }
+  function dayName(d) { return App.fmtDate(App.parseDateKey(d)); }
+  function payName(o) {
+    if (o.status === 'cancelled') return 'Cancelled';
+    if (o.status === 'due') return 'Credit (due)';
+    return { cash: 'Cash', upi: 'UPI', card: 'Card' }[o.payment] || 'Cash';
   }
 
   function load() {
@@ -138,16 +196,22 @@
 
   function draw() {
     var r = data, body = $('#r-body', root);
-    if (!r.bills && !r.expenses) {
+    if (ro) { ro.disconnect(); ro = null; }
+    if (ui.tab === 'gst') { body.innerHTML = gstView(r); return; }
+    if (!r.bills && !(ui.tab === 'summary' && r.expenses) && !(ui.tab === 'sales' && r.all.length)) {
       body.innerHTML = '<div class="empty small">No sales for ' + esc(rangeLabel()) + '.</div>';
       return;
     }
+    if (ui.tab === 'items') { body.innerHTML = itemsView(r); return; }
+    if (ui.tab === 'sales') { body.innerHTML = salesView(r); return; }
+    if (ui.tab === 'daily') { body.innerHTML = dailyView(r); return; }
     var pays = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['due', 'Credit (due)']].map(function (x) {
       return { label: x[1], value: r.pay[x[0]] ? r.pay[x[0]].v : 0, sub: plural(r.pay[x[0]] ? r.pay[x[0]].n : 0, 'bill') };
     }).filter(function (x) { return x.value > 0; });
     var cats = Object.keys(r.cats).map(function (c) { return { label: c, value: r.cats[c] }; }).sort(function (a, b) { return b.value - a.value; });
     var types = Object.keys(r.types).map(function (c) { return { label: c, value: r.types[c] }; }).sort(function (a, b) { return b.value - a.value; });
     var m = function (v) { return App.money(v); };
+    var top = { itemList: r.itemList.slice(0, 8), itemTotal: r.itemTotal };
 
     body.innerHTML =
       '<div class="hero card">' +
@@ -168,10 +232,10 @@
         '<section class="card"><h2>Payments</h2>' + meterRows(pays, r.sales, m) + '</section>' +
         '<section class="card"><h2>By category</h2>' + meterRows(cats, r.itemTotal, m) +
           (types.length > 1 ? '<h3>By order type</h3>' + meterRows(types, r.sales, m) : '') + '</section>' +
-        '<section class="card span-2"><h2>Item-wise sales</h2>' + itemTable(r) + '</section>' +
+        '<section class="card span-2"><div class="card-head"><h2>Top items</h2>' +
+          (r.itemList.length > 8 ? '<button class="btn btn-sm" data-goto-tab="items">All ' + r.itemList.length + ' items</button>' : '') + '</div>' + itemTable(top) + '</section>' +
       '</div>';
     drawChart();
-    if (ro) ro.disconnect();
     if (window.ResizeObserver) {
       var lastW = 0;
       ro = new ResizeObserver(function (en) {
@@ -180,6 +244,87 @@
       });
       ro.observe($('#r-chart', root));
     }
+  }
+
+  function num(v) { return '<td class="num">' + esc(App.money(v)) + '</td>'; }
+
+  function itemsView(r) {
+    return '<section class="card"><h2>Item-wise sales, ' + esc(rangeLabel()) + '</h2>' +
+      '<p class="muted small">' + plural(r.itemList.length, 'item') + ' sold in ' + plural(r.bills, 'bill') + '. Item amounts are before the bill discount.</p>' +
+      itemTable(r) + '</section>';
+  }
+
+  function salesView(r) {
+    var rows = r.all.map(function (o) {
+      var x = o.status === 'cancelled';
+      return '<tr class="' + (x ? 'is-cancelled' : '') + '"><td><b class="notranslate">' + esc(billNo(o)) + '</b>' + (o.edits ? ' <span class="badge warn">Edited</span>' : '') + '</td>' +
+        '<td>' + esc(App.fmtDateTime(o.createdAt)) + '</td>' +
+        '<td>' + esc(o.orderType || '') + '</td>' +
+        '<td class="notranslate">' + esc(o.customerName || '') + '</td>' +
+        '<td class="num">' + o.items.length + '</td>' +
+        '<td>' + esc(payName(o)) + '</td>' +
+        num(o.discount || 0) + num(o.tax || 0) +
+        '<td class="num"><b>' + esc(App.money(o.total)) + '</b></td></tr>';
+    }).join('');
+    return '<section class="card"><h2>Bill-wise sales, ' + esc(rangeLabel()) + '</h2>' +
+      '<p class="muted small">' + plural(r.bills, 'bill') + (r.cancelled ? ', ' + r.cancelled + ' cancelled (not counted)' : '') + '. Total ' + esc(App.money(r.sales)) + '.</p>' +
+      '<div class="table-wrap"><table class="table"><thead><tr><th>Bill / token no.</th><th>Date and time</th><th>Type</th><th>Customer</th><th class="num">Items</th><th>Payment</th><th class="num">Discount</th><th class="num">' + esc(App.settings.taxLabel || 'Tax') + '</th><th class="num">Total</th></tr></thead><tbody>' +
+      rows + '</tbody><tfoot><tr><td colspan="6"><b>Total</b></td>' + num(r.discount) + num(r.tax) + '<td class="num"><b>' + esc(App.money(r.sales)) + '</b></td></tr></tfoot></table></div></section>';
+  }
+
+  function dailyView(r) {
+    var t = { bills: 0, cancelled: 0, discount: 0, tax: 0, cash: 0, upi: 0, card: 0, due: 0, sales: 0 };
+    var rows = r.dayList.map(function (x) {
+      Object.keys(t).forEach(function (k) { t[k] += x[k] || 0; });
+      return '<tr><td><b>' + esc(dayName(x.day)) + '</b></td><td class="num">' + x.bills + (x.cancelled ? ' <small class="muted">(+' + x.cancelled + ' cancelled)</small>' : '') + '</td>' +
+        '<td class="num muted">' + (x.first === null ? '-' : x.first + ' - ' + x.last) + '</td>' +
+        num(x.cash) + num(x.upi) + num(x.card) + num(x.due) + num(x.discount) + num(x.tax) +
+        '<td class="num"><b>' + esc(App.money(x.sales)) + '</b></td></tr>';
+    }).join('');
+    return '<section class="card"><h2>Daily sales, ' + esc(rangeLabel()) + '</h2>' +
+      '<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th class="num">Bills</th><th class="num">Running no.</th><th class="num">Cash</th><th class="num">UPI</th><th class="num">Card</th><th class="num">Credit (due)</th><th class="num">Discount</th><th class="num">' + esc(App.settings.taxLabel || 'Tax') + '</th><th class="num">Total sales</th></tr></thead><tbody>' +
+      rows + '</tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>' + t.bills + '</b></td><td></td>' + num(t.cash) + num(t.upi) + num(t.card) + num(t.due) + num(t.discount) + num(t.tax) +
+      '<td class="num"><b>' + esc(App.money(t.sales)) + '</b></td></tr></tfoot></table></div></section>';
+  }
+
+  function gstView(r) {
+    var s = App.settings, lbl = s.taxLabel || 'GST';
+    var edit = App.ownerMode ? '' : '<button class="btn btn-sm" data-gst-settings>' + Icons.svg('settings') + 'Edit GST settings</button>';
+    var info = '<div class="gst-info"><span><span class="muted">GSTIN</span> <b class="notranslate">' + esc(s.gstin || 'Not set') + '</b></span>' +
+      '<span><span class="muted">Now</span> <b>' + (s.taxEnabled ? esc(lbl) + ' ' + Pricing.trimNum(s.taxRate, 2) + '%, ' + (s.taxInclusive ? 'included in item rates' : 'added to the bill') : 'Tax is off') + '</b></span></div>';
+    var head = '<section class="card"><div class="card-head"><h2>' + esc(lbl) + ' report, ' + esc(rangeLabel()) + '</h2>' + edit + '</div>' + info;
+    if (!r.bills) return head + '<div class="empty small">No sales for ' + esc(rangeLabel()) + '.</div></section>';
+    var html = head +
+      '<div class="kpis gst-kpis">' +
+        tile('Bills', r.bills) +
+        tile('Taxable value', App.money(r.taxable)) +
+        tile('CGST', App.money(r.cgst)) +
+        tile('SGST', App.money(r.sgst)) +
+        tile('Total ' + lbl, App.money(r.tax)) +
+        tile('Invoice total', App.money(r.sales), r.roundOff ? 'Round off ' + App.money(Pricing.round2(r.roundOff)) : '') +
+      '</div>' +
+      (r.tax ? '' : '<p class="muted small">No ' + esc(lbl) + ' was charged on the bills in this period. Turn on tax in the GST settings to charge it on new bills.</p>') +
+      '</section>';
+    if (r.rateList.some(function (x) { return x.rate > 0; })) {
+      html += '<section class="card"><h2>By tax rate</h2><div class="table-wrap"><table class="table"><thead><tr><th>Tax rate</th><th class="num">Bills</th><th class="num">Taxable value</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">Total tax</th><th class="num">Invoice total</th></tr></thead><tbody>' +
+        r.rateList.map(function (x) {
+          return '<tr><td><b>' + Pricing.trimNum(x.rate, 2) + '%</b> <small class="muted">' + (x.rate ? '(' + Pricing.trimNum(x.rate / 2, 2) + '% + ' + Pricing.trimNum(x.rate / 2, 2) + '%)' : '(no tax)') + '</small></td><td class="num">' + x.bills + '</td>' +
+            num(x.taxable) + num(x.cgst) + num(x.sgst) + num(x.tax) + num(x.total) + '</tr>';
+        }).join('') + '</tbody></table></div></section>';
+    }
+    html += '<section class="card"><h2>Day-wise</h2><div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th class="num">Bills</th><th class="num">Taxable value</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">Total tax</th><th class="num">Invoice total</th></tr></thead><tbody>' +
+      r.dayList.filter(function (x) { return x.bills; }).map(function (x) {
+        var c = Pricing.round2(x.tax / 2);
+        return '<tr><td><b>' + esc(dayName(x.day)) + '</b></td><td class="num">' + x.bills + '</td>' + num(x.taxable) + num(c) + num(Pricing.round2(x.tax - c)) + num(x.tax) + num(x.sales) + '</tr>';
+      }).join('') +
+      '</tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>' + r.bills + '</b></td>' + num(r.taxable) + num(r.cgst) + num(r.sgst) + num(r.tax) + num(r.sales) + '</tr></tfoot></table></div></section>';
+    html += '<section class="card"><h2>Bill-wise</h2><div class="table-wrap"><table class="table"><thead><tr><th>Bill / token no.</th><th>Date</th><th class="num">Tax rate</th><th class="num">Taxable value</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">Invoice total</th></tr></thead><tbody>' +
+      r.orders.slice().sort(function (a, b) { return a.createdAt - b.createdAt; }).map(function (o) {
+        var tx = taxSplit(o);
+        return '<tr><td><b class="notranslate">' + esc(billNo(o)) + '</b>' + (o.edits ? ' <span class="badge warn">Edited</span>' : '') + '</td><td>' + esc(App.fmtDateTime(o.createdAt)) + '</td>' +
+          '<td class="num">' + Pricing.trimNum(o.taxRate || 0, 2) + '%</td>' + num(tx.taxable) + num(tx.cgst) + num(tx.sgst) + num(o.total) + '</tr>';
+      }).join('') + '</tbody></table></div></section>';
+    return html;
   }
 
   function itemTable(r) {
@@ -357,6 +502,88 @@
         x.type === 'weight' ? 'kg' : x.type === 'volume' ? 'L' : (x.unit || 'piece'), x.bills, Pricing.round2(x.amount)]);
     });
     App.downloadFile('item_sales_' + ui.from + '_to_' + ui.to + '.csv', App.toCsv(rows), 'text/csv;charset=utf-8');
+  }
+
+  function printReport() {
+    if (!data) return;
+    if (ui.tab === 'gst') return printGst();
+    if (ui.tab === 'daily') return printDaily();
+    printSummary();
+  }
+
+  function printHead(title) {
+    var s = App.settings;
+    return '<div class="receipt w-' + esc(s.paperWidth) + '">' +
+      '<div class="r-center"><div class="r-shop">' + esc(s.shopName) + '</div>' + (s.gstin ? '<div class="r-small">GSTIN: ' + esc(s.gstin) + '</div>' : '') +
+      '<div><b>' + title + '</b></div><div class="r-small">' + esc(rangeLabel()) + '</div><div class="r-small">Printed ' + esc(App.fmtDateTime(Date.now())) + '</div></div><div class="r-hr"></div>';
+  }
+  function pRow(a, b, cls) { return '<div class="r-row ' + (cls || '') + '"><span>' + a + '</span><span>' + b + '</span></div>'; }
+
+  function printGst() {
+    var r = data, m = function (v) { return esc(App.money(v)); }, lbl = esc(App.settings.taxLabel || 'GST');
+    var h = printHead(lbl + ' REPORT');
+    h += pRow('Bills', r.bills) + pRow('Taxable value', m(r.taxable)) + pRow('CGST', m(r.cgst)) + pRow('SGST', m(r.sgst)) + pRow('Total ' + lbl, m(r.tax));
+    if (r.roundOff) h += pRow('Round off', m(Pricing.round2(r.roundOff)));
+    h += pRow('INVOICE TOTAL', m(r.sales), 'r-total');
+    r.rateList.forEach(function (x) {
+      if (!x.rate) return;
+      h += '<div class="r-hr"></div><div><b>' + Pricing.trimNum(x.rate, 2) + '%</b> (' + x.bills + ')</div>' +
+        pRow('Taxable', m(x.taxable)) + pRow('CGST ' + Pricing.trimNum(x.rate / 2, 2) + '%', m(x.cgst)) + pRow('SGST ' + Pricing.trimNum(x.rate / 2, 2) + '%', m(x.sgst));
+    });
+    if (r.dayList.length > 1) {
+      h += '<div class="r-hr"></div><table class="r-items"><thead><tr><th class="l">Date</th><th>Taxable</th><th>' + lbl + '</th></tr></thead><tbody>';
+      r.dayList.forEach(function (x) { if (x.bills) h += '<tr><td class="l">' + esc(dayName(x.day)) + '</td><td>' + m(x.taxable) + '</td><td>' + m(x.tax) + '</td></tr>'; });
+      h += '</tbody></table>';
+    }
+    Receipt.printHtml(h + '</div>', App.settings.paperWidth || '80');
+  }
+
+  function printDaily() {
+    var r = data, m = function (v) { return esc(App.money(v)); };
+    var h = printHead('DAILY SALES');
+    r.dayList.forEach(function (x) {
+      h += '<div><b>' + esc(dayName(x.day)) + '</b></div>' + pRow('Bills' + (x.first === null ? '' : ' (' + x.first + ' - ' + x.last + ')'), x.bills + (x.cancelled ? ' +' + x.cancelled + ' cancelled' : ''));
+      ['cash', 'upi', 'card', 'due'].forEach(function (k) { if (x[k]) h += pRow(k === 'due' ? 'CREDIT' : k.toUpperCase(), m(x[k])); });
+      h += pRow('<b>Total</b>', '<b>' + m(x.sales) + '</b>') + '<div class="r-hr"></div>';
+    });
+    h += pRow('TOTAL SALES', m(r.sales), 'r-total');
+    Receipt.printHtml(h + '</div>', App.settings.paperWidth || '80');
+  }
+
+  function exportCsv() {
+    if (!data) return;
+    var r = data, n = Pricing.round2, name = ui.tab + '_' + ui.from + '_to_' + ui.to + '.csv', rows;
+    if (ui.tab === 'items') return exportItems();
+    if (ui.tab === 'gst') {
+      rows = [['Bill / token no.', 'Date', 'Time', 'GSTIN', 'Tax rate %', 'Taxable value', 'CGST', 'SGST', 'Total tax', 'Round off', 'Invoice total', 'Edited']];
+      r.orders.slice().sort(function (a, b) { return a.createdAt - b.createdAt; }).forEach(function (o) {
+        var tx = taxSplit(o), d = new Date(o.createdAt);
+        rows.push([billNo(o), App.dateKey(d), d.toTimeString().slice(0, 5), App.settings.gstin || '', o.taxRate || 0, tx.taxable, tx.cgst, tx.sgst, tx.tax, n(o.roundOff || 0), o.total, o.edits ? 'Yes' : '']);
+      });
+      rows.push(['Total', '', '', '', '', r.taxable, r.cgst, r.sgst, r.tax, n(r.roundOff), r.sales, '']);
+      name = 'gst_' + ui.from + '_to_' + ui.to + '.csv';
+    } else if (ui.tab === 'sales') {
+      rows = [['Bill / token no.', 'Running no.', 'Date', 'Time', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Payment', 'Status', 'Edited']];
+      r.all.forEach(function (o) {
+        var d = new Date(o.createdAt);
+        rows.push([billNo(o), o.serial || '', App.dateKey(d), d.toTimeString().slice(0, 5), o.orderType || '', o.customerName || '', o.customerPhone || '', o.items.length,
+          n(o.subtotal || 0), n(o.discount || 0), n(o.tax || 0), n(o.roundOff || 0), o.total, o.payment || '', o.status || '', o.edits ? 'Yes' : '']);
+      });
+      name = 'sales_bill_wise_' + ui.from + '_to_' + ui.to + '.csv';
+    } else if (ui.tab === 'daily') {
+      rows = [['Date', 'Bills', 'Cancelled', 'First running no.', 'Last running no.', 'Cash', 'UPI', 'Card', 'Credit (due)', 'Discount', 'Tax', 'Total sales']];
+      r.dayList.forEach(function (x) {
+        rows.push([x.day, x.bills, x.cancelled, x.first === null ? '' : x.first, x.last === null ? '' : x.last, n(x.cash), n(x.upi), n(x.card), n(x.due), n(x.discount), n(x.tax), n(x.sales)]);
+      });
+      name = 'daily_sales_' + ui.from + '_to_' + ui.to + '.csv';
+    } else {
+      rows = [['Report', 'Value'], ['From', ui.from], ['To', ui.to], ['Bills', r.bills], ['Cancelled bills', r.cancelled], ['Net sales', r.sales], ['Average bill', r.avg],
+        ['Discounts', n(r.discount)], ['Tax', r.tax], ['Credit outstanding', n(r.due)], ['Expenses', n(r.expenses)], ['Profit after expenses', r.profit]];
+      Object.keys(r.pay).forEach(function (k) { if (r.pay[k].n) rows.push(['Payment ' + k + ' (' + r.pay[k].n + ' bills)', n(r.pay[k].v)]); });
+      name = 'summary_' + ui.from + '_to_' + ui.to + '.csv';
+    }
+    if (rows.length < 2) return App.toast('Nothing to export');
+    App.downloadFile(name, App.toCsv(rows), 'text/csv;charset=utf-8');
   }
 
   App.pages.reports = { render: render, leave: function () { root = null; if (ro) { ro.disconnect(); ro = null; } } };

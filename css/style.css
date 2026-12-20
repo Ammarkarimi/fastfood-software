@@ -863,3 +863,22 @@ body.admin { overflow: hidden; }
 .combo-title { margin: 0; font-size: 15px; }
 .combo-note { margin: 0 0 10px; }
 .k-shop { font-weight: 700; text-transform: uppercase; padding-top: 6px; border-bottom: 1px dashed currentColor; }
+
+/* bill being edited, other shop's bills in Orders */
+.tag.tag-edit { background: var(--warn-soft); color: var(--warn); }
+.orders-table tr.other-part td { color: var(--muted); }
+.orders-table tr.other-part td b { color: var(--muted); }
+/* Report tabs */
+.report-tabs { margin-bottom: 12px; }
+.report-body > .card + .card { margin-top: 12px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.card-head h2 { margin: 0; }
+.table tfoot td { border-top: 2px solid var(--line-strong); border-bottom: 0; font-weight: 600; background: var(--panel-2); }
+.table td .num, .table td.num { white-space: nowrap; }
+.table tr.is-cancelled td { color: var(--muted); text-decoration: line-through; }
+.gst-info { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 12px; font-size: 14px; }
+.gst-kpis { margin-bottom: 4px; }
+.direct-web { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; }
+.direct-web h3 { margin: 0 0 6px; }
+.steps { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 6px; }
+.steps textarea { display: block; width: 100%; margin-top: 6px; font-size: 12px; }

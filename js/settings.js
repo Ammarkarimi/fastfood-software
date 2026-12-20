@@ -91,9 +91,10 @@
             '<small class="field-warn" id="s-printer-hint" hidden></small></label>' +
           check('directPrint', 'Print straight to the printer, without the print dialog', 'recommended') : '') +
         check('printKot', 'Print a KOT (kitchen order ticket) when a bill is saved', 'item names and quantities, no prices') +
+        select('kotCopies', 'KOT copies for each bill', [[1, '1 KOT'], [2, '2 KOTs (kitchen and counter)'], [3, '3 KOTs']], 'Every KOT and the bill show the same token / bill number.') +
         check('autoPrint', 'Make "Save and print bill" the default action', 'Enter key saves the bill and prints the KOT and the customer bill') +
         check('printTokenBig', 'Print the bill number in large type') +
-        (desk ? '' : '<p class="muted small span-2">A web browser always shows its print dialog. Select the receipt printer in it once; the browser remembers it. Set Margins to None and turn off Headers and footers. To print without the dialog, use the Windows desktop app.</p>')) +
+        (desk ? '' : webDirectPrint())) +
 
       section('security', 'Owner PIN', 'With a PIN set, Products, Expenses, Reports, Settings and bill cancellation need the PIN. Billing and Orders stay open.',
         '<div class="span-2 btn-row">' + (App.hasPin()
@@ -116,7 +117,7 @@
       el.querySelectorAll('.settings-tab').forEach(function (t) { t.classList.toggle('on', t.dataset.tab === ui.tab); });
       el.querySelectorAll('.settings-panel').forEach(function (pn) { pn.hidden = pn.dataset.panel !== ui.tab; });
     });
-    if (desk) fillPrinters();
+    if (desk) fillPrinters(); else bindWebPrint(el);
     if (window.Licence) Licence.renderSettings($('#s-lic', el));
     if (window.Combo) Combo.renderSettings($('#s-combo', el));
     el.addEventListener('change', onChange);
@@ -131,6 +132,94 @@
     });
     drawQr();
     drawData();
+  }
+
+  /** Website on Windows: a launcher that opens the billing in Chrome or Edge with silent printing. */
+  function browserName() { return /Edg\//.test(navigator.userAgent) ? 'Microsoft Edge' : 'Google Chrome'; }
+  function webDirectPrint() {
+    var win = /Windows/i.test(navigator.userAgent);
+    var b = browserName();
+    return '<div class="span-2 direct-web">' +
+      '<h3>Print without the print window</h3>' +
+      (win
+        ? '<p class="muted small">Normally ' + b + ' shows its print window for every bill. Open the billing with the direct-print launcher and the KOTs and the bill go straight to the printer when you press Save or Save and print.</p>' +
+          '<ol class="steps small">' +
+            '<li>In Windows Settings &gt; Printers, set the 80 mm receipt printer as the <b>default printer</b>.</li>' +
+            '<li>Print one test bill from the print window: choose the receipt printer, set Margins to <b>None</b> and turn off <b>Headers and footers</b>. ' + b + ' remembers this.</li>' +
+            '<li>Download the launcher and open it (if ' + b + ' asks, choose Keep). It closes ' + b + ' once, puts a <b>Billing - direct print</b> icon on the desktop and opens the billing.</li>' +
+            '<li>From now on, open the billing from that desktop icon. Your bills and items stay as they are.</li>' +
+          '</ol>' +
+          '<div class="btn-row"><button class="btn btn-primary" id="s-web-launcher">' + Icons.svg('download') + 'Download direct-print launcher</button>' +
+            '<button class="btn" id="s-web-manual">Make the icon myself</button></div>'
+        : '<p class="muted small">A web browser shows its print window for every bill. Select the receipt printer in it once; the browser remembers it. Set Margins to None and turn off Headers and footers. To print without the print window, use the billing on a Windows computer with the direct-print launcher, or the Windows desktop app.</p>') +
+      '</div>';
+  }
+
+  function appUrl() { return location.origin + location.pathname.replace(/index\.html$/, ''); }
+
+  function launcherBat() {
+    var edge = /Edg\//.test(navigator.userAgent);
+    var exe = edge ? 'msedge.exe' : 'chrome.exe', name = browserName();
+    var paths = edge
+      ? ['%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe', '%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe', '%LocalAppData%\\Microsoft\\Edge\\Application\\msedge.exe']
+      : ['%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe', '%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe', '%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe'];
+    var url = appUrl().replace(/[%"&|<>^]/g, '');
+    return [
+      '@echo off',
+      'setlocal',
+      'title Billing - direct print',
+      'set "URL=' + url + '"',
+      'set "EXE="',
+      'for %%P in (' + paths.map(function (x) { return '"' + x + '"'; }).join(' ') + ') do if not defined EXE if exist %%P set "EXE=%%~P"',
+      'if not defined EXE goto notfound',
+      'tasklist /fi "imagename eq ' + exe + '" 2>nul | find /i "' + exe + '" >nul',
+      'if errorlevel 1 goto start',
+      'echo.',
+      'echo ' + name + ' is open. It must close once so that bills print without the print window.',
+      'echo Finish any work in ' + name + ', then press a key here to close it.',
+      'pause >nul',
+      'taskkill /im ' + exe + ' /f >nul 2>&1',
+      'timeout /t 2 /nobreak >nul',
+      ':start',
+      'powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath(\'Desktop\')+\'\\Billing - direct print.lnk\'); $s.TargetPath=$env:EXE; $s.Arguments=\'--kiosk-printing --app=\'+$env:URL; $s.IconLocation=$env:EXE+\',0\'; $s.Save()"',
+      'start "" "%EXE%" --kiosk-printing --app="%URL%"',
+      'exit /b 0',
+      ':notfound',
+      'echo ' + name + ' was not found on this computer. Install it, or open the billing in it once, then run this file again.',
+      'pause',
+      ''
+    ].join('\r\n');
+  }
+
+  function bindWebPrint(el) {
+    var dl = $('#s-web-launcher', el);
+    if (dl) dl.addEventListener('click', function () {
+      App.downloadFile('Billing direct print.bat', launcherBat(), 'application/octet-stream');
+      App.toast('Launcher downloaded. Open it from the Downloads folder.');
+    });
+    var man = $('#s-web-manual', el);
+    if (man) man.addEventListener('click', function () {
+      var edge = /Edg\//.test(navigator.userAgent);
+      var exe = edge ? '"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"' : '"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"';
+      var target = exe + ' --kiosk-printing --app=' + appUrl();
+      App.modal({
+        title: 'Make the direct-print icon',
+        body: '<ol class="steps small">' +
+          '<li>Right-click the desktop, choose New &gt; Shortcut.</li>' +
+          '<li>Paste this as the location, then name it Billing - direct print:<textarea class="input mono" rows="3" readonly id="s-web-target"></textarea></li>' +
+          '<li>Close every ' + browserName() + ' window (also in the taskbar corner), then open the billing from the new icon.</li>' +
+          '</ol><p class="muted small">If ' + browserName() + ' is installed in another folder, change the path in quotes.</p>',
+        footer: '<button class="btn" data-close>Close</button><button class="btn btn-primary" id="s-web-copy">Copy</button>',
+        onOpen: function (m) {
+          var t = m.querySelector('#s-web-target');
+          t.value = target;
+          m.querySelector('#s-web-copy').addEventListener('click', function () {
+            if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(function () { App.toast('Copied'); }, function () { t.select(); });
+            else { t.select(); document.execCommand('copy'); App.toast('Copied'); }
+          });
+        }
+      });
+    });
   }
 
   function section(id, title, intro, inner) {
@@ -179,6 +268,7 @@
     else v = t.value;
     if (k === 'taxInclusive') v = v === 'true';
     if (k === 'rounding') v = Number(v);
+    if (k === 'kotCopies') v = Number(v);
     if (k === 'currency' && !String(v).trim()) v = '₹';
     if (k === 'shopName' && !String(v).trim()) v = 'My Shop';
     var patch = {}; patch[k] = typeof v === 'string' ? v.trim() : v;

@@ -878,6 +878,25 @@ body.admin { overflow: hidden; }
 .combo-note { margin: 0 0 10px; }
 .k-shop { font-weight: 700; text-transform: uppercase; padding-top: 6px; border-bottom: 1px dashed currentColor; }
 
+/* bill being edited, other shop's bills in Orders */
+.tag.tag-edit { background: var(--warn-soft); color: var(--warn); }
+.orders-table tr.other-part td { color: var(--muted); }
+.orders-table tr.other-part td b { color: var(--muted); }
+/* Report tabs */
+.report-tabs { margin-bottom: 12px; }
+.report-body > .card + .card { margin-top: 12px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.card-head h2 { margin: 0; }
+.table tfoot td { border-top: 2px solid var(--line-strong); border-bottom: 0; font-weight: 600; background: var(--panel-2); }
+.table td .num, .table td.num { white-space: nowrap; }
+.table tr.is-cancelled td { color: var(--muted); text-decoration: line-through; }
+.gst-info { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 12px; font-size: 14px; }
+.gst-kpis { margin-bottom: 4px; }
+.direct-web { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; }
+.direct-web h3 { margin: 0 0 6px; }
+.steps { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 6px; }
+.steps textarea { display: block; width: 100%; margin-top: 6px; font-size: 12px; }
+
 </style>
 </head>
 <body>
@@ -4502,6 +4521,107 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     ['{d} · {#n} bill', '{d} · {n} बिल', '{d} · {n} બિલ'],
     ['{x}: {m} ({#p}%)', '{x}: {m} ({p}%)', '{x}: {m} ({p}%)'],
 
+    // ------------------------------------------------------------ bill edit, KOT copies
+    ['Edit bill', 'बिल बदलें', 'બિલ બદલો'],
+    ['Edit this bill', 'यह बिल बदलें', 'આ બિલ બદલો'],
+    ['Editing', 'बदल रहे हैं', 'બદલાઈ રહ્યું છે'],
+    ['Cancel edit', 'बदलाव रद्द करें', 'ફેરફાર રદ કરો'],
+    ['Edited', 'बदला गया', 'બદલાયેલું'],
+    ['(Edited)', '(बदला गया)', '(બદલાયેલું)'],
+    ['Stop editing bill {x}? The bill stays as it was saved.', 'बिल {x} बदलना रोकें? बिल जैसा सेव था वैसा ही रहेगा।', 'બિલ {x} બદલવાનું બંધ કરવું છે? બિલ જેવું સેવ હતું તેવું જ રહેશે.'],
+    ['Bill {x} updated.', 'बिल {x} बदल दिया गया।', 'બિલ {x} બદલાઈ ગયું.'],
+    ['Bill {x} updated. Change: {m}', 'बिल {x} बदल दिया गया। वापसी: {m}', 'બિલ {x} બદલાઈ ગયું. પરત: {m}'],
+    ['Bill {x} is being edited. Stop that edit and edit this bill?', 'बिल {x} बदला जा रहा है। उसे रोककर यह बिल बदलें?', 'બિલ {x} બદલાઈ રહ્યું છે. તે બંધ કરીને આ બિલ બદલવું છે?'],
+    ['Enter the owner PIN to edit a bill.', 'बिल बदलने के लिए मालिक का PIN डालें।', 'બિલ બદલવા માટે માલિકનો PIN નાખો.'],
+    ['This is a combined bill. Edit it in the {x} tab, where combined bills are made.', 'यह संयुक्त बिल है। इसे {x} टैब में बदलें, जहाँ संयुक्त बिल बनते हैं।', 'આ સંયુક્ત બિલ છે. તેને {x} ટેબમાં બદલો, જ્યાં સંયુક્ત બિલ બને છે.'],
+    ['Bills are made and edited in the {x} tab while combined billing is on.', 'संयुक्त बिलिंग चालू होने पर बिल {x} टैब में बनते और बदलते हैं।', 'સંયુક્ત બિલિંગ ચાલુ હોય ત્યારે બિલ {x} ટેબમાં બને અને બદલાય છે.'],
+    ['Only items of', 'केवल आइटम:', 'ફક્ત આઇટમ:'],
+    ['All items of this bill are of {x}, so it is saved in that shop only. It is shown here because it has a bill number of the same series.',
+      'इस बिल के सारे आइटम {x} के हैं, इसलिए यह केवल उसी दुकान में सेव है। एक ही नंबर सीरीज़ होने से यह यहाँ दिखता है।',
+      'આ બિલની બધી આઇટમ {x}ની છે, એટલે તે ફક્ત એ જ દુકાનમાં સેવ છે. એક જ નંબર સીરીઝ હોવાથી તે અહીં દેખાય છે.'],
+    ['TOKEN / BILL NO.', 'टोकन / बिल नं.', 'ટોકન / બિલ નં.'],
+    ['Bill / token no.', 'बिल / टोकन नं.', 'બિલ / ટોકન નં.'],
+    ['Running no.', 'क्रम नं.', 'ક્રમ નં.'],
+    ['KOT copies for each bill', 'हर बिल पर KOT की कॉपी', 'દરેક બિલ પર KOTની કૉપી'],
+    ['1 KOT', '1 KOT', '1 KOT'],
+    ['2 KOTs (kitchen and counter)', '2 KOT (रसोई और काउंटर)', '2 KOT (રસોડું અને કાઉન્ટર)'],
+    ['3 KOTs', '3 KOT', '3 KOT'],
+    ['Every KOT and the bill show the same token / bill number.', 'हर KOT और बिल पर एक ही टोकन / बिल नंबर छपता है।', 'દરેક KOT અને બિલ પર એક જ ટોકન / બિલ નંબર છપાય છે.'],
+    ['{x} {#r}% (included)', '{x} {r}% (शामिल)', '{x} {r}% (સામેલ)'],
+
+    // ------------------------------------------------------------ report tabs
+    ['Summary', 'सारांश', 'સારાંશ'],
+    ['Item-wise', 'आइटम अनुसार', 'આઇટમ પ્રમાણે'],
+    ['Sales (bill-wise)', 'बिक्री (बिल अनुसार)', 'વેચાણ (બિલ પ્રમાણે)'],
+    ['Daily sales', 'रोज़ की बिक्री', 'રોજનું વેચાણ'],
+    ['Download CSV', 'CSV डाउनलोड करें', 'CSV ડાઉનલોડ કરો'],
+    ['Print report', 'रिपोर्ट छापें', 'રિપોર્ટ છાપો'],
+    ['Top items', 'सबसे ज़्यादा बिके आइटम', 'સૌથી વધુ વેચાયેલી આઇટમ'],
+    ['All {#n} items', 'सभी {n} आइटम', 'બધી {n} આઇટમ'],
+    ['{x} collected', '{x} वसूला', '{x} વસૂલ્યો'],
+    ['Item-wise sales, {d}', 'आइटम अनुसार बिक्री, {d}', 'આઇટમ પ્રમાણે વેચાણ, {d}'],
+    ['{#a} items sold in {#b} bills. Item amounts are before the bill discount.', '{b} बिलों में {a} आइटम बिके। आइटम की रकम बिल डिस्काउंट से पहले की है।', '{b} બિલમાં {a} આઇટમ વેચાઈ. આઇટમની રકમ બિલ ડિસ્કાઉન્ટ પહેલાંની છે.'],
+    ['{#a} items sold in {#b} bill. Item amounts are before the bill discount.', '{b} बिल में {a} आइटम बिके। आइटम की रकम बिल डिस्काउंट से पहले की है।', '{b} બિલમાં {a} આઇટમ વેચાઈ. આઇટમની રકમ બિલ ડિસ્કાઉન્ટ પહેલાંની છે.'],
+    ['{#a} item sold in {#b} bill. Item amounts are before the bill discount.', '{b} बिल में {a} आइटम बिका। आइटम की रकम बिल डिस्काउंट से पहले की है।', '{b} બિલમાં {a} આઇટમ વેચાઈ. આઇટમની રકમ બિલ ડિસ્કાઉન્ટ પહેલાંની છે.'],
+    ['Bill-wise sales, {d}', 'बिल अनुसार बिक्री, {d}', 'બિલ પ્રમાણે વેચાણ, {d}'],
+    ['{#n} bills. Total {m}.', '{n} बिल। कुल {m}।', '{n} બિલ. કુલ {m}.'],
+    ['{#n} bill. Total {m}.', '{n} बिल। कुल {m}।', '{n} બિલ. કુલ {m}.'],
+    ['{#n} bills, {#c} cancelled (not counted). Total {m}.', '{n} बिल, {c} रद्द (गिने नहीं)। कुल {m}।', '{n} બિલ, {c} રદ (ગણ્યા નથી). કુલ {m}.'],
+    ['{#n} bill, {#c} cancelled (not counted). Total {m}.', '{n} बिल, {c} रद्द (गिने नहीं)। कुल {m}।', '{n} બિલ, {c} રદ (ગણ્યા નથી). કુલ {m}.'],
+    ['Date and time', 'तारीख और समय', 'તારીખ અને સમય'],
+    ['Daily sales, {d}', 'रोज़ की बिक्री, {d}', 'રોજનું વેચાણ, {d}'],
+    ['Total sales', 'कुल बिक्री', 'કુલ વેચાણ'],
+    ['(+{#n} cancelled)', '(+{n} रद्द)', '(+{n} રદ)'],
+    ['{x} report, {d}', '{x} रिपोर्ट, {d}', '{x} રિપોર્ટ, {d}'],
+    ['Edit GST settings', 'GST सेटिंग बदलें', 'GST સેટિંગ બદલો'],
+    ['Now', 'अभी', 'હાલ'],
+    ['Not set', 'नहीं डाला', 'નાખ્યો નથી'],
+    ['Tax is off', 'टैक्स बंद है', 'ટેક્સ બંધ છે'],
+    ['{x} {#r}%, included in item rates', '{x} {r}%, आइटम के भाव में शामिल', '{x} {r}%, આઇટમના ભાવમાં સામેલ'],
+    ['{x} {#r}%, added to the bill', '{x} {r}%, बिल में जोड़ा जाता है', '{x} {r}%, બિલમાં ઉમેરાય છે'],
+    ['Taxable value', 'टैक्स योग्य रकम', 'ટેક્સપાત્ર રકમ'],
+    ['Total {x}', 'कुल {x}', 'કુલ {x}'],
+    ['Total tax', 'कुल टैक्स', 'કુલ ટેક્સ'],
+    ['Invoice total', 'बिल की कुल रकम', 'બિલની કુલ રકમ'],
+    ['Round off {m}', 'राउंड ऑफ {m}', 'રાઉન્ડ ઓફ {m}'],
+    ['By tax rate', 'टैक्स दर अनुसार', 'ટેક્સ દર પ્રમાણે'],
+    ['Tax rate', 'टैक्स दर', 'ટેક્સ દર'],
+    ['(no tax)', '(टैक्स नहीं)', '(ટેક્સ નથી)'],
+    ['Day-wise', 'दिन अनुसार', 'દિવસ પ્રમાણે'],
+    ['Bill-wise', 'बिल अनुसार', 'બિલ પ્રમાણે'],
+    ['No {x} was charged on the bills in this period. Turn on tax in the GST settings to charge it on new bills.', 'इस समय के बिलों पर {x} नहीं लगा। नए बिलों पर लगाने के लिए GST सेटिंग में टैक्स चालू करें।', 'આ સમયના બિલ પર {x} લાગ્યો નથી. નવા બિલ પર લગાડવા GST સેટિંગમાં ટેક્સ ચાલુ કરો.'],
+
+    // ------------------------------------------------------------ website direct printing
+    ['Print without the print window', 'प्रिंट विंडो के बिना प्रिंट', 'પ્રિન્ટ વિન્ડો વગર પ્રિન્ટ'],
+    ['Normally {x} shows its print window for every bill. Open the billing with the direct-print launcher and the KOTs and the bill go straight to the printer when you press Save or Save and print.',
+      'आम तौर पर {x} हर बिल पर प्रिंट विंडो दिखाता है। बिलिंग को डायरेक्ट-प्रिंट लॉन्चर से खोलें, तो सेव या सेव और प्रिंट दबाते ही KOT और बिल सीधे प्रिंटर पर छपेंगे।',
+      'સામાન્ય રીતે {x} દરેક બિલ પર પ્રિન્ટ વિન્ડો બતાવે છે. બિલિંગને ડાયરેક્ટ-પ્રિન્ટ લૉન્ચરથી ખોલો, તો સેવ અથવા સેવ અને પ્રિન્ટ દબાવતાં જ KOT અને બિલ સીધા પ્રિન્ટર પર છપાશે.'],
+    ['In Windows Settings > Printers, set the 80 mm receipt printer as the default printer.',
+      'Windows Settings > Printers में 80 mm रसीद प्रिंटर को default printer बनाएँ।',
+      'Windows Settings > Printers માં 80 mm રસીદ પ્રિન્ટરને default printer બનાવો.'],
+    ['Print one test bill from the print window: choose the receipt printer, set Margins to None and turn off Headers and footers. {x} remembers this.',
+      'प्रिंट विंडो से एक टेस्ट बिल छापें: रसीद प्रिंटर चुनें, Margins को None करें और Headers and footers बंद करें। {x} इसे याद रखता है।',
+      'પ્રિન્ટ વિન્ડોથી એક ટેસ્ટ બિલ છાપો: રસીદ પ્રિન્ટર પસંદ કરો, Margins ને None કરો અને Headers and footers બંધ કરો. {x} આ યાદ રાખે છે.'],
+    ['Download the launcher and open it (if {x} asks, choose Keep). It closes {y} once, puts a Billing - direct print icon on the desktop and opens the billing.',
+      'लॉन्चर डाउनलोड करके खोलें ({x} पूछे तो Keep चुनें)। यह {y} को एक बार बंद करेगा, डेस्कटॉप पर Billing - direct print आइकन बनाएगा और बिलिंग खोलेगा।',
+      'લૉન્ચર ડાઉનલોડ કરીને ખોલો ({x} પૂછે તો Keep પસંદ કરો). તે {y} ને એક વાર બંધ કરશે, ડેસ્કટૉપ પર Billing - direct print આઇકન બનાવશે અને બિલિંગ ખોલશે.'],
+    ['From now on, open the billing from that desktop icon. Your bills and items stay as they are.',
+      'अब से बिलिंग उसी डेस्कटॉप आइकन से खोलें। आपके बिल और आइटम जैसे हैं वैसे ही रहेंगे।',
+      'હવેથી બિલિંગ એ જ ડેસ્કટૉપ આઇકનથી ખોલો. તમારા બિલ અને આઇટમ જેમ છે તેમ જ રહેશે.'],
+    ['Download direct-print launcher', 'डायरेक्ट-प्रिंट लॉन्चर डाउनलोड करें', 'ડાયરેક્ટ-પ્રિન્ટ લૉન્ચર ડાઉનલોડ કરો'],
+    ['Make the icon myself', 'आइकन खुद बनाऊँगा', 'આઇકન જાતે બનાવીશ'],
+    ['Launcher downloaded. Open it from the Downloads folder.', 'लॉन्चर डाउनलोड हो गया। इसे Downloads फ़ोल्डर से खोलें।', 'લૉન્ચર ડાઉનલોડ થયું. તેને Downloads ફોલ્ડરમાંથી ખોલો.'],
+    ['Make the direct-print icon', 'डायरेक्ट-प्रिंट आइकन बनाएँ', 'ડાયરેક્ટ-પ્રિન્ટ આઇકન બનાવો'],
+    ['Right-click the desktop, choose New > Shortcut.', 'डेस्कटॉप पर राइट-क्लिक करें, New > Shortcut चुनें।', 'ડેસ્કટૉપ પર રાઇટ-ક્લિક કરો, New > Shortcut પસંદ કરો.'],
+    ['Paste this as the location, then name it Billing - direct print:', 'इसे location में पेस्ट करें, फिर नाम Billing - direct print रखें:', 'આને location માં પેસ્ટ કરો, પછી નામ Billing - direct print રાખો:'],
+    ['Close every {x} window (also in the taskbar corner), then open the billing from the new icon.', '{x} की हर विंडो बंद करें (टास्कबार के कोने वाली भी), फिर नए आइकन से बिलिंग खोलें।', '{x} ની દરેક વિન્ડો બંધ કરો (ટાસ્કબારના ખૂણાવાળી પણ), પછી નવા આઇકનથી બિલિંગ ખોલો.'],
+    ['If {x} is installed in another folder, change the path in quotes.', 'अगर {x} किसी दूसरे फ़ोल्डर में है, तो quotes वाला रास्ता बदलें।', 'જો {x} બીજા ફોલ્ડરમાં હોય, તો quotes વાળો રસ્તો બદલો.'],
+    ['Copy', 'कॉपी करें', 'કૉપી કરો'],
+    ['Copied', 'कॉपी हो गया', 'કૉપી થયું'],
+    ['A web browser shows its print window for every bill. Select the receipt printer in it once; the browser remembers it. Set Margins to None and turn off Headers and footers. To print without the print window, use the billing on a Windows computer with the direct-print launcher, or the Windows desktop app.',
+      'वेब ब्राउज़र हर बिल पर प्रिंट विंडो दिखाता है। उसमें एक बार रसीद प्रिंटर चुनें; ब्राउज़र उसे याद रखता है। Margins को None करें और Headers and footers बंद करें। प्रिंट विंडो के बिना छापने के लिए Windows कंप्यूटर पर डायरेक्ट-प्रिंट लॉन्चर या Windows डेस्कटॉप ऐप इस्तेमाल करें।',
+      'વેબ બ્રાઉઝર દરેક બિલ પર પ્રિન્ટ વિન્ડો બતાવે છે. તેમાં એક વાર રસીદ પ્રિન્ટર પસંદ કરો; બ્રાઉઝર તે યાદ રાખે છે. Margins ને None કરો અને Headers and footers બંધ કરો. પ્રિન્ટ વિન્ડો વગર છાપવા Windows કમ્પ્યુટર પર ડાયરેક્ટ-પ્રિન્ટ લૉન્ચર અથવા Windows ડેસ્કટૉપ ઍપ વાપરો.'],
+
     // ------------------------------------------------------------ status bar
     ['Today: {#n} bills, {m}', 'आज: {n} बिल, {m}', 'આજે: {n} બિલ, {m}'],
     ['Today: {#n} bill, {m}', 'आज: {n} बिल, {m}', 'આજે: {n} બિલ, {m}'],
@@ -5119,7 +5239,8 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     upiName: '',
     showUpiOnReceipt: true,
     paperWidth: '80',            // '58' | '80' | 'a4'
-    billLang: 'en',              // language on bills and KOTs: 'en' | 'hi' | 'gu'
+    billLang: 'en',
+    kotCopies: 2,                // KOTs printed for each saved bill (1 to 3)              // language on bills and KOTs: 'en' | 'hi' | 'gu'
     autoPrint: false,
     printTokenBig: true,
     tokenReset: 'daily',         // 'daily' | 'never'
@@ -5594,6 +5715,15 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       c.total = (c.total || 0) + 1;
       return DB.setKV('counter', c).then(function () { return c; });
     });
+  };
+  /** A bill that could not be saved gives its number back, if no other bill took the next one. */
+  App.releaseBillNo = function (taken) {
+    return DB.getKV('counter', null).then(function (c) {
+      if (!c || c.n !== taken.n || c.total !== taken.total) return;
+      c.n -= 1;
+      c.total -= 1;
+      return DB.setKV('counter', c);
+    }).catch(function () { /* keep the error of the bill itself */ });
   };
   App.peekBillNo = function () {
     return DB.getKV('counter', { day: '', n: 0, total: 0 }).then(function (c) {
@@ -6332,7 +6462,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     if (opts.copy) h += '<div class="r-center r-small">(' + esc(opts.copy) + ')</div>';
 
     if (s.printTokenBig) {
-      h += '<div class="r-token"><span>BILL NO.</span><b>' + u(esc(pre + o.billNo)) + '</b></div>';
+      h += '<div class="r-token"><span>TOKEN / BILL NO.</span><b>' + u(esc(pre + o.billNo)) + '</b></div>';
     }
     h += '<div class="r-hr"></div>';
     h += line('Bill No: ' + u(esc(pre) + esc(o.billNo)), esc(o.orderType || ''));
@@ -6390,7 +6520,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     h += '<div class="r-center k-title">KOT</div>';
     if (o.status === 'cancelled') h += '<div class="r-center r-cancel">*** CANCELLED ***</div>';
     if (opts.copy) h += '<div class="r-center r-small">(' + esc(opts.copy) + ')</div>';
-    h += '<div class="r-token"><span>BILL NO.</span><b>' + u(esc(pre + o.billNo)) + '</b></div>';
+    h += '<div class="r-token"><span>TOKEN / BILL NO.</span><b>' + u(esc(pre + o.billNo)) + '</b></div>';
     h += line(esc(o.orderType || ''), esc(App.fmtDate(o.createdAt)) + ' ' + esc(App.fmtTime(o.createdAt)));
     if (o.customerName) h += line('Customer', u(esc(o.customerName)));
     h += '<div class="r-hr"></div>';
@@ -6497,9 +6627,19 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   function printOrder(o, opts) { return printDocs([receiptHtml(o, opts)]); }
   function printKot(o, opts) { return printDocs([kotHtml(o, opts)]); }
 
-  /** After a bill is saved: the KOT, the customer bill, or both. */
+  /** KOTs printed for each saved bill (Settings > Printing), 2 by default: e.g. kitchen and counter. */
+  function kotCopies() { return Math.max(1, Math.min(3, Math.round(Number(App.settings.kotCopies) || 2))); }
+
+  /**
+   * After a bill is saved (or an edited bill is saved again): the KOT copies, then the customer bill.
+   * All show the same token / bill number.
+   */
   function printSaved(o, what) {
-    return printDocs([what.kot ? kotHtml(o) : '', what.bill ? receiptHtml(o) : '']);
+    var opts = what.edited ? { copy: 'Edited' } : {};
+    var docs = [];
+    if (what.kot) { var k = kotHtml(o, opts); for (var i = 0; i < kotCopies(); i++) docs.push(k); }
+    if (what.bill) docs.push(receiptHtml(o, opts));
+    return printDocs(docs);
   }
 
   window.Receipt = {
@@ -6539,7 +6679,8 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     return {
       items: [], discountType: 'flat', discountValue: 0,
       customerName: '', customerPhone: '', note: '',
-      orderType: App.settings.defaultOrderType || 'Takeaway', heldId: null
+      orderType: App.settings.defaultOrderType || 'Takeaway', heldId: null,
+      edit: null // a saved bill being changed (Orders > Edit bill): its number, time and payment
     };
   }
 
@@ -6814,7 +6955,9 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
 
     el.innerHTML =
       '<div class="cart-head">' +
-        '<div class="cart-title"><span class="muted small">Bill No.</span> <b id="b-token">' + esc(ui.nextNo || '') + '</b>' + (cart.heldId ? ' <span class="tag">Resumed</span>' : '') + '</div>' +
+        '<div class="cart-title"><span class="muted small">Bill No.</span> <b id="b-token">' + esc(cart.edit ? editNo() : (ui.nextNo || '')) + '</b>' +
+          (cart.edit ? ' <span class="tag tag-edit">Editing</span> <button class="link small" data-cancel-edit>Cancel edit</button>' : '') +
+          (cart.heldId ? ' <span class="tag">Resumed</span>' : '') + '</div>' +
         '<select class="input input-sm" id="b-otype" aria-label="Order type">' + types.map(function (x) {
           return '<option ' + (x === cart.orderType ? 'selected' : '') + '>' + esc(x) + '</option>';
         }).join('') + '</select>' +
@@ -6827,7 +6970,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       '</div>' +
       '<div class="cart-actions">' +
         '<button class="btn" data-clear ' + (n ? '' : 'disabled') + ' title="Remove all items">Clear</button>' +
-        '<button class="btn" data-hold ' + (n ? '' : 'disabled') + ' title="Put this bill on hold">Hold <kbd>F4</kbd></button>' +
+        (cart.edit ? '' : '<button class="btn" data-hold ' + (n ? '' : 'disabled') + ' title="Put this bill on hold">Hold <kbd>F4</kbd></button>') +
         '<button class="btn" data-discount ' + (n ? '' : 'disabled') + ' title="Give a discount">Discount <kbd>F6</kbd></button>' +
         '<button class="btn btn-pay" data-pay ' + (n ? '' : 'disabled') + ' title="Take payment"><span>Pay</span><b>' + esc(App.money(t.total)) + '</b><kbd>F2</kbd></button>' +
       '</div>';
@@ -6835,7 +6978,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     App.peekBillNo().then(function (no) {
       ui.nextNo = (App.settings.billPrefix || '') + no;
       var tk = $('#b-token', root);
-      if (tk) tk.textContent = ui.nextNo;
+      if (tk && !cart.edit) tk.textContent = ui.nextNo;
     });
 
     $('#b-otype', el).addEventListener('change', function (e) { cart.orderType = e.target.value; persist(); });
@@ -6860,6 +7003,10 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       if (e.target.closest('[data-edit]') && it) { editLine(it); return; }
       if (e.target.closest('[data-clear]')) {
         App.confirm('Remove all items from this bill?', { ok: 'Clear bill', danger: true }).then(function (ok) { if (ok) clearCart(); });
+        return;
+      }
+      if (e.target.closest('[data-cancel-edit]')) {
+        App.confirm('Stop editing bill ' + editNo() + '? The bill stays as it was saved.', { ok: 'Cancel edit', title: 'Edit bill' }).then(function (ok) { if (ok) clearCart(); });
         return;
       }
       if (e.target.closest('[data-hold]')) return holdCart();
@@ -7149,7 +7296,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
 
   // ------------------------------------------------------------------ hold / resume
   function holdCart() {
-    if (!cart.items.length) return;
+    if (!cart.items.length || cart.edit) return;
     App.prompt('Reference for this bill (table, customer name)', {
       title: 'Hold bill',
       value: cart.customerName || '',
@@ -7231,7 +7378,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     if (!cart.items.length) return;
     var t = totals();
     var s = App.settings;
-    var st = { method: 'cash', received: 0 };
+    var st = { method: cart.edit ? (cart.edit.status === 'due' ? 'due' : cart.edit.payment || 'cash') : 'cash', received: 0 };
     var types = App.list(s.orderTypes);
 
     App.modal({
@@ -7316,12 +7463,13 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           cart.note = $('#p-note', el).value.trim();
           $('#p-save', el).disabled = $('#p-print', el).disabled = true;
           saving = true;
+          var editing = !!cart.edit;
           saveOrder(st, t).then(function (order) {
             h.close();
-            var msg = 'Bill ' + (App.settings.billPrefix || '') + order.billNo + ' saved.';
+            var msg = 'Bill ' + (App.settings.billPrefix || '') + order.billNo + (editing ? ' updated.' : ' saved.');
             if (order.payment === 'cash' && order.change > 0) msg += ' Change: ' + App.money(order.change);
             App.toast(msg, 'ok');
-            Receipt.printSaved(order, { bill: print, kot: !!App.settings.printKot });
+            Receipt.printSaved(order, { bill: print, kot: !!App.settings.printKot, edited: editing });
           }).catch(function (e2) {
             console.error(e2);
             err.textContent = 'Could not save the bill: ' + (e2 && e2.message); err.hidden = false;
@@ -7344,16 +7492,18 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     var s = App.settings;
     var others = cart.items.some(function (it) { return window.Combo && Combo.isOther(it.productId); });
     if (others && !combo()) return Promise.reject(new Error('this bill has items of the other shop, but combined billing is off. Remove those items or turn combined billing on in Settings, Shop details.'));
-    return App.nextBillNo().then(function (counter) {
+    var ed = cart.edit;
+    var number = ed ? Promise.resolve({ n: ed.billNo, total: ed.serial }) : App.nextBillNo();
+    return number.then(function (counter) {
       var now = Date.now();
       var cash = st.method === 'cash';
       var received = cash ? (st.received > 0 ? st.received : t.total) : 0;
       var order = {
-        id: App.uid(),
+        id: ed ? ed.id : App.uid(),
         billNo: counter.n,
         serial: counter.total,
-        createdAt: now,
-        day: App.dateKey(now),
+        createdAt: ed ? ed.createdAt : now,
+        day: ed ? ed.day : App.dateKey(now),
         items: cart.items.map(function (it) {
           return { productId: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price, qty: it.qty, amount: it.amount, note: it.note || '', packs: Pricing.packsOf(it) };
         }),
@@ -7369,9 +7519,23 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         customerName: cart.customerName, customerPhone: cart.customerPhone,
         orderType: cart.orderType, note: cart.note
       };
-      var saved = others
-        ? Combo.saveBill(order)
-        : DB.put('orders', order).then(function () { return App.adjustStock(order.items, -1); }).then(function () { return order; });
+      if (ed) {
+        order.editedAt = now;
+        order.edits = (ed.edits || 0) + 1;
+        if (order.status === 'paid' && ed.status === 'paid' && ed.paidAt) order.paidAt = ed.paidAt;
+      }
+      var save = function () {
+        return others
+          ? Combo.saveBill(order, ed && ed.keep)
+          : DB.put('orders', order).then(function () { return App.adjustStock(order.items, -1); }).then(function () { return order; });
+      };
+      // an edited bill: its old parts (both shops for a combined bill) go first, with their stock
+      var saved = ed ? Combo.removeParts(ed.old).then(save) : save().catch(function (err) {
+        // not saved: give the number back so no bill number is skipped (only if no part of it was saved)
+        return DB.get('orders', order.id).catch(function () { return null; }).then(function (x) {
+          return x ? null : App.releaseBillNo(counter);
+        }).then(function () { throw err; });
+      });
       return saved.then(function (o2) {
         order = o2;
         ui.lastOrder = order;
@@ -7385,6 +7549,73 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       });
     });
   }
+
+  function editNo() { return cart.edit ? (App.settings.billPrefix || '') + cart.edit.billNo : ''; }
+
+  /**
+   * Orders > Edit bill: the saved bill comes back to this screen with its items. Saving it keeps the
+   * bill number, date and time; the KOT is printed again marked "Edited".
+   */
+  App.editBill = function (o) {
+    if (!o || o.status === 'cancelled') return Promise.resolve(false);
+    var here = DB.shops.current();
+    var full = o.combo && o.combo.full ? o.combo.full : o;
+    if (!o.combo && window.Combo && Combo.mainTab) {
+      App.toast('Bills are made and edited in the ' + Combo.mainTab.name + ' tab while combined billing is on.', 'warn');
+      return Promise.resolve(false);
+    }
+    if (o.combo) {
+      var mainHere = window.Combo && Combo.active() && o.combo.shops.every(function (x) { return x.shop === here || (Combo.partner && x.shop === Combo.partner.id); });
+      if (!mainHere) {
+        var mainPart = o.combo.shops[0] || {};
+        App.toast('This is a combined bill. Edit it in the ' + (mainPart.name || 'other shop') + ' tab, where combined bills are made.', 'warn');
+        return Promise.resolve(false);
+      }
+    }
+    return App.requirePin('Enter the owner PIN to edit a bill.').then(function (ok) {
+      if (!ok) return false;
+      if (cart.edit && cart.edit.id !== o.id) {
+        return App.confirm('Bill ' + editNo() + ' is being edited. Stop that edit and edit this bill?', { ok: 'Edit this bill', title: 'Edit bill' })
+          .then(function (yes) { return yes ? start() : false; });
+      }
+      return start();
+    });
+    function start() {
+      if (cart.items.length && !cart.edit) {
+        // the bill on the screen is kept on hold
+        var t = totals();
+        App.held.push({ id: cart.heldId || App.uid(), label: cart.customerName || 'Parked ' + App.fmtTime(Date.now()), createdAt: Date.now(), total: t.total, cart: JSON.parse(JSON.stringify(cart)) });
+        App.saveHeld();
+        App.toast('The open bill was put on hold.');
+      }
+      var otherName = o.combo ? (o.combo.shops.find(function (x) { return x.shop !== here; }) || {}).name : null;
+      cart = emptyCart();
+      cart.items = full.items.map(function (it) {
+        var line = Object.assign({}, it, { lineId: App.uid(), byAmount: false });
+        if (o.combo && otherName && it.shopName === otherName) line.productId = Combo.mark(it.productId);
+        delete line.shopName;
+        return line;
+      });
+      cart.discountType = full.discountType || 'flat';
+      cart.discountValue = full.discountValue || 0;
+      cart.customerName = full.customerName || '';
+      cart.customerPhone = full.customerPhone || '';
+      cart.note = full.note || '';
+      cart.orderType = full.orderType || cart.orderType;
+      cart.edit = {
+        id: o.combo ? o.combo.id : o.id,
+        billNo: o.billNo, serial: o.serial, createdAt: o.createdAt, day: o.day || App.dateKey(o.createdAt),
+        payment: o.payment, status: o.status, paidAt: o.paidAt, edits: o.edits || 0,
+        old: { id: o.id, combo: o.combo ? { shops: o.combo.shops } : null },
+        // each shop's part keeps its id, so the bill stays the same bill everywhere
+        keep: o.combo ? o.combo.shops.reduce(function (m, x) { m[x.shop] = x.orderId; return m; }, {}) : {}
+      };
+      persist();
+      App.go('billing');
+      if (root) changed();
+      return true;
+    }
+  };
 
   function reprintLast() {
     var p = ui.lastOrder ? Promise.resolve(ui.lastOrder)
@@ -7816,6 +8047,10 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   var esc = App.esc, $ = App.$;
   var ui = { from: null, to: null, q: '', status: 'all', pay: 'all', preset: 'today' };
   var root = null, orders = [];
+  // combined billing: bills whose items are all of the other shop. They use a bill number of the
+  // same series, so they are listed here too (not counted in this shop's totals); otherwise this
+  // shop's bill numbers would look as if some were missing.
+  var others = [];
 
   function render(el) {
     root = el;
@@ -7848,7 +8083,9 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       var pr = e.target.closest('[data-preset]');
       if (pr) return preset(pr.dataset.preset);
       var row = e.target.closest('[data-oid]');
-      if (row) { var o = orders.find(function (x) { return x.id === row.dataset.oid; }); if (o) openOrder(o); }
+      if (row) { var o = orders.find(function (x) { return x.id === row.dataset.oid; }); if (o) openOrder(o); return; }
+      var xr = e.target.closest('[data-xid]');
+      if (xr) { var x = others.find(function (k) { return k.id === xr.dataset.xid; }); if (x) openOther(x); }
     });
     $('#o-from', el).addEventListener('change', function (e) { ui.preset = ''; ui.from = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.to = ui.from; load(); });
     $('#o-to', el).addEventListener('change', function (e) { ui.preset = ''; ui.to = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.from = ui.to; load(); });
@@ -7881,15 +8118,25 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   function load() {
     $('#o-from', root).value = ui.from;
     $('#o-to', root).value = ui.to;
-    return DB.range('orders', 'createdAt', App.startOfDay(ui.from), App.endOfDay(ui.to)).then(function (list) {
-      orders = list.sort(function (a, b) { return b.createdAt - a.createdAt; });
-      draw();
-    });
+    var from = App.startOfDay(ui.from), to = App.endOfDay(ui.to);
+    var combo = !App.ownerMode && window.Combo && DB.shops;
+    var here = combo ? DB.shops.current() : null;
+    var other = combo ? Combo.otherShop() : Promise.resolve(null);
+    return Promise.all([DB.range('orders', 'createdAt', from, to), other]).then(function (res) {
+      orders = res[0].sort(function (a, b) { return b.createdAt - a.createdAt; });
+      var shop = res[1];
+      if (!shop) { others = []; return; }
+      return shop.db.range('orders', 'createdAt', from, to).then(function (list) {
+        others = list.filter(function (o) {
+          return o.combo && o.combo.shops && !o.combo.shops.some(function (x) { return x.shop === here; });
+        }).map(function (o) { return Object.assign({}, o, { otherShop: shop.name }); });
+      }, function () { others = []; });
+    }).then(draw);
   }
 
-  function filtered() {
+  function filtered(src) {
     var q = ui.q.trim().toLowerCase();
-    return orders.filter(function (o) {
+    return (src || orders).filter(function (o) {
       if (ui.status !== 'all' && o.status !== ui.status) return false;
       if (ui.pay !== 'all' && o.payment !== ui.pay) return false;
       if (!q) return true;
@@ -7908,16 +8155,28 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     if (!root) return;
     var list = filtered();
     var valid = list.filter(function (o) { return o.status !== 'cancelled'; });
+    var all = list.concat(filtered(others)).sort(function (a, b) { return b.createdAt - a.createdAt; });
     var sum = valid.reduce(function (a, o) { return a + o.total; }, 0);
     var due = list.filter(function (o) { return o.status === 'due'; }).reduce(function (a, o) { return a + o.total; }, 0);
     $('#o-summary', root).innerHTML =
       kpi('Bills', valid.length) + kpi('Total', App.money(sum)) + kpi('Credit outstanding', App.money(due), due > 0 ? 'warn' : '');
     var box = $('#o-list', root);
-    if (!list.length) { box.innerHTML = '<div class="empty small">No bills for the selected period.</div>'; return; }
+    if (!all.length) { box.innerHTML = '<div class="empty small">No bills for the selected period.</div>'; return; }
     box.innerHTML = '<div class="table-wrap"><table class="table orders-table"><thead><tr>' +
       '<th>Bill No.</th><th>Time</th><th>Items</th><th>Customer</th><th>Payment</th><th class="num">Total</th><th>Status</th></tr></thead><tbody>' +
-      list.map(function (o) {
+      all.map(function (o) {
         var items = o.items.map(function (i) { return i.name + ' ' + Pricing.lineQty(i); }).join(', ');
+        if (o.otherShop) {
+          return '<tr class="clickable other-part" data-xid="' + esc(o.id) + '" tabindex="0">' +
+            '<td><b>' + esc((App.settings.billPrefix || '') + o.billNo) + '</b></td>' +
+            '<td class="nowrap">' + esc(ui.from === ui.to ? App.fmtTime(o.createdAt) : App.fmtDateTime(o.createdAt)) + '</td>' +
+            '<td class="ellipsis notranslate" title="' + esc(items) + '">' + esc(items) + '</td>' +
+            '<td class="notranslate">' + esc(o.customerName || '') + '</td>' +
+            '<td>' + esc((o.payment || '').toUpperCase()) + '</td>' +
+            '<td class="num muted">-</td>' +
+            '<td><span class="badge">Only items of</span> <span class="badge notranslate">' + esc(o.otherShop) + '</span></td>' +
+          '</tr>';
+        }
         return '<tr class="clickable ' + (o.status === 'cancelled' ? 'inactive' : '') + '" data-oid="' + esc(o.id) + '" tabindex="0">' +
           '<td><b>' + esc((App.settings.billPrefix || '') + o.billNo) + '</b></td>' +
           '<td class="nowrap">' + esc(ui.from === ui.to ? App.fmtTime(o.createdAt) : App.fmtDateTime(o.createdAt)) + '</td>' +
@@ -7925,7 +8184,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           '<td class="notranslate">' + esc(o.customerName || '') + '</td>' +
           '<td>' + esc((o.payment || '').toUpperCase()) + '</td>' +
           '<td class="num"><b>' + esc(App.money(o.total)) + '</b></td>' +
-          '<td>' + statusBadge(o) + (o.combo ? ' <span class="badge">Combined</span>' : '') + '</td>' +
+          '<td>' + statusBadge(o) + (o.combo ? ' <span class="badge">Combined</span>' : '') + (o.edits ? ' <span class="badge warn" title="' + esc(App.fmtDateTime(o.editedAt)) + '">Edited</span>' : '') + '</td>' +
         '</tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -7942,6 +8201,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       footer: App.ownerMode ? '<span class="spacer"></span><button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print copy</button>' :
         (o.status !== 'cancelled' ? '<button class="btn btn-danger-ghost" data-cancel>Cancel bill</button>' : '') +
         '<span class="spacer"></span>' +
+        (o.status !== 'cancelled' ? '<button class="btn" data-edit>' + Icons.svg('edit') + 'Edit bill</button>' : '') +
         (o.status === 'due' ? '<button class="btn" data-paid>Receive payment</button>' : '') +
         '<button class="btn" data-kot>' + Icons.svg('print') + 'Print KOT</button>' +
         '<button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print bill</button>',
@@ -7951,9 +8211,36 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
           if (e.target.closest('[data-kot]')) Receipt.printKot(o, { copy: 'Reprint' });
           if (e.target.closest('[data-paid]')) markPaid(o, h);
           if (e.target.closest('[data-cancel]')) cancelOrder(o, h);
+          if (e.target.closest('[data-edit]')) editOrder(o, h);
         });
       }
     });
+  }
+
+  /** A bill of the other shop (combined billing): view and print only; it is changed in that shop's tab. */
+  function openOther(o) {
+    App.modal({
+      title: 'Bill No. ' + (App.settings.billPrefix || '') + o.billNo + '  (' + App.fmtDateTime(o.createdAt) + ')',
+      size: 'md',
+      body: '<p class="notice small">All items of this bill are of ' + esc(o.otherShop) + ', so it is saved in that shop only. It is shown here because it has a bill number of the same series.</p>' +
+        '<div class="receipt-preview">' + Receipt.html(o) + '</div>',
+      footer: '<span class="spacer"></span>' +
+        (o.status !== 'cancelled' && Combo.active() ? '<button class="btn" data-edit>' + Icons.svg('edit') + 'Edit bill</button>' : '') +
+        '<button class="btn" data-kot>' + Icons.svg('print') + 'Print KOT</button>' +
+        '<button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print bill</button>',
+      onOpen: function (el, h) {
+        el.addEventListener('click', function (e) {
+          if (e.target.closest('[data-print]')) Receipt.print(o, { copy: 'Duplicate' });
+          if (e.target.closest('[data-kot]')) Receipt.printKot(o, { copy: 'Reprint' });
+          if (e.target.closest('[data-edit]')) editOrder(o, h);
+        });
+      }
+    });
+  }
+
+  function editOrder(o, h) {
+    if (!App.editBill) return;
+    App.editBill(o).then(function (ok) { if (ok) h.close(); });
   }
 
   function markPaid(o, h) {
@@ -8027,11 +8314,11 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   function exportCsv() {
     var list = filtered();
     if (!list.length) { App.toast('No bills to export'); return; }
-    var rows = [['Date', 'Time', 'Token', 'Serial', 'Status', 'Payment', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Note']];
+    var rows = [['Date', 'Time', 'Bill / token no.', 'Running no.', 'Status', 'Payment', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Note', 'Edited']];
     list.slice().reverse().forEach(function (o) {
       rows.push([o.day || App.dateKey(o.createdAt), App.fmtTime(o.createdAt), o.billNo, o.serial || '', o.status, o.payment, o.orderType, o.customerName, o.customerPhone,
         o.items.map(function (i) { return i.name + ' ' + Pricing.lineQty(i) + ' = ' + i.amount; }).join('; '),
-        o.subtotal, o.discount, o.tax, o.roundOff, o.total, o.note]);
+        o.subtotal, o.discount, o.tax, o.roundOff, o.total, o.note, o.edits ? 'edited ' + App.fmtDateTime(o.editedAt) : '']);
     });
     App.downloadFile('bills_' + ui.from + '_to_' + ui.to + '.csv', App.toCsv(rows), 'text/csv;charset=utf-8');
   }
@@ -8154,7 +8441,8 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
 (function () {
   'use strict';
   var esc = App.esc, $ = App.$;
-  var ui = { from: null, to: null, preset: 'today' };
+  var ui = { from: null, to: null, preset: 'today', tab: 'summary' };
+  var TABS = [['summary', 'Summary'], ['gst', 'GST'], ['items', 'Item-wise'], ['sales', 'Sales (bill-wise)'], ['daily', 'Daily sales']];
   var root = null, data = null, ro = null;
 
   /** "9am" in English; in Hindi or Gujarati the hour as that language writes it. */
@@ -8168,7 +8456,10 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     if (ui.preset) range(ui.preset); // presets follow the current date
     el.innerHTML =
       '<div class="page-head"><div><h1>Reports</h1></div>' +
-        '<div class="head-actions"><button class="btn" id="r-csv">' + Icons.svg('download') + 'Item sales CSV</button><button class="btn btn-primary" id="r-print">' + Icons.svg('print') + 'Print summary</button></div></div>' +
+        '<div class="head-actions"><button class="btn" id="r-csv">' + Icons.svg('download') + 'Download CSV</button><button class="btn btn-primary" id="r-print">' + Icons.svg('print') + 'Print report</button></div></div>' +
+      '<div class="tabs report-tabs" id="r-tabs" role="tablist">' + TABS.map(function (t) {
+        return '<button class="tab ' + (ui.tab === t[0] ? 'on' : '') + '" role="tab" data-tab="' + t[0] + '">' + t[1] + '</button>';
+      }).join('') + '</div>' +
       '<div class="toolbar wrap">' +
         '<div class="chips" id="r-presets">' +
           ['today:Today', 'yesterday:Yesterday', '7:Last 7 days', '30:Last 30 days', 'month:This month', 'lastmonth:Last month'].map(function (x) {
@@ -8188,8 +8479,17 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     });
     $('#r-from', el).addEventListener('change', function (e) { ui.from = e.target.value || ui.from; if (ui.to < ui.from) ui.to = ui.from; ui.preset = ''; load(); });
     $('#r-to', el).addEventListener('change', function (e) { ui.to = e.target.value || ui.to; if (ui.to < ui.from) ui.from = ui.to; ui.preset = ''; load(); });
-    $('#r-print', el).addEventListener('click', printSummary);
-    $('#r-csv', el).addEventListener('click', exportItems);
+    $('#r-print', el).addEventListener('click', printReport);
+    $('#r-csv', el).addEventListener('click', exportCsv);
+    $('#r-tabs', el).addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tab]');
+      if (b) tab(b.dataset.tab);
+    });
+    $('#r-body', el).addEventListener('click', function (e) {
+      var b = e.target.closest('[data-goto-tab]');
+      if (b) return tab(b.dataset.gotoTab);
+      if (e.target.closest('[data-gst-settings]')) { App.settingsTab = 'tax'; App.go('settings'); }
+    });
     load();
   }
 
@@ -8207,6 +8507,12 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     }
   }
 
+  function tab(t) {
+    ui.tab = t;
+    Array.prototype.forEach.call(root.querySelectorAll('#r-tabs [data-tab]'), function (b) { b.classList.toggle('on', b.dataset.tab === t); });
+    if (data) draw();
+  }
+
   function preset(p) {
     ui.preset = p;
     range(p);
@@ -8221,9 +8527,29 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       orders: valid, cancelled: orders.length - valid.length,
       sales: 0, bills: valid.length, discount: 0, tax: 0, due: 0, dueCount: 0,
       pay: { cash: { n: 0, v: 0 }, upi: { n: 0, v: 0 }, card: { n: 0, v: 0 }, due: { n: 0, v: 0 } },
-      items: {}, cats: {}, types: {}, expenses: expenses.total, expenseList: expenses.list
+      items: {}, cats: {}, types: {}, expenses: expenses.total, expenseList: expenses.list,
+      taxable: 0, roundOff: 0, days: {}, rates: {},
+      all: orders.slice().sort(function (a, b) { return a.createdAt - b.createdAt; })
     };
+    orders.forEach(function (o) {
+      var d = o.day || App.dateKey(o.createdAt);
+      var x = r.days[d] || (r.days[d] = { day: d, bills: 0, cancelled: 0, sales: 0, discount: 0, tax: 0, taxable: 0, roundOff: 0, cash: 0, upi: 0, card: 0, due: 0, first: null, last: null });
+      if (o.status === 'cancelled') { x.cancelled++; return; }
+      var tx = taxSplit(o);
+      x.bills++; x.sales += o.total; x.discount += o.discount || 0; x.tax += tx.tax; x.taxable += tx.taxable; x.roundOff += o.roundOff || 0;
+      var pm = o.status === 'due' ? 'due' : (o.payment || 'cash');
+      x[pm] = (x[pm] || 0) + o.total;
+      if (x.first === null || o.serial < x.first) x.first = o.serial;
+      if (x.last === null || o.serial > x.last) x.last = o.serial;
+      {
+        var rk = Pricing.trimNum(o.taxRate || 0, 2);
+        var rr = r.rates[rk] || (r.rates[rk] = { rate: Number(o.taxRate) || 0, bills: 0, taxable: 0, cgst: 0, sgst: 0, tax: 0, total: 0 });
+        rr.bills++; rr.taxable += tx.taxable; rr.cgst += tx.cgst; rr.sgst += tx.sgst; rr.tax += tx.tax; rr.total += o.total;
+      }
+    });
     valid.forEach(function (o) {
+      var tx = taxSplit(o);
+      r.taxable += tx.taxable; r.roundOff += o.roundOff || 0;
       r.sales += o.total; r.discount += o.discount || 0; r.tax += o.tax || 0;
       if (o.status === 'due') { r.due += o.total; r.dueCount++; }
       var pm = o.status === 'due' ? 'due' : (o.payment || 'cash');
@@ -8240,12 +8566,31 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         r.cats[c] = (r.cats[c] || 0) + it.amount;
       });
     });
-    r.sales = Pricing.round2(r.sales);
+    r.sales = Pricing.round2(r.sales); r.tax = Pricing.round2(r.tax); r.taxable = Pricing.round2(r.taxable);
+    r.cgst = Pricing.round2(r.tax / 2); r.sgst = Pricing.round2(r.tax - r.cgst);
+    r.dayList = Object.keys(r.days).sort().map(function (k) { return r.days[k]; });
+    r.rateList = Object.keys(r.rates).map(function (k) { return r.rates[k]; }).sort(function (a, b) { return a.rate - b.rate; });
     r.profit = Pricing.round2(r.sales - r.expenses);
     r.avg = r.bills ? Pricing.round2(r.sales / r.bills) : 0;
     r.itemList = Object.keys(r.items).map(function (k) { return r.items[k]; }).sort(function (a, b) { return b.amount - a.amount; });
     r.itemTotal = r.itemList.reduce(function (a, x) { return a + x.amount; }, 0);
     return r;
+  }
+
+  /** Taxable value and the tax of one bill, the tax split half CGST and half SGST. */
+  function taxSplit(o) {
+    var tax = Pricing.round2(o.tax || 0);
+    var taxable = Pricing.round2(o.total - (o.roundOff || 0) - tax);
+    var cgst = Pricing.round2(tax / 2);
+    return { taxable: taxable, tax: tax, cgst: cgst, sgst: Pricing.round2(tax - cgst) };
+  }
+
+  function billNo(o) { return (App.settings.billPrefix || '') + o.billNo; }
+  function dayName(d) { return App.fmtDate(App.parseDateKey(d)); }
+  function payName(o) {
+    if (o.status === 'cancelled') return 'Cancelled';
+    if (o.status === 'due') return 'Credit (due)';
+    return { cash: 'Cash', upi: 'UPI', card: 'Card' }[o.payment] || 'Cash';
   }
 
   function load() {
@@ -8287,16 +8632,22 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
 
   function draw() {
     var r = data, body = $('#r-body', root);
-    if (!r.bills && !r.expenses) {
+    if (ro) { ro.disconnect(); ro = null; }
+    if (ui.tab === 'gst') { body.innerHTML = gstView(r); return; }
+    if (!r.bills && !(ui.tab === 'summary' && r.expenses) && !(ui.tab === 'sales' && r.all.length)) {
       body.innerHTML = '<div class="empty small">No sales for ' + esc(rangeLabel()) + '.</div>';
       return;
     }
+    if (ui.tab === 'items') { body.innerHTML = itemsView(r); return; }
+    if (ui.tab === 'sales') { body.innerHTML = salesView(r); return; }
+    if (ui.tab === 'daily') { body.innerHTML = dailyView(r); return; }
     var pays = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['due', 'Credit (due)']].map(function (x) {
       return { label: x[1], value: r.pay[x[0]] ? r.pay[x[0]].v : 0, sub: plural(r.pay[x[0]] ? r.pay[x[0]].n : 0, 'bill') };
     }).filter(function (x) { return x.value > 0; });
     var cats = Object.keys(r.cats).map(function (c) { return { label: c, value: r.cats[c] }; }).sort(function (a, b) { return b.value - a.value; });
     var types = Object.keys(r.types).map(function (c) { return { label: c, value: r.types[c] }; }).sort(function (a, b) { return b.value - a.value; });
     var m = function (v) { return App.money(v); };
+    var top = { itemList: r.itemList.slice(0, 8), itemTotal: r.itemTotal };
 
     body.innerHTML =
       '<div class="hero card">' +
@@ -8317,10 +8668,10 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
         '<section class="card"><h2>Payments</h2>' + meterRows(pays, r.sales, m) + '</section>' +
         '<section class="card"><h2>By category</h2>' + meterRows(cats, r.itemTotal, m) +
           (types.length > 1 ? '<h3>By order type</h3>' + meterRows(types, r.sales, m) : '') + '</section>' +
-        '<section class="card span-2"><h2>Item-wise sales</h2>' + itemTable(r) + '</section>' +
+        '<section class="card span-2"><div class="card-head"><h2>Top items</h2>' +
+          (r.itemList.length > 8 ? '<button class="btn btn-sm" data-goto-tab="items">All ' + r.itemList.length + ' items</button>' : '') + '</div>' + itemTable(top) + '</section>' +
       '</div>';
     drawChart();
-    if (ro) ro.disconnect();
     if (window.ResizeObserver) {
       var lastW = 0;
       ro = new ResizeObserver(function (en) {
@@ -8329,6 +8680,87 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       });
       ro.observe($('#r-chart', root));
     }
+  }
+
+  function num(v) { return '<td class="num">' + esc(App.money(v)) + '</td>'; }
+
+  function itemsView(r) {
+    return '<section class="card"><h2>Item-wise sales, ' + esc(rangeLabel()) + '</h2>' +
+      '<p class="muted small">' + plural(r.itemList.length, 'item') + ' sold in ' + plural(r.bills, 'bill') + '. Item amounts are before the bill discount.</p>' +
+      itemTable(r) + '</section>';
+  }
+
+  function salesView(r) {
+    var rows = r.all.map(function (o) {
+      var x = o.status === 'cancelled';
+      return '<tr class="' + (x ? 'is-cancelled' : '') + '"><td><b class="notranslate">' + esc(billNo(o)) + '</b>' + (o.edits ? ' <span class="badge warn">Edited</span>' : '') + '</td>' +
+        '<td>' + esc(App.fmtDateTime(o.createdAt)) + '</td>' +
+        '<td>' + esc(o.orderType || '') + '</td>' +
+        '<td class="notranslate">' + esc(o.customerName || '') + '</td>' +
+        '<td class="num">' + o.items.length + '</td>' +
+        '<td>' + esc(payName(o)) + '</td>' +
+        num(o.discount || 0) + num(o.tax || 0) +
+        '<td class="num"><b>' + esc(App.money(o.total)) + '</b></td></tr>';
+    }).join('');
+    return '<section class="card"><h2>Bill-wise sales, ' + esc(rangeLabel()) + '</h2>' +
+      '<p class="muted small">' + plural(r.bills, 'bill') + (r.cancelled ? ', ' + r.cancelled + ' cancelled (not counted)' : '') + '. Total ' + esc(App.money(r.sales)) + '.</p>' +
+      '<div class="table-wrap"><table class="table"><thead><tr><th>Bill / token no.</th><th>Date and time</th><th>Type</th><th>Customer</th><th class="num">Items</th><th>Payment</th><th class="num">Discount</th><th class="num">' + esc(App.settings.taxLabel || 'Tax') + '</th><th class="num">Total</th></tr></thead><tbody>' +
+      rows + '</tbody><tfoot><tr><td colspan="6"><b>Total</b></td>' + num(r.discount) + num(r.tax) + '<td class="num"><b>' + esc(App.money(r.sales)) + '</b></td></tr></tfoot></table></div></section>';
+  }
+
+  function dailyView(r) {
+    var t = { bills: 0, cancelled: 0, discount: 0, tax: 0, cash: 0, upi: 0, card: 0, due: 0, sales: 0 };
+    var rows = r.dayList.map(function (x) {
+      Object.keys(t).forEach(function (k) { t[k] += x[k] || 0; });
+      return '<tr><td><b>' + esc(dayName(x.day)) + '</b></td><td class="num">' + x.bills + (x.cancelled ? ' <small class="muted">(+' + x.cancelled + ' cancelled)</small>' : '') + '</td>' +
+        '<td class="num muted">' + (x.first === null ? '-' : x.first + ' - ' + x.last) + '</td>' +
+        num(x.cash) + num(x.upi) + num(x.card) + num(x.due) + num(x.discount) + num(x.tax) +
+        '<td class="num"><b>' + esc(App.money(x.sales)) + '</b></td></tr>';
+    }).join('');
+    return '<section class="card"><h2>Daily sales, ' + esc(rangeLabel()) + '</h2>' +
+      '<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th class="num">Bills</th><th class="num">Running no.</th><th class="num">Cash</th><th class="num">UPI</th><th class="num">Card</th><th class="num">Credit (due)</th><th class="num">Discount</th><th class="num">' + esc(App.settings.taxLabel || 'Tax') + '</th><th class="num">Total sales</th></tr></thead><tbody>' +
+      rows + '</tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>' + t.bills + '</b></td><td></td>' + num(t.cash) + num(t.upi) + num(t.card) + num(t.due) + num(t.discount) + num(t.tax) +
+      '<td class="num"><b>' + esc(App.money(t.sales)) + '</b></td></tr></tfoot></table></div></section>';
+  }
+
+  function gstView(r) {
+    var s = App.settings, lbl = s.taxLabel || 'GST';
+    var edit = App.ownerMode ? '' : '<button class="btn btn-sm" data-gst-settings>' + Icons.svg('settings') + 'Edit GST settings</button>';
+    var info = '<div class="gst-info"><span><span class="muted">GSTIN</span> <b class="notranslate">' + esc(s.gstin || 'Not set') + '</b></span>' +
+      '<span><span class="muted">Now</span> <b>' + (s.taxEnabled ? esc(lbl) + ' ' + Pricing.trimNum(s.taxRate, 2) + '%, ' + (s.taxInclusive ? 'included in item rates' : 'added to the bill') : 'Tax is off') + '</b></span></div>';
+    var head = '<section class="card"><div class="card-head"><h2>' + esc(lbl) + ' report, ' + esc(rangeLabel()) + '</h2>' + edit + '</div>' + info;
+    if (!r.bills) return head + '<div class="empty small">No sales for ' + esc(rangeLabel()) + '.</div></section>';
+    var html = head +
+      '<div class="kpis gst-kpis">' +
+        tile('Bills', r.bills) +
+        tile('Taxable value', App.money(r.taxable)) +
+        tile('CGST', App.money(r.cgst)) +
+        tile('SGST', App.money(r.sgst)) +
+        tile('Total ' + lbl, App.money(r.tax)) +
+        tile('Invoice total', App.money(r.sales), r.roundOff ? 'Round off ' + App.money(Pricing.round2(r.roundOff)) : '') +
+      '</div>' +
+      (r.tax ? '' : '<p class="muted small">No ' + esc(lbl) + ' was charged on the bills in this period. Turn on tax in the GST settings to charge it on new bills.</p>') +
+      '</section>';
+    if (r.rateList.some(function (x) { return x.rate > 0; })) {
+      html += '<section class="card"><h2>By tax rate</h2><div class="table-wrap"><table class="table"><thead><tr><th>Tax rate</th><th class="num">Bills</th><th class="num">Taxable value</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">Total tax</th><th class="num">Invoice total</th></tr></thead><tbody>' +
+        r.rateList.map(function (x) {
+          return '<tr><td><b>' + Pricing.trimNum(x.rate, 2) + '%</b> <small class="muted">' + (x.rate ? '(' + Pricing.trimNum(x.rate / 2, 2) + '% + ' + Pricing.trimNum(x.rate / 2, 2) + '%)' : '(no tax)') + '</small></td><td class="num">' + x.bills + '</td>' +
+            num(x.taxable) + num(x.cgst) + num(x.sgst) + num(x.tax) + num(x.total) + '</tr>';
+        }).join('') + '</tbody></table></div></section>';
+    }
+    html += '<section class="card"><h2>Day-wise</h2><div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th class="num">Bills</th><th class="num">Taxable value</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">Total tax</th><th class="num">Invoice total</th></tr></thead><tbody>' +
+      r.dayList.filter(function (x) { return x.bills; }).map(function (x) {
+        var c = Pricing.round2(x.tax / 2);
+        return '<tr><td><b>' + esc(dayName(x.day)) + '</b></td><td class="num">' + x.bills + '</td>' + num(x.taxable) + num(c) + num(Pricing.round2(x.tax - c)) + num(x.tax) + num(x.sales) + '</tr>';
+      }).join('') +
+      '</tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>' + r.bills + '</b></td>' + num(r.taxable) + num(r.cgst) + num(r.sgst) + num(r.tax) + num(r.sales) + '</tr></tfoot></table></div></section>';
+    html += '<section class="card"><h2>Bill-wise</h2><div class="table-wrap"><table class="table"><thead><tr><th>Bill / token no.</th><th>Date</th><th class="num">Tax rate</th><th class="num">Taxable value</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">Invoice total</th></tr></thead><tbody>' +
+      r.orders.slice().sort(function (a, b) { return a.createdAt - b.createdAt; }).map(function (o) {
+        var tx = taxSplit(o);
+        return '<tr><td><b class="notranslate">' + esc(billNo(o)) + '</b>' + (o.edits ? ' <span class="badge warn">Edited</span>' : '') + '</td><td>' + esc(App.fmtDateTime(o.createdAt)) + '</td>' +
+          '<td class="num">' + Pricing.trimNum(o.taxRate || 0, 2) + '%</td>' + num(tx.taxable) + num(tx.cgst) + num(tx.sgst) + num(o.total) + '</tr>';
+      }).join('') + '</tbody></table></div></section>';
+    return html;
   }
 
   function itemTable(r) {
@@ -8508,6 +8940,88 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     App.downloadFile('item_sales_' + ui.from + '_to_' + ui.to + '.csv', App.toCsv(rows), 'text/csv;charset=utf-8');
   }
 
+  function printReport() {
+    if (!data) return;
+    if (ui.tab === 'gst') return printGst();
+    if (ui.tab === 'daily') return printDaily();
+    printSummary();
+  }
+
+  function printHead(title) {
+    var s = App.settings;
+    return '<div class="receipt w-' + esc(s.paperWidth) + '">' +
+      '<div class="r-center"><div class="r-shop">' + esc(s.shopName) + '</div>' + (s.gstin ? '<div class="r-small">GSTIN: ' + esc(s.gstin) + '</div>' : '') +
+      '<div><b>' + title + '</b></div><div class="r-small">' + esc(rangeLabel()) + '</div><div class="r-small">Printed ' + esc(App.fmtDateTime(Date.now())) + '</div></div><div class="r-hr"></div>';
+  }
+  function pRow(a, b, cls) { return '<div class="r-row ' + (cls || '') + '"><span>' + a + '</span><span>' + b + '</span></div>'; }
+
+  function printGst() {
+    var r = data, m = function (v) { return esc(App.money(v)); }, lbl = esc(App.settings.taxLabel || 'GST');
+    var h = printHead(lbl + ' REPORT');
+    h += pRow('Bills', r.bills) + pRow('Taxable value', m(r.taxable)) + pRow('CGST', m(r.cgst)) + pRow('SGST', m(r.sgst)) + pRow('Total ' + lbl, m(r.tax));
+    if (r.roundOff) h += pRow('Round off', m(Pricing.round2(r.roundOff)));
+    h += pRow('INVOICE TOTAL', m(r.sales), 'r-total');
+    r.rateList.forEach(function (x) {
+      if (!x.rate) return;
+      h += '<div class="r-hr"></div><div><b>' + Pricing.trimNum(x.rate, 2) + '%</b> (' + x.bills + ')</div>' +
+        pRow('Taxable', m(x.taxable)) + pRow('CGST ' + Pricing.trimNum(x.rate / 2, 2) + '%', m(x.cgst)) + pRow('SGST ' + Pricing.trimNum(x.rate / 2, 2) + '%', m(x.sgst));
+    });
+    if (r.dayList.length > 1) {
+      h += '<div class="r-hr"></div><table class="r-items"><thead><tr><th class="l">Date</th><th>Taxable</th><th>' + lbl + '</th></tr></thead><tbody>';
+      r.dayList.forEach(function (x) { if (x.bills) h += '<tr><td class="l">' + esc(dayName(x.day)) + '</td><td>' + m(x.taxable) + '</td><td>' + m(x.tax) + '</td></tr>'; });
+      h += '</tbody></table>';
+    }
+    Receipt.printHtml(h + '</div>', App.settings.paperWidth || '80');
+  }
+
+  function printDaily() {
+    var r = data, m = function (v) { return esc(App.money(v)); };
+    var h = printHead('DAILY SALES');
+    r.dayList.forEach(function (x) {
+      h += '<div><b>' + esc(dayName(x.day)) + '</b></div>' + pRow('Bills' + (x.first === null ? '' : ' (' + x.first + ' - ' + x.last + ')'), x.bills + (x.cancelled ? ' +' + x.cancelled + ' cancelled' : ''));
+      ['cash', 'upi', 'card', 'due'].forEach(function (k) { if (x[k]) h += pRow(k === 'due' ? 'CREDIT' : k.toUpperCase(), m(x[k])); });
+      h += pRow('<b>Total</b>', '<b>' + m(x.sales) + '</b>') + '<div class="r-hr"></div>';
+    });
+    h += pRow('TOTAL SALES', m(r.sales), 'r-total');
+    Receipt.printHtml(h + '</div>', App.settings.paperWidth || '80');
+  }
+
+  function exportCsv() {
+    if (!data) return;
+    var r = data, n = Pricing.round2, name = ui.tab + '_' + ui.from + '_to_' + ui.to + '.csv', rows;
+    if (ui.tab === 'items') return exportItems();
+    if (ui.tab === 'gst') {
+      rows = [['Bill / token no.', 'Date', 'Time', 'GSTIN', 'Tax rate %', 'Taxable value', 'CGST', 'SGST', 'Total tax', 'Round off', 'Invoice total', 'Edited']];
+      r.orders.slice().sort(function (a, b) { return a.createdAt - b.createdAt; }).forEach(function (o) {
+        var tx = taxSplit(o), d = new Date(o.createdAt);
+        rows.push([billNo(o), App.dateKey(d), d.toTimeString().slice(0, 5), App.settings.gstin || '', o.taxRate || 0, tx.taxable, tx.cgst, tx.sgst, tx.tax, n(o.roundOff || 0), o.total, o.edits ? 'Yes' : '']);
+      });
+      rows.push(['Total', '', '', '', '', r.taxable, r.cgst, r.sgst, r.tax, n(r.roundOff), r.sales, '']);
+      name = 'gst_' + ui.from + '_to_' + ui.to + '.csv';
+    } else if (ui.tab === 'sales') {
+      rows = [['Bill / token no.', 'Running no.', 'Date', 'Time', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Payment', 'Status', 'Edited']];
+      r.all.forEach(function (o) {
+        var d = new Date(o.createdAt);
+        rows.push([billNo(o), o.serial || '', App.dateKey(d), d.toTimeString().slice(0, 5), o.orderType || '', o.customerName || '', o.customerPhone || '', o.items.length,
+          n(o.subtotal || 0), n(o.discount || 0), n(o.tax || 0), n(o.roundOff || 0), o.total, o.payment || '', o.status || '', o.edits ? 'Yes' : '']);
+      });
+      name = 'sales_bill_wise_' + ui.from + '_to_' + ui.to + '.csv';
+    } else if (ui.tab === 'daily') {
+      rows = [['Date', 'Bills', 'Cancelled', 'First running no.', 'Last running no.', 'Cash', 'UPI', 'Card', 'Credit (due)', 'Discount', 'Tax', 'Total sales']];
+      r.dayList.forEach(function (x) {
+        rows.push([x.day, x.bills, x.cancelled, x.first === null ? '' : x.first, x.last === null ? '' : x.last, n(x.cash), n(x.upi), n(x.card), n(x.due), n(x.discount), n(x.tax), n(x.sales)]);
+      });
+      name = 'daily_sales_' + ui.from + '_to_' + ui.to + '.csv';
+    } else {
+      rows = [['Report', 'Value'], ['From', ui.from], ['To', ui.to], ['Bills', r.bills], ['Cancelled bills', r.cancelled], ['Net sales', r.sales], ['Average bill', r.avg],
+        ['Discounts', n(r.discount)], ['Tax', r.tax], ['Credit outstanding', n(r.due)], ['Expenses', n(r.expenses)], ['Profit after expenses', r.profit]];
+      Object.keys(r.pay).forEach(function (k) { if (r.pay[k].n) rows.push(['Payment ' + k + ' (' + r.pay[k].n + ' bills)', n(r.pay[k].v)]); });
+      name = 'summary_' + ui.from + '_to_' + ui.to + '.csv';
+    }
+    if (rows.length < 2) return App.toast('Nothing to export');
+    App.downloadFile(name, App.toCsv(rows), 'text/csv;charset=utf-8');
+  }
+
   App.pages.reports = { render: render, leave: function () { root = null; if (ro) { ro.disconnect(); ro = null; } } };
 })();
 
@@ -8606,9 +9120,10 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
             '<small class="field-warn" id="s-printer-hint" hidden></small></label>' +
           check('directPrint', 'Print straight to the printer, without the print dialog', 'recommended') : '') +
         check('printKot', 'Print a KOT (kitchen order ticket) when a bill is saved', 'item names and quantities, no prices') +
+        select('kotCopies', 'KOT copies for each bill', [[1, '1 KOT'], [2, '2 KOTs (kitchen and counter)'], [3, '3 KOTs']], 'Every KOT and the bill show the same token / bill number.') +
         check('autoPrint', 'Make "Save and print bill" the default action', 'Enter key saves the bill and prints the KOT and the customer bill') +
         check('printTokenBig', 'Print the bill number in large type') +
-        (desk ? '' : '<p class="muted small span-2">A web browser always shows its print dialog. Select the receipt printer in it once; the browser remembers it. Set Margins to None and turn off Headers and footers. To print without the dialog, use the Windows desktop app.</p>')) +
+        (desk ? '' : webDirectPrint())) +
 
       section('security', 'Owner PIN', 'With a PIN set, Products, Expenses, Reports, Settings and bill cancellation need the PIN. Billing and Orders stay open.',
         '<div class="span-2 btn-row">' + (App.hasPin()
@@ -8631,7 +9146,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
       el.querySelectorAll('.settings-tab').forEach(function (t) { t.classList.toggle('on', t.dataset.tab === ui.tab); });
       el.querySelectorAll('.settings-panel').forEach(function (pn) { pn.hidden = pn.dataset.panel !== ui.tab; });
     });
-    if (desk) fillPrinters();
+    if (desk) fillPrinters(); else bindWebPrint(el);
     if (window.Licence) Licence.renderSettings($('#s-lic', el));
     if (window.Combo) Combo.renderSettings($('#s-combo', el));
     el.addEventListener('change', onChange);
@@ -8646,6 +9161,94 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     });
     drawQr();
     drawData();
+  }
+
+  /** Website on Windows: a launcher that opens the billing in Chrome or Edge with silent printing. */
+  function browserName() { return /Edg\//.test(navigator.userAgent) ? 'Microsoft Edge' : 'Google Chrome'; }
+  function webDirectPrint() {
+    var win = /Windows/i.test(navigator.userAgent);
+    var b = browserName();
+    return '<div class="span-2 direct-web">' +
+      '<h3>Print without the print window</h3>' +
+      (win
+        ? '<p class="muted small">Normally ' + b + ' shows its print window for every bill. Open the billing with the direct-print launcher and the KOTs and the bill go straight to the printer when you press Save or Save and print.</p>' +
+          '<ol class="steps small">' +
+            '<li>In Windows Settings &gt; Printers, set the 80 mm receipt printer as the <b>default printer</b>.</li>' +
+            '<li>Print one test bill from the print window: choose the receipt printer, set Margins to <b>None</b> and turn off <b>Headers and footers</b>. ' + b + ' remembers this.</li>' +
+            '<li>Download the launcher and open it (if ' + b + ' asks, choose Keep). It closes ' + b + ' once, puts a <b>Billing - direct print</b> icon on the desktop and opens the billing.</li>' +
+            '<li>From now on, open the billing from that desktop icon. Your bills and items stay as they are.</li>' +
+          '</ol>' +
+          '<div class="btn-row"><button class="btn btn-primary" id="s-web-launcher">' + Icons.svg('download') + 'Download direct-print launcher</button>' +
+            '<button class="btn" id="s-web-manual">Make the icon myself</button></div>'
+        : '<p class="muted small">A web browser shows its print window for every bill. Select the receipt printer in it once; the browser remembers it. Set Margins to None and turn off Headers and footers. To print without the print window, use the billing on a Windows computer with the direct-print launcher, or the Windows desktop app.</p>') +
+      '</div>';
+  }
+
+  function appUrl() { return location.origin + location.pathname.replace(/index\.html$/, ''); }
+
+  function launcherBat() {
+    var edge = /Edg\//.test(navigator.userAgent);
+    var exe = edge ? 'msedge.exe' : 'chrome.exe', name = browserName();
+    var paths = edge
+      ? ['%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe', '%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe', '%LocalAppData%\\Microsoft\\Edge\\Application\\msedge.exe']
+      : ['%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe', '%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe', '%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe'];
+    var url = appUrl().replace(/[%"&|<>^]/g, '');
+    return [
+      '@echo off',
+      'setlocal',
+      'title Billing - direct print',
+      'set "URL=' + url + '"',
+      'set "EXE="',
+      'for %%P in (' + paths.map(function (x) { return '"' + x + '"'; }).join(' ') + ') do if not defined EXE if exist %%P set "EXE=%%~P"',
+      'if not defined EXE goto notfound',
+      'tasklist /fi "imagename eq ' + exe + '" 2>nul | find /i "' + exe + '" >nul',
+      'if errorlevel 1 goto start',
+      'echo.',
+      'echo ' + name + ' is open. It must close once so that bills print without the print window.',
+      'echo Finish any work in ' + name + ', then press a key here to close it.',
+      'pause >nul',
+      'taskkill /im ' + exe + ' /f >nul 2>&1',
+      'timeout /t 2 /nobreak >nul',
+      ':start',
+      'powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath(\'Desktop\')+\'\\Billing - direct print.lnk\'); $s.TargetPath=$env:EXE; $s.Arguments=\'--kiosk-printing --app=\'+$env:URL; $s.IconLocation=$env:EXE+\',0\'; $s.Save()"',
+      'start "" "%EXE%" --kiosk-printing --app="%URL%"',
+      'exit /b 0',
+      ':notfound',
+      'echo ' + name + ' was not found on this computer. Install it, or open the billing in it once, then run this file again.',
+      'pause',
+      ''
+    ].join('\r\n');
+  }
+
+  function bindWebPrint(el) {
+    var dl = $('#s-web-launcher', el);
+    if (dl) dl.addEventListener('click', function () {
+      App.downloadFile('Billing direct print.bat', launcherBat(), 'application/octet-stream');
+      App.toast('Launcher downloaded. Open it from the Downloads folder.');
+    });
+    var man = $('#s-web-manual', el);
+    if (man) man.addEventListener('click', function () {
+      var edge = /Edg\//.test(navigator.userAgent);
+      var exe = edge ? '"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"' : '"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"';
+      var target = exe + ' --kiosk-printing --app=' + appUrl();
+      App.modal({
+        title: 'Make the direct-print icon',
+        body: '<ol class="steps small">' +
+          '<li>Right-click the desktop, choose New &gt; Shortcut.</li>' +
+          '<li>Paste this as the location, then name it Billing - direct print:<textarea class="input mono" rows="3" readonly id="s-web-target"></textarea></li>' +
+          '<li>Close every ' + browserName() + ' window (also in the taskbar corner), then open the billing from the new icon.</li>' +
+          '</ol><p class="muted small">If ' + browserName() + ' is installed in another folder, change the path in quotes.</p>',
+        footer: '<button class="btn" data-close>Close</button><button class="btn btn-primary" id="s-web-copy">Copy</button>',
+        onOpen: function (m) {
+          var t = m.querySelector('#s-web-target');
+          t.value = target;
+          m.querySelector('#s-web-copy').addEventListener('click', function () {
+            if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(function () { App.toast('Copied'); }, function () { t.select(); });
+            else { t.select(); document.execCommand('copy'); App.toast('Copied'); }
+          });
+        }
+      });
+    });
   }
 
   function section(id, title, intro, inner) {
@@ -8694,6 +9297,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     else v = t.value;
     if (k === 'taxInclusive') v = v === 'true';
     if (k === 'rounding') v = Number(v);
+    if (k === 'kotCopies') v = Number(v);
     if (k === 'currency' && !String(v).trim()) v = '₹';
     if (k === 'shopName' && !String(v).trim()) v = 'My Shop';
     var patch = {}; patch[k] = typeof v === 'string' ? v.trim() : v;
@@ -9361,7 +9965,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
    * Saves a combined bill (order as built by Billing; the other shop's items have marked ids).
    * Resolves the part that prints the whole bill.
    */
-  C.saveBill = function (order) {
+  C.saveBill = function (order, keep) {
     var p = C.partner;
     var mainName = C.mainName(), otherName = p.name;
     var mine = [], theirs = [];
@@ -9384,7 +9988,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     // each part's amount before round-off; the bill's round-off goes to the first part only
     var tot = groups.map(function (g, i) { return round2(subs[i] - disc[i] + (order.taxInclusive ? 0 : tax[i])); });
     tot[0] = round2(tot[0] + order.total - sum(tot));
-    var shops = groups.map(function (g, i) { return { shop: g.shop, name: g.name, orderId: g.main ? order.id : App.uid(), total: tot[i] }; });
+    var shops = groups.map(function (g, i) { return { shop: g.shop, name: g.name, orderId: g.main ? order.id : (keep && keep[g.shop]) || App.uid(), total: tot[i] }; });
     var parts = groups.map(function (g, i) {
       var cash = order.payment === 'cash';
       return Object.assign({}, order, {
@@ -9441,6 +10045,47 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
     }, Promise.resolve()).then(function () {
       if (C.partner && !window.desktopApp) C.partner.lastSyncTry = 0;
     });
+  };
+
+  /** The other shop of a combined pair on this device ({ id, name, db }), or null. */
+  C.otherShop = function () {
+    if (C.partner && C.partner.db) return Promise.resolve({ id: C.partner.id, name: C.partner.name, db: C.partner.db });
+    if (!C.mainTab) return Promise.resolve(null);
+    var t = C.mainTab;
+    return DB.shops.openOther(t.id).then(function (db) { return db ? { id: t.id, name: t.name, db: db } : null; }).catch(function () { return null; });
+  };
+
+  /** Item id of the other shop as used in this screen's cart. */
+  C.mark = function (id) { return C.isOther(id) ? id : X + id; };
+
+  /**
+   * Before a saved bill is edited: removes its parts (in this shop and, for a combined bill, in
+   * the other shop) and puts their items back in stock. The edited bill is then saved again.
+   */
+  C.removeParts = function (o) {
+    var here = DB.shops.current();
+    var list = o.combo && o.combo.shops ? o.combo.shops : [{ shop: here, orderId: o.id, name: '' }];
+    return list.reduce(function (chain, part) {
+      return chain.then(function () {
+        if (part.shop === here) {
+          return DB.get('orders', part.orderId).then(function (x) {
+            if (!x) return;
+            return App.adjustStock(x.items, +1).then(function () { return DB.delete('orders', x.id); });
+          });
+        }
+        var get = C.partner && C.partner.id === part.shop ? Promise.resolve(C.partner.db) : DB.shops.openOther(part.shop);
+        return get.then(function (db) {
+          if (!db) throw new Error('The bill of ' + part.name + ' is not on this device.');
+          return db.get('orders', part.orderId).then(function (x) {
+            if (!x) return;
+            var cached = C.partner && C.partner.db === db ? Promise.resolve(C.partner.raw) : db.getAll('products');
+            return cached.then(function (prods) { return stockIn(db, prods, x.items, +1); })
+              .then(function () { return db.delete('orders', x.id); })
+              .then(function () { return Sync.markOther(db, x.day || App.dateKey(x.createdAt)); });
+          });
+        });
+      });
+    }, Promise.resolve());
   };
 
   /** One line for the bill window in Orders: what this shop's part of a combined bill is. */

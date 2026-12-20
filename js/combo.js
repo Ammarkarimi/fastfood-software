@@ -160,7 +160,7 @@
    * Saves a combined bill (order as built by Billing; the other shop's items have marked ids).
    * Resolves the part that prints the whole bill.
    */
-  C.saveBill = function (order) {
+  C.saveBill = function (order, keep) {
     var p = C.partner;
     var mainName = C.mainName(), otherName = p.name;
     var mine = [], theirs = [];
@@ -183,7 +183,7 @@
     // each part's amount before round-off; the bill's round-off goes to the first part only
     var tot = groups.map(function (g, i) { return round2(subs[i] - disc[i] + (order.taxInclusive ? 0 : tax[i])); });
     tot[0] = round2(tot[0] + order.total - sum(tot));
-    var shops = groups.map(function (g, i) { return { shop: g.shop, name: g.name, orderId: g.main ? order.id : App.uid(), total: tot[i] }; });
+    var shops = groups.map(function (g, i) { return { shop: g.shop, name: g.name, orderId: g.main ? order.id : (keep && keep[g.shop]) || App.uid(), total: tot[i] }; });
     var parts = groups.map(function (g, i) {
       var cash = order.payment === 'cash';
       return Object.assign({}, order, {
@@ -240,6 +240,47 @@
     }, Promise.resolve()).then(function () {
       if (C.partner && !window.desktopApp) C.partner.lastSyncTry = 0;
     });
+  };
+
+  /** The other shop of a combined pair on this device ({ id, name, db }), or null. */
+  C.otherShop = function () {
+    if (C.partner && C.partner.db) return Promise.resolve({ id: C.partner.id, name: C.partner.name, db: C.partner.db });
+    if (!C.mainTab) return Promise.resolve(null);
+    var t = C.mainTab;
+    return DB.shops.openOther(t.id).then(function (db) { return db ? { id: t.id, name: t.name, db: db } : null; }).catch(function () { return null; });
+  };
+
+  /** Item id of the other shop as used in this screen's cart. */
+  C.mark = function (id) { return C.isOther(id) ? id : X + id; };
+
+  /**
+   * Before a saved bill is edited: removes its parts (in this shop and, for a combined bill, in
+   * the other shop) and puts their items back in stock. The edited bill is then saved again.
+   */
+  C.removeParts = function (o) {
+    var here = DB.shops.current();
+    var list = o.combo && o.combo.shops ? o.combo.shops : [{ shop: here, orderId: o.id, name: '' }];
+    return list.reduce(function (chain, part) {
+      return chain.then(function () {
+        if (part.shop === here) {
+          return DB.get('orders', part.orderId).then(function (x) {
+            if (!x) return;
+            return App.adjustStock(x.items, +1).then(function () { return DB.delete('orders', x.id); });
+          });
+        }
+        var get = C.partner && C.partner.id === part.shop ? Promise.resolve(C.partner.db) : DB.shops.openOther(part.shop);
+        return get.then(function (db) {
+          if (!db) throw new Error('The bill of ' + part.name + ' is not on this device.');
+          return db.get('orders', part.orderId).then(function (x) {
+            if (!x) return;
+            var cached = C.partner && C.partner.db === db ? Promise.resolve(C.partner.raw) : db.getAll('products');
+            return cached.then(function (prods) { return stockIn(db, prods, x.items, +1); })
+              .then(function () { return db.delete('orders', x.id); })
+              .then(function () { return Sync.markOther(db, x.day || App.dateKey(x.createdAt)); });
+          });
+        });
+      });
+    }, Promise.resolve());
   };
 
   /** One line for the bill window in Orders: what this shop's part of a combined bill is. */

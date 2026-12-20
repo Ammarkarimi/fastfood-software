@@ -23,7 +23,8 @@
     upiName: '',
     showUpiOnReceipt: true,
     paperWidth: '80',            // '58' | '80' | 'a4'
-    billLang: 'en',              // language on bills and KOTs: 'en' | 'hi' | 'gu'
+    billLang: 'en',
+    kotCopies: 2,                // KOTs printed for each saved bill (1 to 3)              // language on bills and KOTs: 'en' | 'hi' | 'gu'
     autoPrint: false,
     printTokenBig: true,
     tokenReset: 'daily',         // 'daily' | 'never'
@@ -498,6 +499,15 @@
       c.total = (c.total || 0) + 1;
       return DB.setKV('counter', c).then(function () { return c; });
     });
+  };
+  /** A bill that could not be saved gives its number back, if no other bill took the next one. */
+  App.releaseBillNo = function (taken) {
+    return DB.getKV('counter', null).then(function (c) {
+      if (!c || c.n !== taken.n || c.total !== taken.total) return;
+      c.n -= 1;
+      c.total -= 1;
+      return DB.setKV('counter', c);
+    }).catch(function () { /* keep the error of the bill itself */ });
   };
   App.peekBillNo = function () {
     return DB.getKV('counter', { day: '', n: 0, total: 0 }).then(function (c) {

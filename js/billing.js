@@ -21,7 +21,8 @@
     return {
       items: [], discountType: 'flat', discountValue: 0,
       customerName: '', customerPhone: '', note: '',
-      orderType: App.settings.defaultOrderType || 'Takeaway', heldId: null
+      orderType: App.settings.defaultOrderType || 'Takeaway', heldId: null,
+      edit: null // a saved bill being changed (Orders > Edit bill): its number, time and payment
     };
   }
 
@@ -296,7 +297,9 @@
 
     el.innerHTML =
       '<div class="cart-head">' +
-        '<div class="cart-title"><span class="muted small">Bill No.</span> <b id="b-token">' + esc(ui.nextNo || '') + '</b>' + (cart.heldId ? ' <span class="tag">Resumed</span>' : '') + '</div>' +
+        '<div class="cart-title"><span class="muted small">Bill No.</span> <b id="b-token">' + esc(cart.edit ? editNo() : (ui.nextNo || '')) + '</b>' +
+          (cart.edit ? ' <span class="tag tag-edit">Editing</span> <button class="link small" data-cancel-edit>Cancel edit</button>' : '') +
+          (cart.heldId ? ' <span class="tag">Resumed</span>' : '') + '</div>' +
         '<select class="input input-sm" id="b-otype" aria-label="Order type">' + types.map(function (x) {
           return '<option ' + (x === cart.orderType ? 'selected' : '') + '>' + esc(x) + '</option>';
         }).join('') + '</select>' +
@@ -309,7 +312,7 @@
       '</div>' +
       '<div class="cart-actions">' +
         '<button class="btn" data-clear ' + (n ? '' : 'disabled') + ' title="Remove all items">Clear</button>' +
-        '<button class="btn" data-hold ' + (n ? '' : 'disabled') + ' title="Put this bill on hold">Hold <kbd>F4</kbd></button>' +
+        (cart.edit ? '' : '<button class="btn" data-hold ' + (n ? '' : 'disabled') + ' title="Put this bill on hold">Hold <kbd>F4</kbd></button>') +
         '<button class="btn" data-discount ' + (n ? '' : 'disabled') + ' title="Give a discount">Discount <kbd>F6</kbd></button>' +
         '<button class="btn btn-pay" data-pay ' + (n ? '' : 'disabled') + ' title="Take payment"><span>Pay</span><b>' + esc(App.money(t.total)) + '</b><kbd>F2</kbd></button>' +
       '</div>';
@@ -317,7 +320,7 @@
     App.peekBillNo().then(function (no) {
       ui.nextNo = (App.settings.billPrefix || '') + no;
       var tk = $('#b-token', root);
-      if (tk) tk.textContent = ui.nextNo;
+      if (tk && !cart.edit) tk.textContent = ui.nextNo;
     });
 
     $('#b-otype', el).addEventListener('change', function (e) { cart.orderType = e.target.value; persist(); });
@@ -342,6 +345,10 @@
       if (e.target.closest('[data-edit]') && it) { editLine(it); return; }
       if (e.target.closest('[data-clear]')) {
         App.confirm('Remove all items from this bill?', { ok: 'Clear bill', danger: true }).then(function (ok) { if (ok) clearCart(); });
+        return;
+      }
+      if (e.target.closest('[data-cancel-edit]')) {
+        App.confirm('Stop editing bill ' + editNo() + '? The bill stays as it was saved.', { ok: 'Cancel edit', title: 'Edit bill' }).then(function (ok) { if (ok) clearCart(); });
         return;
       }
       if (e.target.closest('[data-hold]')) return holdCart();
@@ -631,7 +638,7 @@
 
   // ------------------------------------------------------------------ hold / resume
   function holdCart() {
-    if (!cart.items.length) return;
+    if (!cart.items.length || cart.edit) return;
     App.prompt('Reference for this bill (table, customer name)', {
       title: 'Hold bill',
       value: cart.customerName || '',
@@ -713,7 +720,7 @@
     if (!cart.items.length) return;
     var t = totals();
     var s = App.settings;
-    var st = { method: 'cash', received: 0 };
+    var st = { method: cart.edit ? (cart.edit.status === 'due' ? 'due' : cart.edit.payment || 'cash') : 'cash', received: 0 };
     var types = App.list(s.orderTypes);
 
     App.modal({
@@ -798,12 +805,13 @@
           cart.note = $('#p-note', el).value.trim();
           $('#p-save', el).disabled = $('#p-print', el).disabled = true;
           saving = true;
+          var editing = !!cart.edit;
           saveOrder(st, t).then(function (order) {
             h.close();
-            var msg = 'Bill ' + (App.settings.billPrefix || '') + order.billNo + ' saved.';
+            var msg = 'Bill ' + (App.settings.billPrefix || '') + order.billNo + (editing ? ' updated.' : ' saved.');
             if (order.payment === 'cash' && order.change > 0) msg += ' Change: ' + App.money(order.change);
             App.toast(msg, 'ok');
-            Receipt.printSaved(order, { bill: print, kot: !!App.settings.printKot });
+            Receipt.printSaved(order, { bill: print, kot: !!App.settings.printKot, edited: editing });
           }).catch(function (e2) {
             console.error(e2);
             err.textContent = 'Could not save the bill: ' + (e2 && e2.message); err.hidden = false;
@@ -826,16 +834,18 @@
     var s = App.settings;
     var others = cart.items.some(function (it) { return window.Combo && Combo.isOther(it.productId); });
     if (others && !combo()) return Promise.reject(new Error('this bill has items of the other shop, but combined billing is off. Remove those items or turn combined billing on in Settings, Shop details.'));
-    return App.nextBillNo().then(function (counter) {
+    var ed = cart.edit;
+    var number = ed ? Promise.resolve({ n: ed.billNo, total: ed.serial }) : App.nextBillNo();
+    return number.then(function (counter) {
       var now = Date.now();
       var cash = st.method === 'cash';
       var received = cash ? (st.received > 0 ? st.received : t.total) : 0;
       var order = {
-        id: App.uid(),
+        id: ed ? ed.id : App.uid(),
         billNo: counter.n,
         serial: counter.total,
-        createdAt: now,
-        day: App.dateKey(now),
+        createdAt: ed ? ed.createdAt : now,
+        day: ed ? ed.day : App.dateKey(now),
         items: cart.items.map(function (it) {
           return { productId: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price, qty: it.qty, amount: it.amount, note: it.note || '', packs: Pricing.packsOf(it) };
         }),
@@ -851,9 +861,23 @@
         customerName: cart.customerName, customerPhone: cart.customerPhone,
         orderType: cart.orderType, note: cart.note
       };
-      var saved = others
-        ? Combo.saveBill(order)
-        : DB.put('orders', order).then(function () { return App.adjustStock(order.items, -1); }).then(function () { return order; });
+      if (ed) {
+        order.editedAt = now;
+        order.edits = (ed.edits || 0) + 1;
+        if (order.status === 'paid' && ed.status === 'paid' && ed.paidAt) order.paidAt = ed.paidAt;
+      }
+      var save = function () {
+        return others
+          ? Combo.saveBill(order, ed && ed.keep)
+          : DB.put('orders', order).then(function () { return App.adjustStock(order.items, -1); }).then(function () { return order; });
+      };
+      // an edited bill: its old parts (both shops for a combined bill) go first, with their stock
+      var saved = ed ? Combo.removeParts(ed.old).then(save) : save().catch(function (err) {
+        // not saved: give the number back so no bill number is skipped (only if no part of it was saved)
+        return DB.get('orders', order.id).catch(function () { return null; }).then(function (x) {
+          return x ? null : App.releaseBillNo(counter);
+        }).then(function () { throw err; });
+      });
       return saved.then(function (o2) {
         order = o2;
         ui.lastOrder = order;
@@ -867,6 +891,73 @@
       });
     });
   }
+
+  function editNo() { return cart.edit ? (App.settings.billPrefix || '') + cart.edit.billNo : ''; }
+
+  /**
+   * Orders > Edit bill: the saved bill comes back to this screen with its items. Saving it keeps the
+   * bill number, date and time; the KOT is printed again marked "Edited".
+   */
+  App.editBill = function (o) {
+    if (!o || o.status === 'cancelled') return Promise.resolve(false);
+    var here = DB.shops.current();
+    var full = o.combo && o.combo.full ? o.combo.full : o;
+    if (!o.combo && window.Combo && Combo.mainTab) {
+      App.toast('Bills are made and edited in the ' + Combo.mainTab.name + ' tab while combined billing is on.', 'warn');
+      return Promise.resolve(false);
+    }
+    if (o.combo) {
+      var mainHere = window.Combo && Combo.active() && o.combo.shops.every(function (x) { return x.shop === here || (Combo.partner && x.shop === Combo.partner.id); });
+      if (!mainHere) {
+        var mainPart = o.combo.shops[0] || {};
+        App.toast('This is a combined bill. Edit it in the ' + (mainPart.name || 'other shop') + ' tab, where combined bills are made.', 'warn');
+        return Promise.resolve(false);
+      }
+    }
+    return App.requirePin('Enter the owner PIN to edit a bill.').then(function (ok) {
+      if (!ok) return false;
+      if (cart.edit && cart.edit.id !== o.id) {
+        return App.confirm('Bill ' + editNo() + ' is being edited. Stop that edit and edit this bill?', { ok: 'Edit this bill', title: 'Edit bill' })
+          .then(function (yes) { return yes ? start() : false; });
+      }
+      return start();
+    });
+    function start() {
+      if (cart.items.length && !cart.edit) {
+        // the bill on the screen is kept on hold
+        var t = totals();
+        App.held.push({ id: cart.heldId || App.uid(), label: cart.customerName || 'Parked ' + App.fmtTime(Date.now()), createdAt: Date.now(), total: t.total, cart: JSON.parse(JSON.stringify(cart)) });
+        App.saveHeld();
+        App.toast('The open bill was put on hold.');
+      }
+      var otherName = o.combo ? (o.combo.shops.find(function (x) { return x.shop !== here; }) || {}).name : null;
+      cart = emptyCart();
+      cart.items = full.items.map(function (it) {
+        var line = Object.assign({}, it, { lineId: App.uid(), byAmount: false });
+        if (o.combo && otherName && it.shopName === otherName) line.productId = Combo.mark(it.productId);
+        delete line.shopName;
+        return line;
+      });
+      cart.discountType = full.discountType || 'flat';
+      cart.discountValue = full.discountValue || 0;
+      cart.customerName = full.customerName || '';
+      cart.customerPhone = full.customerPhone || '';
+      cart.note = full.note || '';
+      cart.orderType = full.orderType || cart.orderType;
+      cart.edit = {
+        id: o.combo ? o.combo.id : o.id,
+        billNo: o.billNo, serial: o.serial, createdAt: o.createdAt, day: o.day || App.dateKey(o.createdAt),
+        payment: o.payment, status: o.status, paidAt: o.paidAt, edits: o.edits || 0,
+        old: { id: o.id, combo: o.combo ? { shops: o.combo.shops } : null },
+        // each shop's part keeps its id, so the bill stays the same bill everywhere
+        keep: o.combo ? o.combo.shops.reduce(function (m, x) { m[x.shop] = x.orderId; return m; }, {}) : {}
+      };
+      persist();
+      App.go('billing');
+      if (root) changed();
+      return true;
+    }
+  };
 
   function reprintLast() {
     var p = ui.lastOrder ? Promise.resolve(ui.lastOrder)

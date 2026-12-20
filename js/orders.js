@@ -6,6 +6,10 @@
   var esc = App.esc, $ = App.$;
   var ui = { from: null, to: null, q: '', status: 'all', pay: 'all', preset: 'today' };
   var root = null, orders = [];
+  // combined billing: bills whose items are all of the other shop. They use a bill number of the
+  // same series, so they are listed here too (not counted in this shop's totals); otherwise this
+  // shop's bill numbers would look as if some were missing.
+  var others = [];
 
   function render(el) {
     root = el;
@@ -38,7 +42,9 @@
       var pr = e.target.closest('[data-preset]');
       if (pr) return preset(pr.dataset.preset);
       var row = e.target.closest('[data-oid]');
-      if (row) { var o = orders.find(function (x) { return x.id === row.dataset.oid; }); if (o) openOrder(o); }
+      if (row) { var o = orders.find(function (x) { return x.id === row.dataset.oid; }); if (o) openOrder(o); return; }
+      var xr = e.target.closest('[data-xid]');
+      if (xr) { var x = others.find(function (k) { return k.id === xr.dataset.xid; }); if (x) openOther(x); }
     });
     $('#o-from', el).addEventListener('change', function (e) { ui.preset = ''; ui.from = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.to = ui.from; load(); });
     $('#o-to', el).addEventListener('change', function (e) { ui.preset = ''; ui.to = e.target.value || App.dateKey(); if (ui.to < ui.from) ui.from = ui.to; load(); });
@@ -71,15 +77,25 @@
   function load() {
     $('#o-from', root).value = ui.from;
     $('#o-to', root).value = ui.to;
-    return DB.range('orders', 'createdAt', App.startOfDay(ui.from), App.endOfDay(ui.to)).then(function (list) {
-      orders = list.sort(function (a, b) { return b.createdAt - a.createdAt; });
-      draw();
-    });
+    var from = App.startOfDay(ui.from), to = App.endOfDay(ui.to);
+    var combo = !App.ownerMode && window.Combo && DB.shops;
+    var here = combo ? DB.shops.current() : null;
+    var other = combo ? Combo.otherShop() : Promise.resolve(null);
+    return Promise.all([DB.range('orders', 'createdAt', from, to), other]).then(function (res) {
+      orders = res[0].sort(function (a, b) { return b.createdAt - a.createdAt; });
+      var shop = res[1];
+      if (!shop) { others = []; return; }
+      return shop.db.range('orders', 'createdAt', from, to).then(function (list) {
+        others = list.filter(function (o) {
+          return o.combo && o.combo.shops && !o.combo.shops.some(function (x) { return x.shop === here; });
+        }).map(function (o) { return Object.assign({}, o, { otherShop: shop.name }); });
+      }, function () { others = []; });
+    }).then(draw);
   }
 
-  function filtered() {
+  function filtered(src) {
     var q = ui.q.trim().toLowerCase();
-    return orders.filter(function (o) {
+    return (src || orders).filter(function (o) {
       if (ui.status !== 'all' && o.status !== ui.status) return false;
       if (ui.pay !== 'all' && o.payment !== ui.pay) return false;
       if (!q) return true;
@@ -98,16 +114,28 @@
     if (!root) return;
     var list = filtered();
     var valid = list.filter(function (o) { return o.status !== 'cancelled'; });
+    var all = list.concat(filtered(others)).sort(function (a, b) { return b.createdAt - a.createdAt; });
     var sum = valid.reduce(function (a, o) { return a + o.total; }, 0);
     var due = list.filter(function (o) { return o.status === 'due'; }).reduce(function (a, o) { return a + o.total; }, 0);
     $('#o-summary', root).innerHTML =
       kpi('Bills', valid.length) + kpi('Total', App.money(sum)) + kpi('Credit outstanding', App.money(due), due > 0 ? 'warn' : '');
     var box = $('#o-list', root);
-    if (!list.length) { box.innerHTML = '<div class="empty small">No bills for the selected period.</div>'; return; }
+    if (!all.length) { box.innerHTML = '<div class="empty small">No bills for the selected period.</div>'; return; }
     box.innerHTML = '<div class="table-wrap"><table class="table orders-table"><thead><tr>' +
       '<th>Bill No.</th><th>Time</th><th>Items</th><th>Customer</th><th>Payment</th><th class="num">Total</th><th>Status</th></tr></thead><tbody>' +
-      list.map(function (o) {
+      all.map(function (o) {
         var items = o.items.map(function (i) { return i.name + ' ' + Pricing.lineQty(i); }).join(', ');
+        if (o.otherShop) {
+          return '<tr class="clickable other-part" data-xid="' + esc(o.id) + '" tabindex="0">' +
+            '<td><b>' + esc((App.settings.billPrefix || '') + o.billNo) + '</b></td>' +
+            '<td class="nowrap">' + esc(ui.from === ui.to ? App.fmtTime(o.createdAt) : App.fmtDateTime(o.createdAt)) + '</td>' +
+            '<td class="ellipsis notranslate" title="' + esc(items) + '">' + esc(items) + '</td>' +
+            '<td class="notranslate">' + esc(o.customerName || '') + '</td>' +
+            '<td>' + esc((o.payment || '').toUpperCase()) + '</td>' +
+            '<td class="num muted">-</td>' +
+            '<td><span class="badge">Only items of</span> <span class="badge notranslate">' + esc(o.otherShop) + '</span></td>' +
+          '</tr>';
+        }
         return '<tr class="clickable ' + (o.status === 'cancelled' ? 'inactive' : '') + '" data-oid="' + esc(o.id) + '" tabindex="0">' +
           '<td><b>' + esc((App.settings.billPrefix || '') + o.billNo) + '</b></td>' +
           '<td class="nowrap">' + esc(ui.from === ui.to ? App.fmtTime(o.createdAt) : App.fmtDateTime(o.createdAt)) + '</td>' +
@@ -115,7 +143,7 @@
           '<td class="notranslate">' + esc(o.customerName || '') + '</td>' +
           '<td>' + esc((o.payment || '').toUpperCase()) + '</td>' +
           '<td class="num"><b>' + esc(App.money(o.total)) + '</b></td>' +
-          '<td>' + statusBadge(o) + (o.combo ? ' <span class="badge">Combined</span>' : '') + '</td>' +
+          '<td>' + statusBadge(o) + (o.combo ? ' <span class="badge">Combined</span>' : '') + (o.edits ? ' <span class="badge warn" title="' + esc(App.fmtDateTime(o.editedAt)) + '">Edited</span>' : '') + '</td>' +
         '</tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -132,6 +160,7 @@
       footer: App.ownerMode ? '<span class="spacer"></span><button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print copy</button>' :
         (o.status !== 'cancelled' ? '<button class="btn btn-danger-ghost" data-cancel>Cancel bill</button>' : '') +
         '<span class="spacer"></span>' +
+        (o.status !== 'cancelled' ? '<button class="btn" data-edit>' + Icons.svg('edit') + 'Edit bill</button>' : '') +
         (o.status === 'due' ? '<button class="btn" data-paid>Receive payment</button>' : '') +
         '<button class="btn" data-kot>' + Icons.svg('print') + 'Print KOT</button>' +
         '<button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print bill</button>',
@@ -141,9 +170,36 @@
           if (e.target.closest('[data-kot]')) Receipt.printKot(o, { copy: 'Reprint' });
           if (e.target.closest('[data-paid]')) markPaid(o, h);
           if (e.target.closest('[data-cancel]')) cancelOrder(o, h);
+          if (e.target.closest('[data-edit]')) editOrder(o, h);
         });
       }
     });
+  }
+
+  /** A bill of the other shop (combined billing): view and print only; it is changed in that shop's tab. */
+  function openOther(o) {
+    App.modal({
+      title: 'Bill No. ' + (App.settings.billPrefix || '') + o.billNo + '  (' + App.fmtDateTime(o.createdAt) + ')',
+      size: 'md',
+      body: '<p class="notice small">All items of this bill are of ' + esc(o.otherShop) + ', so it is saved in that shop only. It is shown here because it has a bill number of the same series.</p>' +
+        '<div class="receipt-preview">' + Receipt.html(o) + '</div>',
+      footer: '<span class="spacer"></span>' +
+        (o.status !== 'cancelled' && Combo.active() ? '<button class="btn" data-edit>' + Icons.svg('edit') + 'Edit bill</button>' : '') +
+        '<button class="btn" data-kot>' + Icons.svg('print') + 'Print KOT</button>' +
+        '<button class="btn btn-primary" data-print>' + Icons.svg('print') + 'Print bill</button>',
+      onOpen: function (el, h) {
+        el.addEventListener('click', function (e) {
+          if (e.target.closest('[data-print]')) Receipt.print(o, { copy: 'Duplicate' });
+          if (e.target.closest('[data-kot]')) Receipt.printKot(o, { copy: 'Reprint' });
+          if (e.target.closest('[data-edit]')) editOrder(o, h);
+        });
+      }
+    });
+  }
+
+  function editOrder(o, h) {
+    if (!App.editBill) return;
+    App.editBill(o).then(function (ok) { if (ok) h.close(); });
   }
 
   function markPaid(o, h) {
@@ -217,11 +273,11 @@
   function exportCsv() {
     var list = filtered();
     if (!list.length) { App.toast('No bills to export'); return; }
-    var rows = [['Date', 'Time', 'Token', 'Serial', 'Status', 'Payment', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Note']];
+    var rows = [['Date', 'Time', 'Bill / token no.', 'Running no.', 'Status', 'Payment', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Note', 'Edited']];
     list.slice().reverse().forEach(function (o) {
       rows.push([o.day || App.dateKey(o.createdAt), App.fmtTime(o.createdAt), o.billNo, o.serial || '', o.status, o.payment, o.orderType, o.customerName, o.customerPhone,
         o.items.map(function (i) { return i.name + ' ' + Pricing.lineQty(i) + ' = ' + i.amount; }).join('; '),
-        o.subtotal, o.discount, o.tax, o.roundOff, o.total, o.note]);
+        o.subtotal, o.discount, o.tax, o.roundOff, o.total, o.note, o.edits ? 'edited ' + App.fmtDateTime(o.editedAt) : '']);
     });
     App.downloadFile('bills_' + ui.from + '_to_' + ui.to + '.csv', App.toCsv(rows), 'text/csv;charset=utf-8');
   }
