@@ -5,9 +5,10 @@
  * background as a whole and used from the next start; the page switches to it when it is safe
  * (see App.watchUpdates in app.js).
  */
-var CACHE = 'ffpos-v27';
+var CACHE = 'ffpos-v28';
+// './' is the landing page on the website (the app itself when run from the source folder); './app' is the app
 var FILES = [
-  './', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './css/style.css',
+  './', './app', './css/home.css', './js/home.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './css/style.css',
   './js/vendor/qrcode.js', './js/icons.js', './js/pricing.js', './js/backup-check.js', './js/boot.js', './js/db.js', './js/sample-data.js', './js/photo-library.js', './js/lang-text.js', './js/i18n.js', './js/app.js', './js/licence.js',
   './js/receipt.js', './js/billing.js', './js/products.js', './js/orders.js', './js/expenses.js',
   './js/reports.js', './js/settings.js', './js/sync.js', './js/combo.js'
@@ -67,12 +68,12 @@ self.addEventListener('fetch', function (e) {
   var req = e.request;
   var url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.indexOf('/api/') === 0) return;
-  var path = url.pathname;
-  // the app itself (also /?x and /#page): the saved page
-  var isApp = req.mode === 'navigate' && (path === '/' || path === '/index.html');
+  var path = url.pathname, nav = req.mode === 'navigate';
+  // the app (/app) and the landing page (/), also with ?x and #page: the saved pages
+  var page = !nav ? null : (path === '/app' || path === '/app.html') ? './app' : (path === '/' || path === '/index.html') ? './' : null;
   e.respondWith(
     caches.open(CACHE).then(function (c) {
-      return c.match(isApp ? './index.html' : req, { ignoreSearch: true });
+      return c.match(page || req, { ignoreSearch: true });
     }).then(function (saved) {
       return saved || networkWithTimeout(req);
     })

@@ -12,6 +12,9 @@ const items = ['index.html', 'admin.html', 'owner.html', 'manifest.webmanifest',
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out);
 for (const item of items) fs.cpSync(path.join(root, item), path.join(out, item), { recursive: true });
+// the website: landing page at / (home.html), the billing app at /app (index.html, see vercel.json)
+fs.renameSync(path.join(out, 'index.html'), path.join(out, 'app.html'));
+fs.copyFileSync(path.join(root, 'home.html'), path.join(out, 'index.html'));
 
 let count = 0;
 (function walk(dir) {

@@ -8,7 +8,10 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const root = __dirname;
+// SITE=www serves the built website (node build-web.js) as Vercel does: landing page at /, app at /app.
+// Without it the source folder is served, with the app at / and at /app, and the landing page at /home.
+const SITE = process.env.SITE === 'www';
+const root = SITE ? path.join(__dirname, 'www') : __dirname;
 const port = Number(process.env.PORT) || 8080;
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -19,10 +22,12 @@ const api = require('./server/handlers');
 // same security headers as the hosted version (vercel.json), so local testing shows CSP problems
 const HEADERS = {};
 const REDIRECTS = {};
+const REWRITES = SITE ? {} : { '/app': '/index.html', '/home': '/home.html' };
 try {
   const cfg = require('./vercel.json');
   (cfg.headers || []).filter((h) => h.source === '/(.*)').forEach((h) => h.headers.forEach((x) => { HEADERS[x.key] = x.value; }));
   (cfg.redirects || []).forEach((r) => { REDIRECTS[r.source] = r.destination; });
+  if (SITE) (cfg.rewrites || []).forEach((r) => { REWRITES[r.source] = r.destination; });
 } catch (e) { /* optional */ }
 
 http.createServer((req, res) => {
@@ -37,6 +42,7 @@ http.createServer((req, res) => {
   if (Object.prototype.hasOwnProperty.call(REDIRECTS, p)) { res.writeHead(302, { Location: REDIRECTS[p] }); return res.end(); }
   if (p === '/admin') p = '/admin.html';
   if (p === '/owner') p = '/owner.html';
+  if (Object.prototype.hasOwnProperty.call(REWRITES, p)) p = REWRITES[p];
   if (p === '/') p = '/index.html';
   const file = path.normalize(path.join(root, p));
   if (!file.startsWith(root + path.sep) || file.includes(`${path.sep}.`)) { res.writeHead(403); return res.end('Forbidden'); }

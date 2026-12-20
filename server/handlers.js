@@ -87,6 +87,17 @@ const CORS = {
 /** POST /api/licence  { code, deviceId, platform, shopName }  - called by the shop's app */
 async function licence(req, res) {
   if (req.method === 'OPTIONS') { res.statusCode = 204; Object.entries(CORS).forEach(([k, v]) => res.setHeader(k, v)); return res.end(); }
+  // GET: the seller's contact (name and phone from the admin panel), shown on the landing page
+  if (req.method === 'GET') {
+    try {
+      const data = await readCached();
+      const v = (data.settings && data.settings.vendor) || {};
+      return send(res, 200, { ok: true, vendor: { name: v.name || '', phone: v.phone || '' } }, CORS);
+    } catch (e) {
+      console.error(e);
+      return send(res, 500, { ok: false, error: 'Server error' }, CORS);
+    }
+  }
   if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'POST only' }, CORS);
   const body = await readBody(req);
   if (!body) return send(res, 400, { ok: false, error: 'Bad request' }, CORS);

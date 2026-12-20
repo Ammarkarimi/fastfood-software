@@ -507,6 +507,7 @@
     ['{#n} bills, {#c} cancelled (not counted). Total {m}.', '{n} बिल, {c} रद्द (गिने नहीं)। कुल {m}।', '{n} બિલ, {c} રદ (ગણ્યા નથી). કુલ {m}.'],
     ['{#n} bill, {#c} cancelled (not counted). Total {m}.', '{n} बिल, {c} रद्द (गिने नहीं)। कुल {m}।', '{n} બિલ, {c} રદ (ગણ્યા નથી). કુલ {m}.'],
     ['Date and time', 'तारीख और समय', 'તારીખ અને સમય'],
+    ['About FastFood POS', 'FastFood POS के बारे में', 'FastFood POS વિશે'],
     ['Full report', 'पूरी रिपोर्ट', 'પૂરો રિપોર્ટ'],
     ['Full report, {d}', 'पूरी रिपोर्ट, {d}', 'પૂરો રિપોર્ટ, {d}'],
     ['{#n} bills, {#c} cancelled, {#e} edited. Total sales {m} (cancelled bills not counted). Each edited bill shows what it was before the change.', '{n} बिल, {c} रद्द, {e} बदले गए। कुल बिक्री {m} (रद्द बिल गिने नहीं)। हर बदले गए बिल के नीचे लिखा है कि बदलने से पहले वह क्या था।', '{n} બિલ, {c} રદ, {e} બદલાયેલાં. કુલ વેચાણ {m} (રદ બિલ ગણ્યા નથી). દરેક બદલાયેલા બિલ નીચે લખ્યું છે કે બદલતાં પહેલાં તે શું હતું.'],

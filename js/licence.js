@@ -16,11 +16,14 @@
 
   var L = { state: null, GATED: GATED, GRACE_DAYS: GRACE_DAYS };
 
-  function save() { return DB.setKV('licence', L.state); }
+  function save() { mark(); return DB.setKV('licence', L.state); }
+  // this device is set up for billing: the landing page (/) opens the app directly (js/home.js)
+  function mark() { try { if (L.state && L.state.code) localStorage.setItem('ffpos:setup', '1'); } catch (e) { /* storage blocked */ } }
 
   L.load = function () {
     return DB.getKV('licence', null).then(function (s) {
       L.state = s || {};
+      mark();
       if (!L.state.deviceId) { L.state.deviceId = App.uid() + App.uid(); return save(); }
     });
   };
@@ -203,6 +206,7 @@
           '<p class="field-error" id="lic-err" hidden></p>' +
           '<p class="muted small">An internet connection is needed for activation. After that the app also works offline.</p>' +
           L.downloadHtml() +
+          (!window.desktopApp && /^https?:$/.test(location.protocol) && /\/app$/.test(location.pathname) ? '<p class="small lic-home"><a href="./?home">About FastFood POS</a></p>' : '') +
         '</div></div>';
       el.querySelector('#lic-lang').addEventListener('change', function (e) { I18N.set(e.target.value); });
       var form = el.querySelector('#lic-form');

@@ -45,7 +45,12 @@ test('licence API: rejects bad bodies, survives garbage, answers unknown codes',
   assert.equal((await call(h.licence, 'POST', '[1,2]')).status, 400);
   assert.equal((await call(h.licence, 'POST', 'x'.repeat(20000))).status, 400);
   assert.equal((await call(h.licence, 'POST', 'not json')).status, 400);
-  assert.equal((await call(h.licence, 'GET')).status, 405);
+  // GET gives only the seller's contact for the landing page, nothing about shops
+  const g = await call(h.licence, 'GET');
+  assert.equal(g.status, 200);
+  assert.deepEqual(Object.keys(g.body).sort(), ['ok', 'vendor']);
+  assert.deepEqual(Object.keys(g.body.vendor).sort(), ['name', 'phone']);
+  assert.equal((await call(h.licence, 'PUT', '{}')).status, 405);
   const r = await call(h.licence, 'POST', JSON.stringify({ code: 'FFP-AAAA-AAAA' }));
   assert.equal(r.status, 200); assert.equal(r.body.status, 'invalid');
   assert.equal(r.headers['Access-Control-Allow-Origin'], '*');

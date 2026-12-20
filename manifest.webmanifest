@@ -2,7 +2,7 @@
   "name": "FastFood POS",
   "short_name": "FastFood POS",
   "description": "Billing software for fast food and farsan shops. Sell by kg, 100 g or per piece.",
-  "start_url": "./index.html#billing",
+  "start_url": "./app#billing",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
