@@ -39,6 +39,7 @@ http.createServer((req, res) => {
   if (p === '/api/sync') return api.sync(req, res);
   if (p === '/api/owner') return api.owner(req, res);
   if (p === '/api/menu') return api.menu(req, res);
+  if (p === '/api/contact') return api.contact(req, res);
   if (Object.prototype.hasOwnProperty.call(REDIRECTS, p)) { res.writeHead(302, { Location: REDIRECTS[p] }); return res.end(); }
   if (p === '/admin') p = '/admin.html';
   if (p === '/owner') p = '/owner.html';

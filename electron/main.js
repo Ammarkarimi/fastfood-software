@@ -12,7 +12,7 @@ const isAppUrl = (u) => String(u || '').split('#')[0] === APP_URL;
 // Only these kinds of links may be handed to Windows (WhatsApp / call buttons, web pages).
 const openOutside = (u) => { if (/^(https:|http:|tel:|mailto:)/i.test(String(u || ''))) shell.openExternal(u); };
 
-const APP_NAME = 'FastFood POS';
+const APP_NAME = 'Yumtrix';
 let win = null;
 
 if (!app.requestSingleInstanceLock()) {

@@ -1,4 +1,4 @@
-# FastFood POS
+# Yumtrix
 
 Billing software for fast food and farsan shops (khaman, dhokla, fafda, jalebi, samosa, vada pav, tea and so on).
 

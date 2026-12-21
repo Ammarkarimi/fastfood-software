@@ -50,12 +50,12 @@
     var d = digits(p);
     if (d.length === 10) d = '91' + d;
     if (d.length === 11 && d[0] === '0') d = '91' + d.slice(1);
-    return d.length >= 11 ? 'https://wa.me/' + d + '?text=' + encodeURIComponent('Hello, I would like a demo of FastFood POS.') : '';
+    return d.length >= 11 ? 'https://wa.me/' + d + '?text=' + encodeURIComponent('Hello, I would like a demo of Yumtrix.') : '';
   }
   function fill(v) {
     var phone = (v && v.phone) || '', name = (v && v.name) || '';
     var each = function (sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); };
-    each('[data-contact-name]', function (el) { el.textContent = name || 'FastFood POS'; });
+    each('[data-contact-name]', function (el) { el.textContent = name || 'Yumtrix'; });
     each('[data-contact-phone]', function (el) { el.textContent = phone; });
     each('[data-call]', function (el) { if (phone) { el.href = 'tel:' + digits(phone); el.hidden = false; } else el.hidden = true; });
     var wa = whatsapp(phone);
@@ -79,5 +79,65 @@
     });
     if (nav) nav.addEventListener('click', function (e) { if (e.target.closest('a')) nav.classList.remove('open'); });
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
+  // ---------------------------------------------------------------- animation on scroll
+  document.documentElement.classList.add('js');
+  function reveal() {
+    var els = document.querySelectorAll('[data-reveal]');
+    if (!('IntersectionObserver' in window)) { Array.prototype.forEach.call(els, function (el) { el.classList.add('in'); }); return; }
+    var io = new IntersectionObserver(function (list) {
+      list.forEach(function (x) { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); } });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+    Array.prototype.forEach.call(els, function (el) {
+      // cards in a row come in one after another
+      var sibs = el.parentNode ? Array.prototype.filter.call(el.parentNode.children, function (c) { return c.hasAttribute('data-reveal'); }) : [];
+      var i = sibs.indexOf(el);
+      if (i > 0) el.style.transitionDelay = Math.min(i % 3, 2) * 0.09 + 's';
+      io.observe(el);
+    });
+    var top = document.getElementById('top');
+    var onScroll = function () { if (top) top.classList.toggle('scrolled', window.scrollY > 8); };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  }
+
+  // ---------------------------------------------------------------- contact form
+  function form() {
+    var f = document.getElementById('contact-form'), msg = document.getElementById('form-msg');
+    if (!f || !window.fetch) return;
+    f.addEventListener('input', function (e) { if (e.target.getAttribute('aria-invalid') === 'true') e.target.removeAttribute('aria-invalid'); });
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var data = {};
+      Array.prototype.forEach.call(f.elements, function (el) { if (el.name) data[el.name] = el.value.trim(); });
+      var badName = !data.name, badPhone = digits(data.phone).length < 10;
+      f.elements.name.setAttribute('aria-invalid', badName ? 'true' : 'false');
+      f.elements.phone.setAttribute('aria-invalid', badPhone ? 'true' : 'false');
+      if (badName || badPhone) {
+        msg.className = 'form-msg err';
+        msg.textContent = 'Please enter your name and a 10-digit mobile number.';
+        (badName ? f.elements.name : f.elements.phone).focus();
+        return;
+      }
+      var btn = f.querySelector('button[type=submit]');
+      btn.disabled = true;
+      msg.className = 'form-msg';
+      msg.textContent = 'Sending...';
+      fetch('api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || !j.ok) throw new Error(j.error || 'Could not send.'); }); })
+        .then(function () {
+          f.reset();
+          Array.prototype.forEach.call(f.querySelectorAll('[aria-invalid]'), function (el) { el.removeAttribute('aria-invalid'); });
+          msg.className = 'form-msg ok';
+          msg.textContent = 'Thank you. We will call you back soon.';
+        })
+        .catch(function (err) {
+          msg.className = 'form-msg err';
+          msg.textContent = err.message + ' You can also call or WhatsApp us.';
+        })
+        .then(function () { btn.disabled = false; });
+    });
+  }
+
+  function start() { ready(); reveal(); form(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

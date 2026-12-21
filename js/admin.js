@@ -89,7 +89,7 @@
   function waLink(s) {
     var digits = String(s.phone || '').replace(/\D/g, '');
     if (digits.length === 10) digits = '91' + digits;
-    var msg = 'FastFood POS licence for ' + s.shopName + '\n' +
+    var msg = 'Yumtrix licence for ' + s.shopName + '\n' +
       'Open: ' + APP_URL + '\n' +
       (s.desktop ? 'Windows desktop app: ' + DESKTOP_URL + '\n' : '') +
       'Licence code: ' + s.code + '\n' +
@@ -140,11 +140,14 @@
         }).join('') + '</div>' +
       '</div>' +
       '<div id="a-list"></div>' +
+      '<div id="a-leads"></div>' +
       '<div class="page-head owners-head"><div><h1>Owners with more than one shop</h1><p class="muted small">One login to see all their shops at ' + esc(OWNER_URL) + '. Only shops of owners with the dashboard turned on send data to the server.</p></div>' +
         '<div class="head-actions"><button class="btn" id="a-new-owner">' + Icons.svg('plus') + 'New owner</button></div></div>' +
       '<div id="a-owners"></div>';
     drawList();
     drawOwners();
+    drawLeads();
+    if (!st.leadsLoaded) { st.leadsLoaded = true; loadLeads(); }
     $('#a-new-owner').addEventListener('click', function () { editOwner(null); });
     $('#a-new').addEventListener('click', function () { editShop(null); });
     $('#a-q').addEventListener('input', function (e) { st.q = e.target.value; drawList(); });
@@ -229,10 +232,64 @@
       '<p class="muted small table-note">With the dashboard on, the owner\'s shops send their bills, expenses and items to the server about every ' + ((st.data.settings || {}).syncMinutes || 60) + ' minutes (change it in Your details). The owner sees reports of each shop and can change items and rates; the shops get the changes when online.</p>';
   }
 
+  // ------------------------------------------------------------------ enquiries (landing page contact form)
+  var LEAD_STATUS = [['new', 'New'], ['called', 'Called'], ['customer', 'Customer'], ['closed', 'Not interested']];
+  function loadLeads(action, payload) {
+    return api(action || 'leads', payload).then(function (j) { st.leads = j.leads || []; drawLeads(); })
+      .catch(function (e) { if (e.status === 401) return logout('Session ended. Log in again.'); App.toast(e.message, 'warn'); });
+  }
+  function waTo(phone, text) {
+    var d = String(phone || '').replace(/\D/g, '');
+    if (d.length === 10) d = '91' + d;
+    return 'https://wa.me/' + d + (text ? '?text=' + encodeURIComponent(text) : '');
+  }
+  function drawLeads() {
+    var box = $('#a-leads');
+    if (!box) return;
+    var list = st.leads || [];
+    var fresh = list.filter(function (l) { return l.status === 'new'; }).length;
+    box.innerHTML = '<div class="page-head leads-head"><div><h1>Enquiries' + (fresh ? ' <span class="badge warn">' + fresh + ' new</span>' : '') + '</h1>' +
+      '<p class="muted small">Sent from the contact form on the website. Create a licence when a shop wants to start.</p></div>' +
+      '<div class="head-actions"><button class="btn" data-l="reload">' + Icons.svg('reprint') + 'Refresh</button></div></div>' +
+      (!list.length ? '<div class="empty-box muted">No enquiries yet.</div>' :
+      '<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Name</th><th>Shop</th><th>Message</th><th>Status</th><th></th></tr></thead><tbody>' +
+      list.map(function (l) {
+        return '<tr data-lead="' + esc(l.id) + '">' +
+          '<td class="nowrap">' + esc(App.fmtDateTime(Date.parse(l.at))) + '</td>' +
+          '<td><b>' + esc(l.name) + '</b><br><span class="mono small">' + esc(l.phone) + '</span></td>' +
+          '<td>' + esc(l.shop || '-') + (l.city ? '<br><span class="muted small">' + esc(l.city) + '</span>' : '') + (l.devices ? '<br><span class="muted small">' + esc(l.devices) + '</span>' : '') + '</td>' +
+          '<td class="lead-msg">' + esc(l.message || '') + '</td>' +
+          '<td><select class="input input-sm" data-l="status">' + LEAD_STATUS.map(function (x) { return '<option value="' + x[0] + '"' + (l.status === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></td>' +
+          '<td class="row-actions nowrap"><a class="btn btn-sm" href="tel:' + esc(String(l.phone).replace(/[^\d+]/g, '')) + '">Call</a> ' +
+            '<a class="btn btn-sm" target="_blank" rel="noopener" href="' + esc(waTo(l.phone, 'Hello ' + l.name + ', thank you for your interest in Yumtrix billing software.')) + '">WhatsApp</a> ' +
+            '<button class="btn btn-sm btn-primary" data-l="create">Create licence</button> ' +
+            '<button class="icon-btn" data-l="del" title="Delete">' + Icons.svg('trash') + '</button></td></tr>';
+      }).join('') + '</tbody></table></div>');
+  }
+  function leadClick(e) {
+    var b = e.target.closest('[data-l]');
+    if (!b || b.tagName === 'SELECT') return false;
+    if (b.dataset.l === 'reload') { loadLeads(); return true; }
+    var tr = b.closest('tr[data-lead]'), l = tr && (st.leads || []).find(function (x) { return x.id === tr.dataset.lead; });
+    if (!l) return true;
+    if (b.dataset.l === 'create') {
+      editShop(null, { shopName: l.shop || l.name, phone: l.phone, notes: [l.name, l.city, l.message].filter(Boolean).join(', ').slice(0, 300) });
+      if (l.status === 'new' || l.status === 'called') loadLeads('lead-status', { id: l.id, status: 'customer' });
+    } else if (b.dataset.l === 'del') {
+      App.confirm('Delete the enquiry from ' + l.name + '?', { ok: 'Delete', danger: true }).then(function (ok) { if (ok) loadLeads('lead-delete', { id: l.id }); });
+    }
+    return true;
+  }
+  document.addEventListener('change', function (e) {
+    var sel = e.target.closest && e.target.closest('select[data-l="status"]');
+    var tr = sel && sel.closest('tr[data-lead]');
+    if (tr) loadLeads('lead-status', { id: tr.dataset.lead, status: sel.value });
+  });
+
   function ownerWa(o, password) {
     var digits = String(o.phone || '').replace(/\D/g, '');
     if (digits.length === 10) digits = '91' + digits;
-    var msg = 'FastFood POS owner dashboard\n' +
+    var msg = 'Yumtrix owner dashboard\n' +
       'Open: ' + OWNER_URL + '\n' +
       'Mobile number: ' + o.phone + '\n' +
       (password ? 'Password: ' + password + '\n' : '') +
@@ -322,6 +379,7 @@
 
   function onClick(e) {
     if (ownerClick(e)) return;
+    if (leadClick(e)) return;
     var b = e.target.closest('[data-a]');
     if (!b) return;
     var a = b.dataset.a;
@@ -480,10 +538,10 @@
   }
 
   // ------------------------------------------------------------------ dialogs
-  function editShop(s) {
+  function editShop(s, prefill) {
     var isNew = !s;
     var today = st.data.today;
-    var d = s || { shopName: '', phone: '', notes: '', paidUntil: plusMonths(today, 1), desktop: false };
+    var d = s || Object.assign({ shopName: '', phone: '', notes: '', paidUntil: plusMonths(today, 1), desktop: false }, prefill || {});
     App.modal({
       title: isNew ? 'New shop' : 'Edit ' + d.shopName,
       size: 'md',

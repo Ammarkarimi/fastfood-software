@@ -158,6 +158,7 @@ async function admin(req, res) {
   if (!body) return send(res, 400, { ok: false, error: 'Bad request' });
   try {
     if (/^menu-/.test(String(body.action))) return send(res, 200, Object.assign({ ok: true }, await adminMenu(body)));
+    if (/^leads?(-|$)/.test(String(body.action))) return send(res, 200, Object.assign({ ok: true }, await adminLeads(body)));
     const result = await update((data) => core.admin(data, body.action, body));
     cache = null;
     send(res, 200, Object.assign({ ok: true }, result));
@@ -166,6 +167,64 @@ async function admin(req, res) {
     console.error(e);
     send(res, 500, { ok: false, error: 'Server error' });
   }
+}
+
+// ---------------------------------------------------------------- enquiries (landing page contact form)
+const LEADS_FILE = 'sync/LEADS/list.json';
+const MAX_LEADS = 500;
+const leadHits = new Map();
+
+/** Changes the enquiry list with fn(list) -> list, retrying if it changed in between. */
+async function changeLeads(fn) {
+  const files = getFiles();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const cur = await files.read(LEADS_FILE, attempt >= 1);
+    const list = fn(cur && Array.isArray(cur.data.leads) ? cur.data.leads : []).slice(0, MAX_LEADS);
+    try { await files.write(LEADS_FILE, { leads: list }, cur ? cur.etag : undefined); return list; } catch (e) { if (!(e instanceof Conflict)) throw e; }
+  }
+  throw new Error('Could not save, please try again.');
+}
+
+/** POST /api/contact  { name, phone, shop, city, devices, message }  from the landing page */
+async function contact(req, res) {
+  if (req.method === 'OPTIONS') { res.statusCode = 204; return res.end(); }
+  if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'POST only' });
+  const body = await readBody(req, 8 * 1024);
+  if (!body) return send(res, 400, { ok: false, error: 'Bad request' });
+  if (body.website) return send(res, 200, { ok: true }); // hidden field: filled only by bots
+  const ip = clientIp(req), now = Date.now();
+  if (leadHits.size > 5000) leadHits.clear();
+  const hits = (leadHits.get(ip) || []).filter((t) => now - t < 3600e3);
+  if (hits.length >= 5) return send(res, 429, { ok: false, error: 'Too many messages. Please call or WhatsApp us instead.' });
+  const lead = {
+    id: crypto.randomBytes(6).toString('hex'), at: new Date(now).toISOString(), status: 'new',
+    name: core.text(body.name, 80), phone: core.text(body.phone, 20), shop: core.text(body.shop, 80),
+    city: core.text(body.city, 60), devices: core.text(body.devices, 40), message: core.text(body.message, 1000)
+  };
+  if (!lead.name || String(lead.phone).replace(/\D/g, '').length < 10) return send(res, 400, { ok: false, error: 'Please enter your name and a 10-digit mobile number.' });
+  try {
+    await changeLeads((list) => [lead].concat(list));
+    hits.push(now); leadHits.set(ip, hits);
+    send(res, 200, { ok: true });
+  } catch (e) {
+    console.error(e);
+    send(res, 500, { ok: false, error: 'Server error' });
+  }
+}
+
+/** Admin panel: leads (list), lead-status { id, status }, lead-delete { id }. */
+async function adminLeads(body) {
+  const id = String(body.id || '');
+  if (body.action === 'leads') {
+    const cur = await getFiles().read(LEADS_FILE);
+    return { leads: cur && Array.isArray(cur.data.leads) ? cur.data.leads : [] };
+  }
+  if (body.action === 'lead-status') {
+    const status = ['new', 'called', 'customer', 'closed'].includes(body.status) ? body.status : 'new';
+    return { leads: await changeLeads((list) => list.map((l) => (l.id === id ? Object.assign({}, l, { status }) : l))) };
+  }
+  if (body.action === 'lead-delete') return { leads: await changeLeads((list) => list.filter((l) => l.id !== id)) };
+  throw new core.InputError('Unknown action');
 }
 
 /** Admin panel: the menu of a shop. menu-get -> { products }, menu-set / menu-clear -> shop list. */
@@ -473,4 +532,4 @@ async function owner(req, res) {
   }
 }
 
-module.exports = { licence, admin, sync, owner, menu };
+module.exports = { licence, admin, sync, owner, menu, contact };

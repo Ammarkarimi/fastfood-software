@@ -535,7 +535,7 @@
     else document.documentElement.removeAttribute('data-theme');
   }
   function updateBrand() {
-    var name = App.settings.shopName || 'FastFood POS';
+    var name = App.settings.shopName || 'Yumtrix';
     var n = App.$('#brand-name');
     if (n) n.textContent = name;
     var mark = App.$('#brand-mark');
@@ -543,7 +543,7 @@
       var words = name.replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean);
       mark.textContent = ((words[0] || 'F')[0] + (words[1] ? words[1][0] : (words[0] || 'FF')[1] || '')).toUpperCase();
     }
-    document.title = name + ' - FastFood POS';
+    document.title = name + ' - Yumtrix';
     if (DB.shops) { DB.shops.setName(App.settings.shopName); updateShopBtn(); }
   }
 

@@ -200,14 +200,14 @@
       el.innerHTML =
         '<div class="lock-wrap"><div class="card lock-card">' +
           '<div class="lang-pick">' + I18N.selectHtml('lic-lang') + '</div>' +
-          '<h1>Activate FastFood POS</h1>' +
+          '<h1>Activate Yumtrix</h1>' +
           '<p>Enter the licence code you received to start billing.</p>' +
           '<form id="lic-form" class="lic-form"><input class="input input-lg lic-input" name="code" placeholder="FFP-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" required>' +
           '<button class="btn btn-primary btn-lg">Activate</button></form>' +
           '<p class="field-error" id="lic-err" hidden></p>' +
           '<p class="muted small">An internet connection is needed for activation. After that the app also works offline.</p>' +
           L.downloadHtml() +
-          (!window.desktopApp && /^https?:$/.test(location.protocol) && /\/app$/.test(location.pathname) ? '<p class="small lic-home"><a href="./?home">About FastFood POS</a></p>' : '') +
+          (!window.desktopApp && /^https?:$/.test(location.protocol) && /\/app$/.test(location.pathname) ? '<p class="small lic-home"><a href="./?home">About Yumtrix</a></p>' : '') +
         '</div></div>';
       el.querySelector('#lic-lang').addEventListener('change', function (e) { I18N.set(e.target.value); });
       var form = el.querySelector('#lic-form');

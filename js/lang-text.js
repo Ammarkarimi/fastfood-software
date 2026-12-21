@@ -507,7 +507,7 @@
     ['{#n} bills, {#c} cancelled (not counted). Total {m}.', '{n} बिल, {c} रद्द (गिने नहीं)। कुल {m}।', '{n} બિલ, {c} રદ (ગણ્યા નથી). કુલ {m}.'],
     ['{#n} bill, {#c} cancelled (not counted). Total {m}.', '{n} बिल, {c} रद्द (गिने नहीं)। कुल {m}।', '{n} બિલ, {c} રદ (ગણ્યા નથી). કુલ {m}.'],
     ['Date and time', 'तारीख और समय', 'તારીખ અને સમય'],
-    ['About FastFood POS', 'FastFood POS के बारे में', 'FastFood POS વિશે'],
+    ['About Yumtrix', 'Yumtrix के बारे में', 'Yumtrix વિશે'],
     ['Full report', 'पूरी रिपोर्ट', 'પૂરો રિપોર્ટ'],
     ['Full report, {d}', 'पूरी रिपोर्ट, {d}', 'પૂરો રિપોર્ટ, {d}'],
     ['{#n} bills, {#c} cancelled, {#e} edited. Total sales {m} (cancelled bills not counted). Each edited bill shows what it was before the change.', '{n} बिल, {c} रद्द, {e} बदले गए। कुल बिक्री {m} (रद्द बिल गिने नहीं)। हर बदले गए बिल के नीचे लिखा है कि बदलने से पहले वह क्या था।', '{n} બિલ, {c} રદ, {e} બદલાયેલાં. કુલ વેચાણ {m} (રદ બિલ ગણ્યા નથી). દરેક બદલાયેલા બિલ નીચે લખ્યું છે કે બદલતાં પહેલાં તે શું હતું.'],
@@ -747,7 +747,7 @@
     ['localStorage (limited)', 'localStorage (सीमित)', 'localStorage (મર્યાદિત)'],
     ['Backup created', 'बैकअप बन गया', 'બેકઅપ બન્યો'],
     ['The selected file is not a backup file.', 'चुनी गई फ़ाइल बैकअप फ़ाइल नहीं है।', 'પસંદ કરેલી ફાઇલ બેકઅપ ફાઇલ નથી.'],
-    ['The selected file is not a FastFood POS backup.', 'चुनी गई फ़ाइल FastFood POS का बैकअप नहीं है।', 'પસંદ કરેલી ફાઇલ FastFood POSનો બેકઅપ નથી.'],
+    ['The selected file is not a Yumtrix backup.', 'चुनी गई फ़ाइल Yumtrix का बैकअप नहीं है।', 'પસંદ કરેલી ફાઇલ Yumtrixનો બેકઅપ નથી.'],
     ['Restore', 'वापस लाएँ', 'પાછું લાવો'],
     ['Backup restored', 'बैकअप वापस आ गया', 'બેકઅપ પાછો આવ્યો'],
     ['Restore failed: {e}', 'बैकअप वापस नहीं आ सका: {e}', 'બેકઅપ પાછો આવી શક્યો નહીં: {e}'],
@@ -759,7 +759,7 @@
     ['this file', 'इस फ़ाइल', 'આ ફાઇલ'],
 
     // ------------------------------------------------------------ licence
-    ['Activate FastFood POS', 'FastFood POS चालू करें', 'FastFood POS ચાલુ કરો'],
+    ['Activate Yumtrix', 'Yumtrix चालू करें', 'Yumtrix ચાલુ કરો'],
     ['Enter the licence code you received to start billing.', 'बिलिंग शुरू करने के लिए मिला हुआ लाइसेंस कोड लिखें।', 'બિલિંગ શરૂ કરવા મળેલો લાઇસન્સ કોડ લખો.'],
     ['Activate', 'चालू करें', 'ચાલુ કરો'],
     ['An internet connection is needed for activation. After that the app also works offline.', 'चालू करने के लिए इंटरनेट चाहिए। उसके बाद ऐप बिना इंटरनेट भी चलता है।', 'ચાલુ કરવા ઇન્ટરનેટ જોઈએ. પછી એપ ઇન્ટરનેટ વગર પણ ચાલે છે.'],

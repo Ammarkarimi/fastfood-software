@@ -363,7 +363,7 @@
     reader.onload = function () {
       var dump;
       try { dump = JSON.parse(reader.result); } catch (err) { App.toast('The selected file is not a backup file.', 'warn'); return; }
-      if (!dump || dump.app !== 'fastfood-pos' || !dump.data) { App.toast('The selected file is not a FastFood POS backup.', 'warn'); return; }
+      if (!dump || dump.app !== 'fastfood-pos' || !dump.data) { App.toast('The selected file is not a Yumtrix backup.', 'warn'); return; }
       var d = BackupCheck.clean(dump.data, App.DEFAULT_SETTINGS);
       var when = new Date(dump.exportedAt);
       App.confirm('Replace all current data with the backup from ' + (isNaN(when) ? 'this file' : when.toLocaleString()) +

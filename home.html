@@ -2,29 +2,26 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>FastFood POS: billing software for fast food and farsan shops</title>
-  <meta name="description" content="Billing software for khaman, farsan, sweet and snack shops. Sell by kg, by 100 g or per piece, print KOT and bill on a thermal printer, see daily and GST reports. Works without internet, in English, Hindi and Gujarati.">
-  <meta name="theme-color" content="#1f2a36">
-  <meta property="og:title" content="FastFood POS">
-  <meta property="og:description" content="Billing software for fast food and farsan shops. Sell by kg, by 100 g or per piece. Works without internet.">
-  <meta property="og:image" content="img/site/billing.jpg">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yumtrix - Billing software for fast food and farsan shops</title>
+  <meta name="description" content="Yumtrix is quick billing software for fast food, farsan, sweet and snack shops. Sell by kg, by 100 g or per piece, print KOT and bills, see daily reports. Works offline on Windows, Android tablets and iPad.">
+  <meta name="theme-color" content="#1e1b2e">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="css/home.css">
   <script src="js/home.js"></script>
 </head>
 <body>
-  <header class="site-head">
-    <div class="wrap head-row">
-      <a class="logo" href="./?home" aria-label="FastFood POS home"><span class="logo-mark" aria-hidden="true">FF</span><span>FastFood POS</span></a>
-      <button class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="site-nav" aria-label="Menu">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-      </button>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top" id="top">
+    <div class="wrap top-row">
+      <a class="logo" href="./?home" aria-label="Yumtrix home"><img src="icons/icon.svg" width="34" height="34" alt=""><span>Yumtrix</span></a>
+      <button class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="site-nav">Menu</button>
       <nav class="site-nav" id="site-nav" aria-label="Main">
         <a href="#features">Features</a>
+        <a href="#how">How it works</a>
         <a href="#devices">Devices</a>
-        <a href="#start">Getting started</a>
+        <a href="#faq">Questions</a>
         <a href="#contact">Contact</a>
         <a class="btn btn-ghost" href="owner">Owner login</a>
         <a class="btn btn-primary" href="app">Shop login</a>
@@ -32,184 +29,173 @@
     </div>
   </header>
 
-  <main>
+  <main id="main">
     <section class="hero">
+      <div class="glow g1" aria-hidden="true"></div><div class="glow g2" aria-hidden="true"></div>
       <div class="wrap hero-grid">
         <div class="hero-text">
-          <p class="eyebrow">For khaman, farsan, sweet and snack shops</p>
-          <h1>Quick billing at the counter, by kg, by 100&nbsp;g or per piece.</h1>
-          <p class="lead">Tap the item, enter the grams or the rupees the customer asks for, and print the KOT and the bill on your thermal printer. Sales, GST and item reports are ready at the end of the day, and billing keeps working when the internet is down.</p>
-          <div class="cta-row">
-            <a class="btn btn-primary btn-lg" data-call hidden href="#contact">Call for a demo</a>
-            <a class="btn btn-wa btn-lg" data-wa hidden href="#contact" rel="noopener" target="_blank">WhatsApp</a>
-            <a class="btn btn-primary btn-lg" data-if-no-phone href="#contact">Ask for a demo</a>
+          <p class="eyebrow rise">For fast food, farsan, sweet and snack shops</p>
+          <h1 class="rise d1">Bill faster at the counter. <span class="hl">By kg, by 100 g or per piece.</span></h1>
+          <p class="lead rise d2">Yumtrix weighs it out for you: type grams or the amount the customer wants, print the KOT and the bill in one tap, and see the day's sales whenever you like. It keeps working when the internet does not.</p>
+          <div class="cta rise d3">
+            <a class="btn btn-primary btn-lg" href="#contact">Book a free demo</a>
+            <a class="btn btn-ghost btn-lg" href="app">Shop login</a>
           </div>
-          <p class="small muted">Already using FastFood POS? <a href="app">Shop login</a> &middot; <a href="owner">Owner login</a></p>
+          <ul class="ticks rise d4">
+            <li>Works offline</li><li>English, Hindi, Gujarati</li><li>58 mm and 80 mm printers</li>
+          </ul>
         </div>
-        <figure class="hero-shot">
-          <div class="frame"><img src="img/site/billing.jpg" width="1280" height="800" alt="Billing screen with item photos by category and the bill on the right"></div>
-        </figure>
+        <div class="hero-art rise d2" aria-hidden="true">
+          <div class="frame tilt"><img src="img/site/billing.jpg" width="1280" height="800" alt=""></div>
+          <div class="float-card receipt">
+            <b>Bill 128</b>
+            <div class="r-line"><span>Khaman 250 g</span><span>60.00</span></div>
+            <div class="r-line"><span>Fafda 300 g</span><span>120.00</span></div>
+            <div class="r-line"><span>Samosa x 2</span><span>24.00</span></div>
+            <div class="r-total"><span>Total</span><span>204.00</span></div>
+          </div>
+          <div class="float-card toast"><span class="dot"></span>Bill 128 saved, 2 KOTs printed</div>
+          <div class="float-card chip-card">UPI QR on the bill</div>
+        </div>
       </div>
     </section>
 
-    <section class="facts" aria-label="At a glance">
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker-track">
+        <span>Khaman</span><span>Farsan</span><span>Sweets</span><span>Chaat</span><span>Dosa</span><span>Sandwich</span><span>Juice</span><span>Namkeen</span><span>Bakery</span><span>Tea stall</span><span>Fast food</span><span>Thali</span>
+        <span>Khaman</span><span>Farsan</span><span>Sweets</span><span>Chaat</span><span>Dosa</span><span>Sandwich</span><span>Juice</span><span>Namkeen</span><span>Bakery</span><span>Tea stall</span><span>Fast food</span><span>Thali</span>
+      </div>
+    </div>
+
+    <section class="facts">
       <div class="wrap facts-row">
-        <div><b>Works offline</b><span>Bills are saved on your computer or tablet</span></div>
-        <div><b>3 languages</b><span>English, Hindi and Gujarati, on screen and on the bill</span></div>
-        <div><b>58 mm and 80 mm</b><span>Thermal receipt printers, and A4</span></div>
-        <div><b>Windows, Android, iPad</b><span>Desktop app or in the browser</span></div>
+        <div data-reveal><b>3</b><span>languages on screen and on the bill</span></div>
+        <div data-reveal><b>1 tap</b><span>to save, print the KOT and the bill</span></div>
+        <div data-reveal><b>2</b><span>shops billed together on one screen</span></div>
+        <div data-reveal><b>0</b><span>internet needed for billing</span></div>
       </div>
     </section>
 
     <section class="section" id="features">
       <div class="wrap">
-        <h2>Made for a busy counter</h2>
-        <p class="section-lead">Everything a farsan or fast food shop does in a day, without extra steps.</p>
+        <div class="sec-head" data-reveal>
+          <p class="eyebrow">Features</p>
+          <h2>Everything the counter needs, nothing it does not</h2>
+          <p class="sub">Made with shop owners who sell by weight. Big buttons, few steps, and screens your staff learn in a day.</p>
+        </div>
         <div class="features">
-          <article class="feature">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M7 20h10M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/></svg>
-            <h3>Sell by weight or by piece</h3>
-            <p>Rates per kg, 500 g, 250 g, 100 g, per piece, plate or glass. Enter 350 g, or "50 rupees of khaman", and the amount or weight is worked out.</p>
-          </article>
-          <article class="feature">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="1.5"/><path d="M7 14h10v7H7z"/></svg>
-            <h3>KOT and bill in one tap</h3>
-            <p>Save and print sends two KOT copies to the kitchen and the bill to the customer, all with the same token number. On Windows it prints straight away, without a print window.</p>
-          </article>
-          <article class="feature">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16"/><path d="M7 16v-5M12 16V6M17 16v-8"/></svg>
-            <h3>Reports for the owner</h3>
-            <p>Daily sales, item-wise quantities, bill-wise sales, GST with CGST and SGST, and a full report of every bill. Print on the receipt printer or open in Excel.</p>
-          </article>
-          <article class="feature">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>
-            <h3>Change a bill after the KOT</h3>
-            <p>Customer wants one item less? Edit the saved bill, keep its number and reprint the KOT. The full report keeps what the bill was before the change.</p>
-          </article>
-          <article class="feature">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
-            <h3>Owner PIN</h3>
-            <p>Staff can bill and reprint. Reports, prices, settings, editing and cancelling bills need the owner PIN.</p>
-          </article>
-          <article class="feature">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></svg>
-            <h3>Two shops, one counter</h3>
-            <p>Two shops side by side can bill items of both on one bill. Each shop keeps its own sales, stock and reports.</p>
-          </article>
-          <article class="feature">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></svg>
-            <h3>Sales on your phone</h3>
-            <p>The owner dashboard shows today's sales, bills and top items of every shop, from anywhere.</p>
-          </article>
-          <article class="feature">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>
-            <h3>Cash, UPI and credit</h3>
-            <p>Change to return for cash, a UPI QR code on the bill, and credit bills that are paid later.</p>
-          </article>
-          <article class="feature">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
-            <h3>Bills safe if a tablet breaks</h3>
-            <p>Bills are saved on the shop's own computer or tablet, with a copy kept in the cloud. On a new device, enter the same licence code and everything comes back.</p>
-          </article>
+          <article class="feature" data-reveal><div class="ic">kg</div><h3>Weight and amount billing</h3><p>Rates per kg, per 100 g or per piece. Type 250 g or "Rs 50 worth" and the quantity is worked out for you.</p></article>
+          <article class="feature" data-reveal><div class="ic">KOT</div><h3>KOT and bill in one tap</h3><p>Two KOTs for kitchen and counter, then the customer bill, printed straight to the receipt printer with no print window.</p></article>
+          <article class="feature" data-reveal><div class="ic">%</div><h3>GST and reports</h3><p>Summary, GST, item-wise, bill-wise and daily sales. Full report keeps every edit and cancellation.</p></article>
+          <article class="feature" data-reveal><div class="ic">UPI</div><h3>Cash, UPI and credit</h3><p>Change to return for cash, a UPI QR code with the amount, and credit bills paid later.</p></article>
+          <article class="feature" data-reveal><div class="ic">2</div><h3>Two shops, one counter</h3><p>Bill both shops together on one screen. Each shop keeps its own orders, stock and reports.</p></article>
+          <article class="feature" data-reveal><div class="ic">PIN</div><h3>Owner PIN</h3><p>Staff bill and reprint. Reports, rates, settings and bill changes ask for the owner's PIN.</p></article>
+          <article class="feature" data-reveal><div class="ic">अ</div><h3>Hindi and Gujarati</h3><p>Screens in English, Hindi or Gujarati, chosen per device. Bills and KOTs can print in any of the three.</p></article>
+          <article class="feature" data-reveal><div class="ic">&#9729;</div><h3>Bills safe if a tablet breaks</h3><p>A copy of bills, items and settings is kept in the cloud. On a new device, enter the same licence code and everything comes back.</p></article>
+          <article class="feature" data-reveal><div class="ic">&#9734;</div><h3>Owner dashboard</h3><p>See today's sales of every shop on your phone, and change items and rates from home.</p></article>
         </div>
       </div>
     </section>
 
     <section class="section alt">
-      <div class="wrap">
-        <div class="show">
-          <figure class="frame"><img src="img/site/reports.jpg" width="1280" height="800" loading="lazy" alt="Reports screen with sales, bills, average bill and payment modes"></figure>
-          <div>
-            <h2>Know your day before you close</h2>
-            <p>Net sales, number of bills, cash, UPI and card, the best-selling items, and sales hour by hour. Print the day-end summary on the receipt printer, or download it for your accountant.</p>
-          </div>
-        </div>
-        <div class="show rev">
-          <figure class="frame"><img src="img/site/orders.jpg" width="1280" height="800" loading="lazy" alt="Orders screen listing the day's bills with payment mode and status"></figure>
-          <div>
-            <h2>Every bill, findable</h2>
-            <p>Search by bill number, customer or item. Reprint a bill or KOT, take payment for a credit bill, edit or cancel with the owner PIN. Bill numbers run in order with no gaps.</p>
-          </div>
-        </div>
-        <div class="show">
-          <figure class="frame"><img src="img/site/gujarati.jpg" width="1280" height="800" loading="lazy" alt="Billing screen in Gujarati"></figure>
-          <div>
-            <h2>In your language</h2>
-            <p>Use the screens in English, Hindi or Gujarati, and choose the language printed on the bill and KOT. Item names stay as you type them.</p>
-          </div>
-        </div>
+      <div class="wrap shot" data-reveal>
+        <div class="shot-text"><p class="eyebrow">Reports</p><h2>Know your day at a glance</h2><p>Sales, payments, GST and the best-selling items, by day or by month. Print or download for your accountant.</p></div>
+        <div class="frame"><img loading="lazy" src="img/site/reports.jpg" width="1280" height="800" alt="Reports screen with sales summary and payment split"></div>
+      </div>
+      <div class="wrap shot rev" data-reveal>
+        <div class="shot-text"><p class="eyebrow">Orders</p><h2>Find, reprint or edit any bill</h2><p>Customer changed the order after the KOT went out? Edit the bill; the KOT and bill print again marked Edited.</p></div>
+        <div class="frame"><img loading="lazy" src="img/site/orders.jpg" width="1280" height="800" alt="Orders screen with the list of bills"></div>
+      </div>
+      <div class="wrap shot" data-reveal>
+        <div class="shot-text"><p class="eyebrow">Your language</p><h2>Gujarati and Hindi screens</h2><p>The cashier can use Gujarati while the owner reads reports in English on another device.</p></div>
+        <div class="frame"><img loading="lazy" src="img/site/gujarati.jpg" width="1280" height="800" alt="Billing screen in Gujarati"></div>
       </div>
     </section>
 
-    <section class="section" id="devices">
+    <section class="section" id="how">
       <div class="wrap">
-        <h2>Runs on what you already have</h2>
-        <div class="devices">
-          <div class="device">
-            <h3>Windows computer or laptop</h3>
-            <p>Install the desktop app. Prints directly to the receipt printer and works fully offline.</p>
-            <a class="btn btn-ghost" href="download/windows">Download for Windows</a>
-          </div>
-          <div class="device">
-            <h3>Android tablet or phone</h3>
-            <p>Open this website in Chrome, log in with your licence code and choose Install app. It then opens like an app, also without internet.</p>
-            <a class="btn btn-ghost" href="app">Shop login</a>
-          </div>
-          <div class="device">
-            <h3>iPad</h3>
-            <p>Open this website in Safari, log in, then Share and Add to Home Screen.</p>
-            <a class="btn btn-ghost" href="app">Shop login</a>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section alt" id="start">
-      <div class="wrap">
-        <h2>Getting started</h2>
+        <div class="sec-head" data-reveal><p class="eyebrow">How it works</p><h2>Billing in one day</h2></div>
         <ol class="steps">
-          <li><b>Call or WhatsApp us.</b> We show you the software on a call or at your shop.</li>
-          <li><b>We set up your menu.</b> Send your menu card; we enter the items with rates and photos and give you a licence code.</li>
-          <li><b>Start billing.</b> Enter the licence code on your computer or tablet, connect the printer, and the counter is ready.</li>
+          <li data-reveal><span>1</span><h3>Tell us about your shop</h3><p>Send the form below or call us. We show you a demo on your phone or computer.</p></li>
+          <li data-reveal><span>2</span><h3>We set up your menu</h3><p>Send your rate list. We add your items with photos and give you a licence code.</p></li>
+          <li data-reveal><span>3</span><h3>Start billing</h3><p>Open Yumtrix, enter the code and connect the printer. Your staff are billing the same day.</p></li>
         </ol>
+      </div>
+    </section>
+
+    <section class="section alt" id="devices">
+      <div class="wrap">
+        <div class="sec-head" data-reveal><p class="eyebrow">Devices</p><h2>Use what you already have</h2></div>
+        <div class="devices">
+          <div class="device" data-reveal><h3>Windows computer</h3><p>Desktop app that prints straight to the receipt printer. Works fully offline.</p></div>
+          <div class="device" data-reveal><h3>Android tablet or phone</h3><p>Open in Chrome and add to the home screen. Opens instantly, even with weak signal.</p></div>
+          <div class="device" data-reveal><h3>iPad</h3><p>Open in Safari and add to the home screen. Prints to AirPrint printers.</p></div>
+        </div>
       </div>
     </section>
 
     <section class="section" id="faq">
       <div class="wrap narrow">
-        <h2>Questions</h2>
-        <details><summary>Does it work without internet?</summary><p>Yes. Billing, printing and reports work offline. The internet is needed once to activate the licence, and for a short licence check at least once a week. The owner dashboard updates when the shop is online.</p></details>
-        <details><summary>Where are my bills saved?</summary><p>On the shop's computer or tablet, so billing is fast and works without internet. A copy of the bills, items and settings is also kept in the cloud and updated a few minutes after each change when the shop is online. If the computer or tablet breaks or is replaced, enter the same licence code on the new one and restore everything. A backup file can also be downloaded from Settings at any time.</p></details>
-        <details><summary>Which printer do I need?</summary><p>Any 58 mm or 80 mm thermal receipt printer that works with Windows. Android tablets need the printer maker's print app. iPads print only to AirPrint printers.</p></details>
-        <details><summary>Can I change items and rates myself?</summary><p>Yes, in Products. Add items, change rates, set photos and categories. Changes need the owner PIN if one is set.</p></details>
-        <details><summary>Can staff see my sales?</summary><p>Not if you set an owner PIN. Staff can make bills and reprint them; reports, settings and bill changes ask for the PIN.</p></details>
+        <div class="sec-head" data-reveal><p class="eyebrow">Questions</p><h2>Asked by shop owners</h2></div>
+        <details data-reveal><summary>Does it work without internet?</summary><p>Yes. Billing, printing and reports work offline. Internet is needed to activate the licence and for a short check at least once a week. The cloud copy and the owner dashboard update when the shop is online.</p></details>
+        <details data-reveal><summary>Where are my bills saved?</summary><p>On the shop's computer or tablet, so billing is fast. A copy of bills, items and settings is also kept in the cloud. If a device breaks or is replaced, enter the same licence code on the new one and restore everything.</p></details>
+        <details data-reveal><summary>Which printer do I need?</summary><p>Any 58 mm or 80 mm thermal receipt printer that works with Windows. Android tablets need the printer maker's print app; iPads print to AirPrint printers.</p></details>
+        <details data-reveal><summary>Can I change items and rates myself?</summary><p>Yes. Add items, change rates, photos and categories any time. With an owner PIN, only you can.</p></details>
+        <details data-reveal><summary>I have two shops. Can I bill both?</summary><p>Yes. Each shop has its own licence and data. Two shops at one counter can be billed together on one screen, and the owner dashboard shows all your shops.</p></details>
+        <details data-reveal><summary>How do I pay?</summary><p>A monthly or yearly licence per shop. Ask us for the price for your shop and devices.</p></details>
       </div>
     </section>
 
     <section class="section contact" id="contact">
-      <div class="wrap contact-box">
-        <div>
-          <h2>See it on your own menu</h2>
-          <p data-if-phone hidden>Talk to <b data-contact-name>FastFood POS</b> for a demo and the price for your shop.</p>
-          <p data-if-no-phone>Ask the person who shared this page with you for a demo and the price for your shop.</p>
-          <p class="phone" data-if-phone hidden data-contact-phone></p>
+      <div class="wrap contact-grid">
+        <div class="contact-info" data-reveal>
+          <p class="eyebrow">Contact</p>
+          <h2>Book a free demo</h2>
+          <p>Tell us about your shop and we will call you back, usually the same day.</p>
+          <div class="contact-card" data-if-phone hidden>
+            <span class="muted">Call or WhatsApp</span>
+            <b data-contact-name>Yumtrix</b>
+            <span class="phone" data-contact-phone></span>
+            <div class="cta">
+              <a class="btn btn-primary" data-call hidden>Call</a>
+              <a class="btn btn-ghost" data-wa target="_blank" rel="noopener" hidden>WhatsApp</a>
+            </div>
+          </div>
+          <p class="muted" data-if-no-phone>Send the form and we will get back to you.</p>
+          <ul class="ticks"><li>Free demo and menu set-up</li><li>Help on call and WhatsApp</li><li>Your data stays yours</li></ul>
         </div>
-        <div class="cta-row">
-          <a class="btn btn-light btn-lg" data-call hidden href="#contact">Call</a>
-          <a class="btn btn-wa btn-lg" data-wa hidden href="#contact" rel="noopener" target="_blank">WhatsApp</a>
-        </div>
+        <form class="contact-form" id="contact-form" data-reveal novalidate>
+          <div class="f-row">
+            <label>Your name<input name="name" autocomplete="name" required maxlength="80"></label>
+            <label>Mobile number<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="10-digit number"></label>
+          </div>
+          <div class="f-row">
+            <label>Shop name<input name="shop" maxlength="80" autocomplete="organization"></label>
+            <label>City<input name="city" maxlength="60" autocomplete="address-level2"></label>
+          </div>
+          <label>Billing on
+            <select name="devices">
+              <option value="">Not sure yet</option>
+              <option>Windows computer</option>
+              <option>Android tablet or phone</option>
+              <option>iPad</option>
+              <option>More than one device</option>
+            </select>
+          </label>
+          <label>Message<textarea name="message" rows="4" maxlength="1000" placeholder="What do you sell? How many shops?"></textarea></label>
+          <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+          <button class="btn btn-primary btn-lg" type="submit">Send</button>
+          <p class="form-msg" id="form-msg" role="status" aria-live="polite"></p>
+        </form>
       </div>
     </section>
   </main>
 
-  <footer class="site-foot">
+  <footer class="foot">
     <div class="wrap foot-row">
-      <span>&copy; <span id="year">2026</span> FastFood POS</span>
-      <nav aria-label="Footer">
-        <a href="app">Shop login</a>
-        <a href="owner">Owner login</a>
-        <a href="download/windows">Download for Windows</a>
-      </nav>
+      <a class="logo" href="#top"><img src="icons/icon.svg" width="28" height="28" alt=""><span>Yumtrix</span></a>
+      <nav aria-label="Footer"><a href="#features">Features</a><a href="#faq">Questions</a><a href="#contact">Contact</a><a href="app">Shop login</a><a href="owner">Owner login</a></nav>
+      <p class="muted">&copy; <span id="year"></span> Yumtrix. Billing software for food shops.</p>
     </div>
   </footer>
 </body>

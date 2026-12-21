@@ -2,33 +2,33 @@
 
 :root {
   color-scheme: light;
-  --bg: #e9edf1;
+  --bg: #efedea;
   --panel: #ffffff;
   --panel-2: #f5f7f9;
   --panel-3: #eceff3;
-  --line: #d5dbe2;
+  --line: #dcd7d1;
   --line-strong: #bcc5cf;
   --text: #1b2430;
   --muted: #5d6977;
-  --sidebar: #1f2a36;
-  --sidebar-2: #2a3846;
-  --sidebar-text: #c3cdd8;
-  --sidebar-muted: #8494a5;
-  --primary: #1f5fae;
-  --primary-hover: #1a5296;
+  --sidebar: #1e1b2e;
+  --sidebar-2: #2a2640;
+  --sidebar-text: #cfcbe0;
+  --sidebar-muted: #8f89a8;
+  --primary: #c2410c;
+  --primary-hover: #9a3412;
   --primary-ink: #ffffff;
-  --primary-soft: #e6eef9;
+  --primary-soft: #ffedd5;
   --pay: #1d7a45;
   --pay-hover: #18693b;
-  --chart: #2f6fbf;
-  --chart-track: #e3ebf5;
+  --chart: #ea580c;
+  --chart-track: #fde4d2;
   --good: #1d7a45;
   --good-soft: #e3f3e9;
   --warn: #9a5b00;
   --warn-soft: #fdf1dc;
   --bad: #b3261e;
   --bad-soft: #fbe5e3;
-  --focus: rgba(31, 95, 174, .35);
+  --focus: rgba(194, 65, 12, .35);
   --shadow: 0 1px 2px rgba(16, 24, 40, .06);
   --shadow-pop: 0 10px 30px rgba(16, 24, 40, .18), 0 2px 6px rgba(16, 24, 40, .08);
   --r: 4px;
@@ -49,24 +49,24 @@
     --line-strong: #46515e;
     --text: #e3e8ee;
     --muted: #97a3b0;
-    --sidebar: #11161b;
-    --sidebar-2: #1d252e;
+    --sidebar: #15131f;
+    --sidebar-2: #221f31;
     --sidebar-text: #c3cdd8;
-    --sidebar-muted: #7d8b9a;
-    --primary: #2d6cc0;
-    --primary-hover: #3a7bd0;
-    --primary-soft: #1c2d43;
+    --sidebar-muted: #8a84a3;
+    --primary: #d9480f;
+    --primary-hover: #ea580c;
+    --primary-soft: #3a2216;
     --pay: #23824b;
     --pay-hover: #2a9156;
-    --chart: #4a86d4;
-    --chart-track: #253345;
+    --chart: #f97316;
+    --chart-track: #3a2a22;
     --good: #5bbd84;
     --good-soft: #1a3324;
     --warn: #e6a344;
     --warn-soft: #36290f;
     --bad: #f07a72;
     --bad-soft: #3b1d1b;
-    --focus: rgba(74, 134, 212, .45);
+    --focus: rgba(249, 115, 22, .45);
     --shadow: 0 1px 2px rgba(0, 0, 0, .3);
     --shadow-pop: 0 10px 30px rgba(0, 0, 0, .55);
   }
@@ -81,24 +81,24 @@
   --line-strong: #46515e;
   --text: #e3e8ee;
   --muted: #97a3b0;
-  --sidebar: #11161b;
-  --sidebar-2: #1d252e;
+  --sidebar: #15131f;
+  --sidebar-2: #221f31;
   --sidebar-text: #c3cdd8;
-  --sidebar-muted: #7d8b9a;
-  --primary: #2d6cc0;
-  --primary-hover: #3a7bd0;
-  --primary-soft: #1c2d43;
+  --sidebar-muted: #8a84a3;
+  --primary: #d9480f;
+  --primary-hover: #ea580c;
+  --primary-soft: #3a2216;
   --pay: #23824b;
   --pay-hover: #2a9156;
-  --chart: #4a86d4;
-  --chart-track: #253345;
+  --chart: #f97316;
+  --chart-track: #3a2a22;
   --good: #5bbd84;
   --good-soft: #1a3324;
   --warn: #e6a344;
   --warn-soft: #36290f;
   --bad: #f07a72;
   --bad-soft: #3b1d1b;
-  --focus: rgba(74, 134, 212, .45);
+  --focus: rgba(249, 115, 22, .45);
   --shadow: 0 1px 2px rgba(0, 0, 0, .3);
   --shadow-pop: 0 10px 30px rgba(0, 0, 0, .55);
 }
@@ -886,3 +886,8 @@ body.admin { overflow: hidden; }
 .full-table tr.full-note td { padding-top: 0; font-size: 13px; color: var(--muted); border-top: 0; }
 .full-table tr.full-note td div + div { margin-top: 2px; }
 .full-table tr.full-note b { color: var(--text, inherit); font-weight: 600; }
+
+/* Yumtrix logo (admin) and enquiries */
+.brand-logo { width: 32px; height: 32px; flex: none; border-radius: 8px; display: block; }
+.lead-msg { max-width: 340px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.empty-box { padding: 18px; border: 1px dashed var(--line-strong); border-radius: var(--r-lg); text-align: center; background: var(--panel); }
