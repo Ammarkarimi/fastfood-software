@@ -92,7 +92,7 @@ async function licence(req, res) {
     try {
       const data = await readCached();
       const v = (data.settings && data.settings.vendor) || {};
-      return send(res, 200, { ok: true, vendor: { name: v.name || '', phone: v.phone || '' } }, CORS);
+      return send(res, 200, { ok: true, vendor: { name: v.name || '', phone: v.phone || '' }, turnstile: process.env.TURNSTILE_SITE_KEY || '' }, CORS);
     } catch (e) {
       console.error(e);
       return send(res, 500, { ok: false, error: 'Server error' }, CORS);
@@ -122,6 +122,55 @@ function passwordOk(given) {
   return crypto.timingSafeEqual(a, b);
 }
 
+// ---- admin login token and 2-step login (authenticator app, RFC 6238)
+function tokenKey() { return crypto.createHash('sha256').update((process.env.ADMIN_PASSWORD || '') + '|' + (process.env.ADMIN_TOTP_SECRET || '')).digest(); }
+function adminToken() {
+  const exp = String(Date.now() + 12 * 3600e3);
+  return exp + '.' + crypto.createHmac('sha256', tokenKey()).update(exp).digest('hex');
+}
+function adminTokenOk(t) {
+  const m = /^(\d{13})\.([0-9a-f]{64})$/.exec(String(t || ''));
+  if (!m || !process.env.ADMIN_PASSWORD || Number(m[1]) < Date.now()) return false;
+  const want = crypto.createHmac('sha256', tokenKey()).update(m[1]).digest();
+  return crypto.timingSafeEqual(want, Buffer.from(m[2], 'hex'));
+}
+function base32(s) {
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const ch of String(s).toUpperCase().replace(/[\s=-]/g, '')) { const v = A.indexOf(ch); if (v >= 0) bits += v.toString(2).padStart(5, '0'); }
+  const out = [];
+  for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2));
+  return Buffer.from(out);
+}
+function totpAt(key, step) {
+  const b = Buffer.alloc(8);
+  b.writeBigUInt64BE(BigInt(step));
+  const h = crypto.createHmac('sha1', key).update(b).digest();
+  const o = h[19] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
+}
+function totpOk(code) {
+  const secret = process.env.ADMIN_TOTP_SECRET;
+  if (!secret) return true;
+  const c = String(code || '').replace(/\s/g, ''), key = base32(secret), now = Math.floor(Date.now() / 30000);
+  return /^\d{6}$/.test(c) && [-1, 0, 1].some((d) => totpAt(key, now + d) === c);
+}
+
+/** Cloudflare Turnstile on the contact form, when its keys are set on the server. */
+async function humanOk(token, ip) {
+  const secret = process.env.TURNSTILE_SECRET_KEY;
+  if (!secret) return true;
+  if (!token || typeof token !== 'string' || token.length > 2048) return false;
+  try {
+    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ secret, response: token, remoteip: ip }).toString()
+    });
+    const j = await r.json();
+    return !!(j && j.success);
+  } catch (e) { console.error(e); return false; }
+}
+
 // Wrong admin passwords: after 10 within 15 minutes from one address, refuse for 15 minutes.
 const FAIL_LIMIT = 10, FAIL_WINDOW_MS = 15 * 60 * 1000;
 const fails = new Map();
@@ -148,10 +197,14 @@ async function admin(req, res) {
   if (!process.env.ADMIN_PASSWORD) return send(res, 503, { ok: false, error: 'Admin password is not set on the server (ADMIN_PASSWORD).' });
   const ip = clientIp(req);
   if (tooManyFails(ip)) return send(res, 429, { ok: false, error: 'Too many wrong passwords. Try again in 15 minutes.' });
-  if (!passwordOk(req.headers['x-admin-password'])) {
-    recordFail(ip);
-    await new Promise((r) => setTimeout(r, 600));
-    return send(res, 401, { ok: false, error: 'Wrong password' });
+  // a login (password, and the authenticator code when 2-step login is on) gives a token for 12 hours
+  if (!adminTokenOk(req.headers['x-admin-token'])) {
+    if (!passwordOk(req.headers['x-admin-password']) || !totpOk(req.headers['x-admin-code'])) {
+      recordFail(ip);
+      await new Promise((r) => setTimeout(r, 600));
+      return send(res, 401, { ok: false, error: process.env.ADMIN_TOTP_SECRET ? 'Wrong password or code' : 'Wrong password' });
+    }
+    res.setHeader('X-Admin-Token', adminToken());
   }
   fails.delete(ip);
   const body = await readBody(req, ADMIN_MAX_BODY);
@@ -202,6 +255,7 @@ async function contact(req, res) {
     city: core.text(body.city, 60), devices: core.text(body.devices, 40), message: core.text(body.message, 1000)
   };
   if (!lead.name || String(lead.phone).replace(/\D/g, '').length < 10) return send(res, 400, { ok: false, error: 'Please enter your name and a 10-digit mobile number.' });
+  if (!(await humanOk(body.turnstile, ip))) return send(res, 400, { ok: false, error: 'Please complete the check above the Send button and try again.' });
   try {
     await changeLeads((list) => [lead].concat(list));
     hits.push(now); leadHits.set(ip, hits);

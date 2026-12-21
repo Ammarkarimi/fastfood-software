@@ -147,6 +147,9 @@ function check(data, body, now) {
   const status = statusOf(shop, today);
   let changed = false;
   const deviceId = DEVICE_ID_RE.test(String(body.deviceId || '')) ? String(body.deviceId) : '';
+  if (shop.noNewDevices && !(deviceId && own(shop.devices || {}, deviceId))) {
+    return { changed: false, result: { ok: true, status: 'device', code, shopName: shop.shopName, vendor, serverDate: today } };
+  }
   const iso = new Date(now).toISOString();
   const newDay = !shop.lastSeenAt || shop.lastSeenAt.slice(0, 10) !== iso.slice(0, 10);
   if (newDay) { shop.lastSeenAt = iso; changed = true; }
@@ -215,6 +218,8 @@ function shopFields(input, partial) {
   }
   // new shops get the desktop app only when it is ticked
   if (!partial || 'desktop' in input) out.desktop = input.desktop === true;
+  // new devices can be turned off once a shop is set up, so a leaked code cannot add one
+  if ('newDevices' in input) out.noNewDevices = input.newDevices === false;
   return out;
 }
 
@@ -287,6 +292,14 @@ function admin(data, action, p, now) {
       if (![1, 3, 6, 12].includes(months)) throw new InputError('Choose 1, 3, 6 or 12 months.');
       const base = shop.paidUntil && shop.paidUntil >= today ? shop.paidUntil : today;
       shop.paidUntil = addMonths(base, months);
+      shop.updatedAt = iso;
+      return { changed: true, result: list() };
+    }
+    case 'device-remove': {
+      const shop = getShop(data, p.code);
+      const id = String(p.deviceId || '');
+      if (!own(shop.devices || {}, id)) throw new InputError('Device not found.');
+      delete shop.devices[id];
       shop.updatedAt = iso;
       return { changed: true, result: list() };
     }

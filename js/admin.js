@@ -7,20 +7,22 @@
 (function () {
   'use strict';
   var esc = App.esc, $ = App.$, $$ = App.$$;
-  var KEY = 'ffp-admin-pw';
+  var KEY = 'ffp-admin-token'; // only a 12-hour login token is kept, never the password
   var APP_URL = location.origin + '/';
   var DESKTOP_URL = APP_URL + 'download/windows'; // redirects to the newest Windows installer (vercel.json)
   var OWNER_URL = APP_URL + 'owner';
   var st = { pw: '', data: null, q: '', filter: 'all' };
-  try { st.pw = sessionStorage.getItem(KEY) || ''; } catch (e) { /* private mode */ }
+  try { st.token = sessionStorage.getItem(KEY) || ''; sessionStorage.removeItem('ffp-admin-pw'); } catch (e) { /* private mode */ }
 
   function api(action, payload) {
     return fetch('/api/admin', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Admin-Password': st.pw },
+      headers: st.token ? { 'Content-Type': 'application/json', 'X-Admin-Token': st.token } : { 'Content-Type': 'application/json', 'X-Admin-Password': st.pw || '', 'X-Admin-Code': st.code || '' },
       body: JSON.stringify(Object.assign({ action: action }, payload || {})),
       cache: 'no-store'
     }).then(function (r) {
+      var tok = r.headers.get('X-Admin-Token');
+      if (tok) { st.token = tok; st.pw = st.code = ''; try { sessionStorage.setItem(KEY, tok); } catch (e) { /* ignore */ } }
       return r.json().catch(function () { return {}; }).then(function (j) {
         if (!r.ok || !j.ok) { var err = new Error(j.error || 'Server error (' + r.status + ')'); err.status = r.status; throw err; }
         return j;
@@ -48,6 +50,7 @@
         '<h1>Licence admin</h1>' +
         '<p class="muted">Log in to manage shop licences.</p>' +
         '<label class="field"><span>Admin password</span><input class="input input-lg" type="password" name="pw" autocomplete="current-password" autofocus required></label>' +
+        '<label class="field"><span>Authenticator code <span class="muted small">(only with 2-step login on)</span></span><input class="input input-lg" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>' +
         '<p class="field-error" id="a-err" ' + (msg ? '' : 'hidden') + '>' + esc(msg || '') + '</p>' +
         '<div class="btn-row" style="margin-top:14px"><button class="btn btn-primary">Log in</button></div>' +
       '</form></div>';
@@ -55,18 +58,17 @@
     f.elements.pw.focus();
     f.addEventListener('submit', function (e) {
       e.preventDefault();
-      st.pw = f.elements.pw.value;
+      st.token = ''; st.pw = f.elements.pw.value; st.code = f.elements.code.value.trim();
       api('list').then(function (d) {
-        try { sessionStorage.setItem(KEY, st.pw); } catch (e2) { /* ignore */ }
         st.data = d; draw();
       }).catch(function (e2) {
-        var err = $('#a-err'); err.textContent = e2.status === 401 ? 'Wrong password.' : e2.message; err.hidden = false;
+        var err = $('#a-err'); err.textContent = e2.status === 401 ? e2.message + '.' : e2.message; err.hidden = false;
       });
     });
   }
 
   function logout(msg) {
-    st.pw = ''; st.data = null;
+    st.pw = st.code = st.token = ''; st.data = null;
     try { sessionStorage.removeItem(KEY); } catch (e) { /* ignore */ }
     loginView(msg);
   }
@@ -538,6 +540,19 @@
   }
 
   // ------------------------------------------------------------------ dialogs
+  /** The devices of a shop, with Remove, and the switch for new devices. */
+  function devicesField(s) {
+    var list = Object.keys(s.devices || {}).map(function (id) { return Object.assign({ id: id }, s.devices[id]); })
+      .sort(function (a, b) { return String(b.lastSeenAt).localeCompare(String(a.lastSeenAt)); });
+    return '<div class="field span-2"><span>Devices (' + list.length + ')</span>' +
+      (list.length ? '<table class="table table-sm"><tbody>' + list.map(function (d) {
+        return '<tr><td>' + esc(d.platform || 'Device') + ' <span class="muted small mono">' + esc(d.id.slice(-6)) + '</span></td>' +
+          '<td class="muted small">Added ' + esc(String(d.firstSeenAt || '').slice(0, 10)) + ', last seen ' + esc(String(d.lastSeenAt || '').slice(0, 10)) + '</td>' +
+          '<td><button type="button" class="btn btn-sm btn-danger-ghost" data-dev="' + esc(d.id) + '">Remove</button></td></tr>';
+      }).join('') + '</tbody></table>' : '<p class="muted small">No device yet.</p>') +
+      '<label class="check"><input type="checkbox" name="newDevices"' + (s.noNewDevices ? '' : ' checked') + '> Allow new devices (turn off once the shop is set up, so a leaked code cannot add one)</label></div>';
+  }
+
   function editShop(s, prefill) {
     var isNew = !s;
     var today = st.data.today;
@@ -560,6 +575,7 @@
         '</div>' +
         '<label class="field span-2"><span>Notes</span><input class="input" name="notes" value="' + esc(d.notes || '') + '" placeholder="e.g. city, monthly fee"></label>' +
         (isNew ? '' : togetherField(s)) +
+        (isNew ? '' : devicesField(s)) +
         (isNew ? '' : '<p class="muted small span-2">Licence code: <span class="mono">' + esc(s.code) + '</span></p>') +
       '</form>',
       footer: (isNew ? '' : '<button class="btn btn-danger-ghost" id="a-bills-clear" style="margin-right:auto">Delete cloud bills</button>') +
@@ -576,6 +592,7 @@
           if (!f.reportValidity()) return;
           var p = { shopName: f.elements.shopName.value, phone: f.elements.phone.value, notes: f.elements.notes.value, paidUntil: f.elements.paidUntil.value, desktop: f.elements.desktop.checked };
           if (!isNew) p.code = s.code;
+          if (f.elements.newDevices) p.newDevices = f.elements.newDevices.checked;
           var tw = f.elements.together;
           if (tw && tw.value !== ((s.together && s.together.code) || '')) p.together = tw.value;
           $('#a-save', el).disabled = true;
@@ -587,6 +604,12 @@
         }
         $('#a-save', el).addEventListener('click', save);
         f.addEventListener('submit', save);
+        $('#a-form', el).addEventListener('click', function (e) {
+          var b = e.target.closest('[data-dev]'); if (!b) return;
+          App.confirm('Remove this device from ' + s.shopName + '? It stops working with this licence. With new devices allowed, it can be added again by entering the code.', { title: 'Remove device', ok: 'Remove', danger: true }).then(function (ok) {
+            if (ok) run('device-remove', { code: s.code, deviceId: b.dataset.dev }, 'Device removed').then(function () { b.closest('tr').remove(); });
+          });
+        });
         var bc = $('#a-bills-clear', el);
         if (bc) bc.addEventListener('click', function () {
           App.confirm('Delete all bills and expenses of ' + s.shopName + ' from the cloud copy? Items, menu, settings and the licence stay. First delete the bills on each device of this shop (Settings, Backup), or a device sends them again. This cannot be undone.',
@@ -644,7 +667,8 @@
             [15, 30, 60, 120].map(function (m) { return '<option value="' + m + '"' + (m === ((st.data.settings || {}).syncMinutes || 60) ? ' selected' : '') + '>' + m + ' minutes</option>'; }).join('') +
           '</select><small class="muted">More often means fresher figures for owners and more storage use on the server.</small></label>' +
           '<label class="check span-2"><input type="checkbox" name="backupAll" ' + ((st.data.settings || {}).backupAll ? 'checked' : '') + '> <span><b>Cloud copy for every shop</b><br><span class="muted small">Every shop sends a copy of its bills, items and settings to the server a few minutes after each change, so a new or replaced device can restore everything. Shops with the owner dashboard always have it. Each copy is a write to Vercel Blob: on the free Hobby plan the monthly limit is small, so turn this on with the Pro plan.</span></span></label>' +
-        '</form>',
+        '</form>' +
+        '<p style="margin-top:12px"><button type="button" class="btn" id="a-2fa">Set up 2-step login</button></p>',
       footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="a-vs">Save</button>',
       onOpen: function (el, h) {
         var busy = false;
@@ -657,6 +681,55 @@
         }
         $('#a-vs', el).addEventListener('click', save);
         $('#a-v', el).addEventListener('submit', save);
+        $('#a-2fa', el).addEventListener('click', twoStep);
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------ 2-step login set-up
+  var B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  function b32bytes(sec) {
+    var bits = '', out = [];
+    sec.replace(/\s/g, '').split('').forEach(function (c) { bits += ('00000' + B32.indexOf(c).toString(2)).slice(-5); });
+    for (var i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2));
+    return new Uint8Array(out);
+  }
+  /** The 6-digit code for a key at this moment (same as the server and the authenticator app). */
+  function totpNow(sec, offset) {
+    var step = Math.floor(Date.now() / 30000) + (offset || 0), msg = new Uint8Array(8);
+    for (var i = 7, v = step; i >= 0; i--) { msg[i] = v & 255; v = Math.floor(v / 256); }
+    return crypto.subtle.importKey('raw', b32bytes(sec), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']).then(function (k) {
+      return crypto.subtle.sign('HMAC', k, msg);
+    }).then(function (buf) {
+      var h = new Uint8Array(buf), o = h[19] & 15;
+      var n = ((h[o] & 127) << 24 | h[o + 1] << 16 | h[o + 2] << 8 | h[o + 3]) % 1000000;
+      return ('000000' + n).slice(-6);
+    });
+  }
+  function twoStep() {
+    var raw = crypto.getRandomValues(new Uint8Array(20)), sec = '';
+    var bits = Array.prototype.map.call(raw, function (b) { return ('0000000' + b.toString(2)).slice(-8); }).join('');
+    for (var i = 0; i + 5 <= bits.length; i += 5) sec += B32[parseInt(bits.slice(i, i + 5), 2)];
+    App.modal({
+      title: '2-step login',
+      body: '<ol class="small" style="padding-left:18px;line-height:1.6">' +
+          '<li>In Google Authenticator (or any authenticator app) choose <b>Add a code</b>, then <b>Enter a setup key</b>. Name: Yumtrix admin. Key:</li>' +
+          '<p class="mono" style="font-size:16px;letter-spacing:1px;margin:6px 0">' + sec.replace(/(.{4})/g, '$1 ').trim() + '</p>' +
+          '<li>Type the 6-digit code the app shows, to check it:</li>' +
+          '<p><input class="input" id="a-2fa-code" inputmode="numeric" maxlength="6" style="max-width:140px"> <span id="a-2fa-ok" class="small"></span></p>' +
+          '<li>In Vercel: project <b>fastfood-pos</b>, Settings, Environment Variables, add <span class="mono">ADMIN_TOTP_SECRET</span> with this key (tick Sensitive), then Redeploy.</li>' +
+          '<li>From then on the admin login asks for the code from the app. Keep the key somewhere safe: without the phone or the key, only Vercel access can turn it off.</li>' +
+        '</ol>',
+      footer: '<button class="btn" data-close>Close</button>',
+      onOpen: function (el) {
+        $('#a-2fa-code', el).addEventListener('input', function (e) {
+          var c = e.target.value.trim(), out = $('#a-2fa-ok', el);
+          if (c.length < 6) { out.textContent = ''; return; }
+          Promise.all([totpNow(sec, -1), totpNow(sec, 0), totpNow(sec, 1)]).then(function (ok) {
+            out.textContent = ok.indexOf(c) >= 0 ? 'Correct. Now do step 3.' : 'Not matching. Check the key and the phone time.';
+            out.className = 'small ' + (ok.indexOf(c) >= 0 ? 'good' : 'field-error');
+          });
+        });
       }
     });
   }
@@ -664,7 +737,7 @@
   $('#a-logout').addEventListener('click', function () { logout(); });
   $('#a-settings').addEventListener('click', vendorSettings);
 
-  if (st.pw) {
+  if (st.token) {
     api('list').then(function (d) { st.data = d; draw(); }).catch(function () { logout(); });
   } else loginView();
 })();

@@ -70,7 +70,7 @@
     fill(null);
     if (!window.fetch) return;
     fetch('api/licence', { headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); })
-      .then(function (j) { if (j && j.ok) fill(j.vendor); }).catch(function () { /* contact stays hidden */ });
+      .then(function (j) { if (j && j.ok) { fill(j.vendor); human(j.turnstile); } }).catch(function () { /* contact stays hidden */ });
     // menu button on phones
     var btn = document.getElementById('menu-btn'), nav = document.getElementById('site-nav');
     if (btn && nav) btn.addEventListener('click', function () {
@@ -101,6 +101,17 @@
   }
 
   // ---------------------------------------------------------------- contact form
+  /** Cloudflare Turnstile (spam check) above the Send button, when the server has its keys. */
+  function human(siteKey) {
+    var box = document.getElementById('cf-check');
+    if (!siteKey || !box) return;
+    window.onYumtrixCheck = function () { window.turnstile.render(box, { sitekey: siteKey, theme: 'light' }); };
+    var sc = document.createElement('script');
+    sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onYumtrixCheck&render=explicit';
+    sc.async = true;
+    document.head.appendChild(sc);
+  }
+
   function form() {
     var f = document.getElementById('contact-form'), msg = document.getElementById('form-msg');
     if (!f || !window.fetch) return;
@@ -108,7 +119,9 @@
     f.addEventListener('submit', function (e) {
       e.preventDefault();
       var data = {};
-      Array.prototype.forEach.call(f.elements, function (el) { if (el.name) data[el.name] = el.value.trim(); });
+      Array.prototype.forEach.call(f.elements, function (el) { if (el.name && el.name !== 'cf-turnstile-response') data[el.name] = el.value.trim(); });
+      var tsf = f.querySelector('[name="cf-turnstile-response"]');
+      if (tsf) data.turnstile = tsf.value;
       var badName = !data.name, badPhone = digits(data.phone).length < 10;
       f.elements.name.setAttribute('aria-invalid', badName ? 'true' : 'false');
       f.elements.phone.setAttribute('aria-invalid', badPhone ? 'true' : 'false');
@@ -126,6 +139,7 @@
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || !j.ok) throw new Error(j.error || 'Could not send.'); }); })
         .then(function () {
           f.reset();
+          if (window.turnstile && document.querySelector('#cf-check iframe')) window.turnstile.reset('#cf-check');
           Array.prototype.forEach.call(f.querySelectorAll('[aria-invalid]'), function (el) { el.removeAttribute('aria-invalid'); });
           msg.className = 'form-msg ok';
           msg.textContent = 'Thank you. We will call you back soon.';

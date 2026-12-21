@@ -52,7 +52,7 @@ test('licence API: rejects bad bodies, survives garbage, answers unknown codes',
   // GET gives only the seller's contact for the landing page, nothing about shops
   const g = await call(h.licence, 'GET');
   assert.equal(g.status, 200);
-  assert.deepEqual(Object.keys(g.body).sort(), ['ok', 'vendor']);
+  assert.deepEqual(Object.keys(g.body).sort(), ['ok', 'turnstile', 'vendor']);
   assert.deepEqual(Object.keys(g.body.vendor).sort(), ['name', 'phone']);
   assert.equal((await call(h.licence, 'PUT', '{}')).status, 405);
   const r = await call(h.licence, 'POST', JSON.stringify({ code: 'FFP-AAAA-AAAA' }));

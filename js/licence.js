@@ -61,7 +61,7 @@
     var before = L.info().mode;
     return request(useCode).then(function (res) {
       if (!res || !res.ok) throw new Error('Bad response');
-      if (code && res.status === 'invalid') return { result: res };
+      if (code && (res.status === 'invalid' || res.status === 'device')) return { result: res };
       L.state = fromReply(L.state, res, useCode);
       return save().then(function () {
         changed(before);
@@ -142,6 +142,7 @@
     return notUsedHere(code).then(function () { return L.check(code); }).then(function (r) {
       if (r.offline) throw new Error('Could not reach the licence server. Check the internet connection and try again.');
       if (!r.result || r.result.status === 'invalid') throw new Error('This licence code is not valid. Check the code and try again.');
+      if (r.result.status === 'device') throw new Error('New devices are turned off for this licence. Ask your software provider to allow this device.');
       return r.result;
     });
   };
@@ -155,6 +156,7 @@
     var base = { code: s.code, paidUntil: s.paidUntil, daysLeft: daysLeft, vendor: s.vendor || null, shopName: s.shopName, lastVerifiedAt: s.lastVerifiedAt };
     if (s.status === 'blocked') return Object.assign(base, { mode: 'locked', reason: 'blocked' });
     if (s.status === 'desktop') return Object.assign(base, { mode: 'locked', reason: 'desktop' });
+    if (s.status === 'device') return Object.assign(base, { mode: 'locked', reason: 'device' });
     if (s.status === 'invalid') return Object.assign(base, { mode: 'locked', reason: 'invalid' });
     if (s.status === 'expired' || (s.paidUntil && s.paidUntil < today)) return Object.assign(base, { mode: 'locked', reason: 'expired' });
     // a check time in the future (clock moved back, or edited data) does not count as verified
@@ -226,6 +228,7 @@
     }
     if (i.reason === 'blocked') { title = 'Licence blocked'; msg = 'The licence for this shop has been blocked by the software provider.'; }
     else if (i.reason === 'desktop') { title = 'Desktop app not included'; msg = 'The licence ' + i.code + ' is for the website, tablet and phone only. Ask your software provider to add the Windows desktop app, then press Check again.'; }
+    else if (i.reason === 'device') { title = 'Device removed'; msg = 'This device was removed from the licence ' + i.code + '. Ask your software provider to allow it again, then press Check again.'; }
     else if (i.reason === 'expired') { title = 'Licence expired'; msg = 'The paid period ended on ' + fmt(i.paidUntil) + '.'; }
     else if (i.reason === 'invalid') { title = 'Licence not valid'; msg = 'The licence code ' + i.code + ' is no longer valid.'; }
     else { title = 'Licence check needed'; msg = 'The licence could not be checked for more than ' + GRACE_DAYS + ' days. Connect to the internet and press Check again.'; }
@@ -292,7 +295,7 @@
     box.innerHTML = i.mode === 'none' ? '<p>Not activated.</p><div class="btn-row"><button class="btn btn-primary" data-ls="code">Enter licence code</button></div>' + L.downloadHtml() :
       '<table class="kv-table">' +
         '<tr><th>Status</th><td><span class="badge ' + (st.cls || 'good') + '">' + esc(st.text) + '</span></td></tr>' +
-        '<tr><th>Licence code</th><td class="mono">' + esc(i.code) + '</td></tr>' +
+        '<tr><th>Licence code</th><td><span class="mono" id="ls-code">' + esc(String(i.code).replace(/^(\w+-)\w+(-)/, '$1••••$2')) + '</span> <button class="btn btn-sm" data-ls="show">Show</button></td></tr>' +
         (i.shopName ? '<tr><th>Licensed to</th><td>' + esc(i.shopName) + '</td></tr>' : '') +
         '<tr><th>Paid until</th><td>' + esc(fmt(i.paidUntil) || '-') + '</td></tr>' +
         (typeof L.state.desktop === 'boolean' ? '<tr><th>Windows desktop app</th><td>' + (L.state.desktop ? 'Included' : 'Not included') + '</td></tr>' : '') +
@@ -308,6 +311,12 @@
       var b = e.target.closest('[data-ls]');
       if (!b) return;
       if (b.dataset.ls === 'code') return L.askCode();
+      // the full code gives access to the shop's cloud copy: only for the owner
+      if (b.dataset.ls === 'show') {
+        return App.requirePin('Enter the owner PIN to see the licence code.').then(function (ok) {
+          if (ok) { box.querySelector('#ls-code').textContent = i.code; b.remove(); }
+        });
+      }
       b.disabled = true;
       L.check().then(function (r) {
         App.toast(r.offline ? 'Could not reach the licence server.' : L.statusText().text, r.offline || L.locked() ? 'warn' : 'ok');
