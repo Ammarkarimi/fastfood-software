@@ -17,6 +17,7 @@ const MAX_DEVICES = 20;
 // A new device is recorded at most this often per shop (the first check of each day always is),
 // so a leaked code cannot be used to force endless storage writes.
 const DEVICE_WRITE_GAP_MS = 10 * 60 * 1000;
+const NEW_DEVICES_A_DAY = 3;
 const DEVICE_ID_RE = /^[A-Za-z0-9]{8,64}$/;
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -43,6 +44,14 @@ function ownerOfShop(data, code) {
 function syncOn(data, shop) {
   const o = ownerOfShop(data, shop.code);
   return !!(o && o.dashboard);
+}
+
+/**
+ * Does this shop keep a cloud copy of its bills, items and settings? Shops with the owner dashboard
+ * always do; all other shops when the vendor turns on "Cloud copy for every shop" (Your details).
+ */
+function backupOn(data, shop) {
+  return syncOn(data, shop) || !!(data.settings && data.settings.backupAll === true);
 }
 
 // ---------------------------------------------------------------- owner passwords (scrypt)
@@ -142,11 +151,16 @@ function check(data, body, now) {
   const newDay = !shop.lastSeenAt || shop.lastSeenAt.slice(0, 10) !== iso.slice(0, 10);
   if (newDay) { shop.lastSeenAt = iso; changed = true; }
   const lastWrite = shop.lastWriteAt ? Date.parse(shop.lastWriteAt) : 0;
-  if (deviceId && (newDay || now - lastWrite >= DEVICE_WRITE_GAP_MS)) {
+  // a new device is noted at once (it needs that to restore the cloud copy), at most
+  // NEW_DEVICES_A_DAY of them, so a leaked code cannot force a storage write on every request
+  const devsNow = shop.devices && typeof shop.devices === 'object' ? shop.devices : {};
+  const fresh = deviceId && !own(devsNow, deviceId) &&
+    Object.values(devsNow).filter((d) => d && d.firstSeenAt && now - Date.parse(d.firstSeenAt) < 864e5).length < NEW_DEVICES_A_DAY;
+  if (deviceId && (newDay || fresh || now - lastWrite >= DEVICE_WRITE_GAP_MS)) {
     if (!shop.devices || typeof shop.devices !== 'object') shop.devices = {};
     const dev = own(shop.devices, deviceId) ? shop.devices[deviceId] : null;
     if (!dev || String(dev.lastSeenAt || '').slice(0, 10) !== iso.slice(0, 10)) {
-      shop.devices[deviceId] = { lastSeenAt: iso, platform: text(body.platform, 20), shopName: text(body.shopName, 80) };
+      shop.devices[deviceId] = { firstSeenAt: (dev && dev.firstSeenAt) || iso, lastSeenAt: iso, platform: text(body.platform, 20), shopName: text(body.shopName, 80) };
       const ids = Object.keys(shop.devices);
       if (ids.length > MAX_DEVICES) {
         ids.sort((a, b) => shop.devices[a].lastSeenAt.localeCompare(shop.devices[b].lastSeenAt));
@@ -169,6 +183,8 @@ function check(data, body, now) {
   // combined billing: two licences of one owner billed on one screen (set in the admin panel)
   const partner = shop.together && data.shops[shop.together.code];
   if (partner) result.together = { code: partner.code, main: !!shop.together.main, shopName: partner.shopName };
+  // cloud copy of the shop's bills, items and settings (see backupOn)
+  if (status !== 'blocked' && backupOn(data, shop)) result.backup = true;
   if (syncOn(data, shop)) {
     result.sync = true;
     result.ownerRev = (shop.sync && shop.sync.ownerRev) || 0;
@@ -295,6 +311,7 @@ function admin(data, action, p, now) {
         if (!SYNC_MINUTES.includes(Number(p.syncMinutes))) throw new InputError('Choose how often shops send data: 15, 30, 60 or 120 minutes.');
         data.settings.syncMinutes = Number(p.syncMinutes);
       }
+      if ('backupAll' in p) data.settings.backupAll = p.backupAll === true;
       return { changed: true, result: list() };
     }
     case 'owner-save': {
@@ -337,5 +354,5 @@ function admin(data, action, p, now) {
 
 module.exports = {
   emptyData, todayIn, isDate, daysBetween, addMonths, newCode, normCode, statusOf, check, admin, InputError, TZ,
-  syncOn, syncMinutes, ownerOfShop, hashPassword, passwordMatches, normPhone, findOwnerByPhone, lastSyncOf, text
+  syncOn, backupOn, syncMinutes, ownerOfShop, hashPassword, passwordMatches, normPhone, findOwnerByPhone, lastSyncOf, text
 };

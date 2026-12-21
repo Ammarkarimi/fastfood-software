@@ -19,8 +19,10 @@ test('device ids: odd values are ignored and cannot break the check', () => {
     const r = core.check(data, { code, deviceId: id }, NOW + 86400e3 * 2);
     assert.equal(r.result.status, 'active');
   }
-  assert.deepEqual(Object.keys(data.shops[code].devices || {}), []);
+  // only ids of 8 to 64 letters and digits are kept, as plain entries ('constructor', 'toString')
+  assert.deepEqual(Object.keys(data.shops[code].devices || {}).sort(), ['constructor', 'toString']);
   assert.equal(Object.getPrototypeOf(data.shops[code].devices || {}), Object.prototype);
+  assert.equal(typeof ({}).toString, 'function');
 });
 
 test('a leaked code cannot force a storage write on every request', () => {
@@ -28,8 +30,10 @@ test('a leaked code cannot force a storage write on every request', () => {
   assert.equal(core.check(data, { code, deviceId: 'device00001' }, NOW).changed, true);
   let writes = 0;
   for (let i = 0; i < 200; i++) if (core.check(data, { code, deviceId: 'fake' + String(i).padStart(6, '0') }, NOW + i * 1000).changed) writes++;
-  assert.equal(writes, 0); // all within 10 minutes of the last write
+  // new devices are noted at once only up to 3 a day; after that within 10 minutes of the last write nothing is saved
+  assert.equal(writes, 2);
   assert.equal(core.check(data, { code, deviceId: 'device00002' }, NOW + 11 * 60e3).changed, true);
+  assert.equal(core.check(data, { code, deviceId: 'device00003' }, NOW + 12 * 60e3).changed, false);
 });
 
 test('licence API: rejects bad bodies, survives garbage, answers unknown codes', async () => {

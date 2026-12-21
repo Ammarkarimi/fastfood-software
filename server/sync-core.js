@@ -39,7 +39,7 @@ function authShop(data, body) {
   if (!DEVICE_ID_RE.test(deviceId) || !own(shop.devices || {}, deviceId)) throw new SyncError(403, 'This device is not registered. Check the licence first.');
   if (shop.blocked) throw new SyncError(403, 'Licence blocked.');
   const owner = core.ownerOfShop(data, code);
-  return { shop, owner, deviceId, on: !!(owner && owner.dashboard) };
+  return { shop, owner, deviceId, on: !!(owner && owner.dashboard), backup: core.backupOn(data, shop) };
 }
 
 function cleanList(list, max, what, check) {
@@ -73,6 +73,7 @@ function readPush(body, now) {
     const c = body.catalog;
     if (!isObj(c)) throw new SyncError(400, 'Bad items.');
     out.catalog = { products: cleanList(c.products, MAX_PRODUCTS, 'items', okProduct), settings: cleanSettings(c.settings), ownerRev: Number(c.ownerRev) || 0 };
+    if (c.backup != null) out.catalog.backup = cleanBackupSettings(c.backup);
   }
   return out;
 }
@@ -88,6 +89,25 @@ function cleanSettings(s) {
     const v = s[k];
     if (typeof v === 'string') out[k] = v.slice(0, 300);
     else if (typeof v === 'number' || typeof v === 'boolean') out[k] = v;
+  }
+  return out;
+}
+
+/*
+ * All settings of the shop for the cloud copy, so a new device is ready at once.
+ * Never the PIN; the printer and direct printing belong to the device.
+ */
+const BACKUP_SKIP = ['pin', 'pinHash', 'printerName', 'directPrint', 'lastBackupAt'];
+const SETTING_NAME = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
+function cleanBackupSettings(s) {
+  const out = {};
+  if (!isObj(s)) return out;
+  let n = 0;
+  for (const k of Object.keys(s)) {
+    if (!SETTING_NAME.test(k) || BACKUP_SKIP.includes(k) || ++n > 120) continue;
+    const v = s[k];
+    if (typeof v === 'string') out[k] = v.slice(0, 2000);
+    else if ((typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean') out[k] = v;
   }
   return out;
 }
@@ -285,7 +305,7 @@ function readSession(data, token, now) {
 }
 
 module.exports = {
-  SyncError, authShop, readPush, cleanSettings, noteDevice, shopDevices, catalogDevice,
+  SyncError, authShop, readPush, cleanSettings, cleanBackupSettings, BACKUP_SKIP, noteDevice, shopDevices, catalogDevice,
   cleanChange, addChanges, changesSince, ownerCatalog, applyChange,
   mergeParts, todaySummary, monthsBetween, signSession, readSession, MONTH_RE
 };

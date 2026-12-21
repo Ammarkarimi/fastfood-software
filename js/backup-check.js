@@ -84,7 +84,19 @@
     };
     if (o.paidAt) out.paidAt = num(o.paidAt);
     if (o.cancelledAt) out.cancelledAt = num(o.cancelledAt);
+    // bill edits (Full report) and the link between the parts of a combined bill
+    if (o.editedAt) out.editedAt = num(o.editedAt);
+    if (o.edits) out.edits = Math.max(0, Math.floor(num(o.edits)));
+    var log = Array.isArray(o.editLog) ? plain(o.editLog.filter(obj).slice(-20)) : null;
+    if (log && log.length) out.editLog = log;
+    var combo = obj(o.combo) && str(o.combo.id, 64) && Array.isArray(o.combo.shops) ? plain(o.combo) : null;
+    if (combo) out.combo = combo;
     return out;
+  }
+
+  /** A copy of plain data, or null when it is too large or not plain. */
+  function plain(v) {
+    try { var s = JSON.stringify(v); return s && s.length < 200000 ? JSON.parse(s) : null; } catch (e) { return null; }
   }
 
   function expense(x) {
@@ -157,5 +169,5 @@
     return { products: products, orders: orders, expenses: expenses, kv: kv, skipped: skipped, licenceCode: lic ? str(lic.value.code, 20) : '' };
   }
 
-  return { clean: clean };
+  return { clean: clean, order: order, product: product, expense: expense, settings: settings };
 });

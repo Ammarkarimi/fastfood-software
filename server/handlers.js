@@ -253,7 +253,10 @@ async function sync(req, res) {
       data = copy(await readFresh());
       auth = sc.authShop(data, body);
     }
-    if (!auth.on) return send(res, 200, { ok: true, sync: false }, CORS);
+    // restore works for every shop that has a copy (one may be there from earlier)
+    if (body.restore) return restore(req, res, auth, body);
+    if (!auth.backup) return send(res, 200, { ok: true, sync: false, backup: false }, CORS);
+    // cloud copy; owner item changes only with the owner dashboard (auth.on)
     const code = auth.shop.code, dev = auth.deviceId;
     const parts = sc.readPush(body, now);
     const rev = (auth.shop.sync && auth.shop.sync.ownerRev) || 0;
@@ -278,16 +281,56 @@ async function sync(req, res) {
     }
     let changes = [];
     // a device that has never synced starts from now: it sends its own item list instead of replaying old changes
-    if (known && applied < rev) {
+    if (auth.on && known && applied < rev) {
       const feed = await files.read(base + 'owner.json');
       changes = sc.changesSince(feed && feed.data, applied);
     }
-    send(res, 200, { ok: true, sync: true, ownerRev: rev, changes, syncMinutes: core.syncMinutes(data), savedAt: pushedAt }, CORS);
+    const reply = { ok: true, sync: auth.on, backup: true, savedAt: pushedAt };
+    if (auth.on) Object.assign(reply, { ownerRev: rev, changes, syncMinutes: core.syncMinutes(data) });
+    send(res, 200, reply, CORS);
   } catch (e) {
     if (e instanceof sc.SyncError) return send(res, e.status, { ok: false, error: e.message }, CORS);
     console.error(e);
     send(res, 500, { ok: false, error: 'Server error' }, CORS);
   }
+}
+
+/*
+ * Restore from the cloud copy, for a new or replaced device of the shop:
+ *   { restore: 'index' }             months that hold bills or expenses, and the latest items and settings
+ *   { restore: 'month', month }      one month of bills and expenses, from all devices of the shop
+ */
+async function restore(req, res, auth, body) {
+  const shop = auth.shop, files = getFiles();
+  const base = 'sync/' + shop.code + '/';
+  if (body.restore === 'month') {
+    if (!sc.MONTH_RE.test(String(body.month || ''))) return send(res, 400, { ok: false, error: 'Bad month.' }, CORS);
+    return sendBig(req, res, Object.assign({ ok: true }, await monthData(shop, body.month)), CORS);
+  }
+  if (body.restore !== 'index') return send(res, 400, { ok: false, error: 'Bad request.' }, CORS);
+  const devs = sc.shopDevices(shop);
+  const [names, lives] = await Promise.all([
+    files.list(base + 'm/'),
+    Promise.all(devs.map((d) => files.read(base + 'live/' + d + '.json').then((r) => r && r.data)))
+  ]);
+  const months = new Set();
+  names.forEach((n) => { const m = n.split('/'); if (sc.MONTH_RE.test(m[0]) && devs.includes(String(m[1]).replace(/\.json$/, ''))) months.add(m[0]); });
+  lives.forEach((l) => { if (l && core.isDate(l.date) && ((l.orders || []).length || (l.expenses || []).length)) months.add(l.date.slice(0, 7)); });
+  const dev = sc.catalogDevice(shop);
+  const cat = dev ? await files.read(base + 'catalog/' + dev + '.json') : null;
+  let catalog = null;
+  if (cat && cat.data) {
+    const feed = auth.on ? await files.read(base + 'owner.json') : null;
+    const oc = sc.ownerCatalog(cat.data, feed && feed.data);
+    catalog = { products: oc.products, settings: Object.assign({}, cat.data.settings || {}, cat.data.backup || {}), pushedAt: oc.pushedAt };
+  }
+  return sendBig(req, res, {
+    ok: true, shopName: shop.shopName,
+    months: Array.from(months).sort(),
+    catalog,
+    ownerRev: auth.on ? ((shop.sync && shop.sync.ownerRev) || 0) : undefined,
+    lastCopyAt: core.lastSyncOf(shop)
+  }, CORS);
 }
 
 // ---------------------------------------------------------------- owner dashboard: owner side

@@ -5,7 +5,7 @@
  * background as a whole and used from the next start; the page switches to it when it is safe
  * (see App.watchUpdates in app.js).
  */
-var CACHE = 'ffpos-v28';
+var CACHE = 'ffpos-v29';
 // './' is the landing page on the website (the app itself when run from the source folder); './app' is the app
 var FILES = [
   './', './app', './css/home.css', './js/home.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './css/style.css',

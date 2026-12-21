@@ -574,6 +574,7 @@
           '<label class="field span-2"><span>Owner dashboard: shops send data every</span><select class="input" name="syncMinutes">' +
             [15, 30, 60, 120].map(function (m) { return '<option value="' + m + '"' + (m === ((st.data.settings || {}).syncMinutes || 60) ? ' selected' : '') + '>' + m + ' minutes</option>'; }).join('') +
           '</select><small class="muted">More often means fresher figures for owners and more storage use on the server.</small></label>' +
+          '<label class="check span-2"><input type="checkbox" name="backupAll" ' + ((st.data.settings || {}).backupAll ? 'checked' : '') + '> <span><b>Cloud copy for every shop</b><br><span class="muted small">Every shop sends a copy of its bills, items and settings to the server a few minutes after each change, so a new or replaced device can restore everything. Shops with the owner dashboard always have it. Each copy is a write to Vercel Blob: on the free Hobby plan the monthly limit is small, so turn this on with the Pro plan.</span></span></label>' +
         '</form>',
       footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="a-vs">Save</button>',
       onOpen: function (el, h) {
@@ -583,7 +584,7 @@
           if (busy) return;
           busy = true;
           var f = $('#a-v', el);
-          run('settings', { name: f.elements.name.value, phone: f.elements.phone.value, syncMinutes: Number(f.elements.syncMinutes.value) }, 'Saved').then(function () { h.close(); }, function () { busy = false; });
+          run('settings', { name: f.elements.name.value, phone: f.elements.phone.value, syncMinutes: Number(f.elements.syncMinutes.value), backupAll: f.elements.backupAll.checked }, 'Saved').then(function () { h.close(); }, function () { busy = false; });
         }
         $('#a-vs', el).addEventListener('click', save);
         $('#a-v', el).addEventListener('submit', save);

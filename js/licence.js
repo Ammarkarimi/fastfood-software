@@ -94,7 +94,8 @@
       paidUntil: res.paidUntil || '',
       desktop: typeof res.desktop === 'boolean' ? res.desktop : null,
       vendor: res.vendor || old.vendor || null,
-      // owner dashboard (see sync.js)
+      // cloud copy of bills, items and settings, and the owner dashboard (see sync.js)
+      backup: !!res.backup,
       sync: !!res.sync,
       ownerRev: Number(res.ownerRev) || 0,
       syncMinutes: Number(res.syncMinutes) || 60,

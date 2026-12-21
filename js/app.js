@@ -273,7 +273,7 @@
         title: opts.title || 'Please confirm',
         size: 'sm',
         body: '<p class="confirm-msg">' + App.esc(message) + '</p>',
-        footer: '<button class="btn" data-close>Cancel</button>' +
+        footer: '<button class="btn" data-close>' + App.esc(opts.cancel || 'Cancel') + '</button>' +
           '<button class="btn ' + (opts.danger ? 'btn-danger' : 'btn-primary') + '" data-ok autofocus>' + App.esc(opts.ok || 'OK') + '</button>',
         onOpen: function (el, h) {
           el.querySelector('[data-ok]').addEventListener('click', function () { done = true; h.close(); resolve(true); });
@@ -779,10 +779,18 @@
 
   var setupDone = false;
   /** After a licence code is accepted: shop setup on a new install, otherwise reload the screen. */
+  /** Shop setup finished on this device (first-run window, a restore, or items already there). */
+  App.isSetUp = function () { return setupDone || App.products.length > 0; };
+
   App.afterActivation = function (res) {
     App.updateLicenceStatus();
     App.refresh();
-    if (!setupDone && App.products.length === 0) firstRun(res || {});
+    if (setupDone || App.products.length) return;
+    // a new or replaced device: the shop's cloud copy first, if there is one
+    var offer = window.Sync && Sync.offerRestore ? Sync.offerRestore() : Promise.resolve(false);
+    offer.catch(function () { return false; }).then(function (restored) {
+      if (!restored && !setupDone && App.products.length === 0) firstRun(res || {});
+    });
   };
 
   App.boot = function () {

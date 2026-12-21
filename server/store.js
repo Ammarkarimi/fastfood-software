@@ -96,6 +96,19 @@ function checkPath(p) { if (!SAFE_PATH.test(p) || p.includes('..')) throw new Er
 function blobFiles() {
   const blob = require('@vercel/blob');
   return {
+    /** Paths of the files under a folder ("sync/CODE/m/"), without the folder. */
+    async list(prefix) {
+      checkPath(prefix + 'x');
+      const out = [];
+      let cursor;
+      for (let i = 0; i < 50; i++) {
+        const r = await blob.list({ prefix, cursor, limit: 1000 });
+        r.blobs.forEach((b) => out.push(b.pathname.slice(prefix.length)));
+        if (!r.hasMore) break;
+        cursor = r.cursor;
+      }
+      return out;
+    },
     async read(p, verify) {
       checkPath(p);
       const r = await blobRead(blob, p, verify);
@@ -119,6 +132,21 @@ function localFiles(dir) {
   const tag = (b) => crypto.createHash('sha1').update(b).digest('hex');
   const full = (p) => { checkPath(p); return path.join(dir, p + '.gz'); };
   return {
+    async list(prefix) {
+      checkPath(prefix + 'x');
+      const root = path.join(dir, prefix);
+      const out = [];
+      const walk = (d, rel) => {
+        let names;
+        try { names = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; }
+        names.forEach((n) => {
+          if (n.isDirectory()) walk(path.join(d, n.name), rel + n.name + '/');
+          else if (n.name.endsWith('.gz')) out.push(rel + n.name.slice(0, -3));
+        });
+      };
+      walk(root, '');
+      return out;
+    },
     async read(p) {
       let b;
       try { b = fs.readFileSync(full(p)); } catch (e) { return null; }

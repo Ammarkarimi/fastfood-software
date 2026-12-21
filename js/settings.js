@@ -321,6 +321,7 @@
       var days = last ? Math.floor((Date.now() - last) / 864e5) : null;
       box.innerHTML =
         '<p>' + (window.desktopApp ? 'All data is stored on this computer.' : 'All data is stored in this browser on this computer.') + ' Create a backup at least once a week and keep a copy on a pen drive or cloud storage.</p>' +
+        (window.Sync && Sync.enabled() ? '<p class="muted small">A cloud copy is also kept automatically (see Licence). On a new device, use Restore from cloud.</p>' : '') +
         '<div class="kpis small-kpis">' +
           '<div class="kpi"><span>Products</span><b>' + App.products.length + '</b></div>' +
           '<div class="kpi"><span>Bills</span><b>' + r[0].length + '</b></div>' +
@@ -330,6 +331,7 @@
         '<div class="btn-row">' +
           '<button class="btn btn-primary" id="s-backup">' + Icons.svg('download') + 'Create backup</button>' +
           '<label class="btn">' + Icons.svg('upload') + 'Restore backup<input type="file" id="s-restore" accept=".json,application/json" hidden></label>' +
+          (window.Sync && Sync.enabled() ? '<button class="btn" id="s-cloud">' + Icons.svg('download') + 'Restore from cloud</button>' : '') +
           (App.shopMenu() ? '<button class="btn" id="s-shopmenu">Load shop menu (' + App.shopMenu().count + ' items)</button>' : '') +
           '<button class="btn" id="s-sample">Add sample menu</button>' +
           '<button class="btn btn-danger-ghost" id="s-wipe">Delete all data</button>' +
@@ -337,6 +339,7 @@
         '<p class="muted small">Storage: ' + esc(DB.kind() === 'indexeddb' ? 'IndexedDB' : 'localStorage (limited)') + '</p>';
       $('#s-backup', box).addEventListener('click', backup);
       $('#s-restore', box).addEventListener('change', restore);
+      if ($('#s-cloud', box)) $('#s-cloud', box).addEventListener('click', Sync.askRestore);
       if ($('#s-shopmenu', box)) $('#s-shopmenu', box).addEventListener('click', function () { App.askLoadShopMenu().then(function (ok) { if (ok) drawData(); }); });
       $('#s-sample', box).addEventListener('click', function () { App.loadSample().then(function () { App.toast('Sample menu added', 'ok'); drawData(); }); });
       $('#s-wipe', box).addEventListener('click', wipe);
