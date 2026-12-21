@@ -566,7 +566,7 @@
     var view = App.comboView();
     box.innerHTML = '<div class="shop-tabs-label">Shops</div>' + shops.map(function (x) {
       var name = (x.current ? (App.settings.shopName || x.name) : x.name) || 'New shop';
-      var on = view ? x.id === view : x.current;
+      var on = view !== null ? x.id === view : x.current;
       return '<button type="button" role="tab" class="shop-tab' + (on ? ' active' : '') + '" data-shop="' + App.esc(x.id) + '"' +
         ' aria-selected="' + (on ? 'true' : 'false') + '" title="' + App.esc(name) + '">' +
         '<span class="shop-tab-mark notranslate">' + App.esc(initials(name)) + '</span><span class="shop-tab-name notranslate">' + App.esc(name) + '</span></button>';
@@ -583,7 +583,7 @@
       if (window.Combo && Combo.active() && Combo.partner.id === id) {
         App.comboView(id);
         if (App.current === 'billing') updateShopBtn(); else App.go('billing');
-      } else if (view && id === DB.shops.current()) updateShopBtn();
+      } else if (view !== null && id === DB.shops.current()) updateShopBtn();
       else DB.shops.switchTo(id);
     });
   }
@@ -591,8 +591,9 @@
   /** Partner shop shown on the main tab's combined billing screen (kept for this browser tab only). */
   App.comboView = function (id) {
     try {
-      if (id === undefined) return sessionStorage.getItem('ffpos-combo-view') || null;
-      if (id) sessionStorage.setItem('ffpos-combo-view', id); else sessionStorage.removeItem('ffpos-combo-view');
+      // stored with a mark in front: the first shop on a device has the id '' (empty)
+      if (id === undefined) { var v = sessionStorage.getItem('ffpos-combo-view'); return v ? v.slice(1) : null; }
+      if (id === null) sessionStorage.removeItem('ffpos-combo-view'); else sessionStorage.setItem('ffpos-combo-view', '#' + id);
     } catch (e) { return null; }
   };
 
@@ -685,7 +686,7 @@
     if (!nav || !App.pages[id]) { location.hash = '#' + home; return; }
     // leaving the combined billing screen while the partner shop's tab is selected: open that shop
     var view = App.comboView();
-    if (view && id !== 'billing' && DB.shops.list().some(function (x) { return x.id === view; })) { App.comboView(null); DB.shops.switchTo(view, '#' + id); return; }
+    if (view !== null && id !== 'billing' && DB.shops.list().some(function (x) { return x.id === view; })) { App.comboView(null); DB.shops.switchTo(view, '#' + id); return; }
     var go = function () {
       if (App.current && App.pages[App.current].leave) App.pages[App.current].leave();
       App.current = id;
