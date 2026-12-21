@@ -89,6 +89,7 @@
     }).catch(function (e) { console.error(e); reset(); }).then(refreshViews);
   };
 
+  var checkedOnce = {};
   function loadPartner(hit) {
     var keep = C.partner && C.partner.id === hit.id ? C.partner.db : null;
     return Promise.all([keep ? Promise.resolve(keep) : DB.shops.openOther(hit.id), DB.getKV('combo', null)]).then(function (r) {
@@ -105,7 +106,9 @@
           locked: lockedLic(lic), lastSyncTry: old ? old.lastSyncTry : 0
         };
         // the other shop's licence is checked from here too, as its own tab may stay closed
-        if (Date.now() - (Number(lic.lastVerifiedAt) || 0) > RECHECK_MS && navigator.onLine !== false) {
+        // (also once each time the app opens, so a change such as the cloud copy switch arrives at once)
+        if ((!checkedOnce[hit.id] || Date.now() - (Number(lic.lastVerifiedAt) || 0) > RECHECK_MS) && navigator.onLine !== false) {
+          checkedOnce[hit.id] = true;
           return Licence.checkOther(lic).then(function (nl) {
             if (!nl || !C.partner || C.partner.db !== db) return;
             C.partner.lic = nl;
