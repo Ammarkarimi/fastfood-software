@@ -328,7 +328,9 @@
   /** Billing in the other shop's tab: bills are made in the main shop's tab, so open that. */
   C.renderNotice = function (el) {
     el.innerHTML = '';
-    if (App.isSetUp()) DB.shops.switchTo(C.mainTab.id); // not during this shop's first set-up
+    if (!App.isSetUp()) return; // not during this shop's first set-up
+    App.comboView(DB.shops.current());
+    DB.shops.switchTo(C.mainTab.id);
   };
 
   /** Settings > Shop details: combined billing switch and the name printed on combined bills. */

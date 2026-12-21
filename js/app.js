@@ -563,10 +563,12 @@
     if (!box) return;
     box.hidden = shops.length < 2;
     if (box.hidden) { box.innerHTML = ''; return; }
+    var view = App.comboView();
     box.innerHTML = '<div class="shop-tabs-label">Shops</div>' + shops.map(function (x) {
       var name = (x.current ? (App.settings.shopName || x.name) : x.name) || 'New shop';
-      return '<button type="button" role="tab" class="shop-tab' + (x.current ? ' active' : '') + '" data-shop="' + App.esc(x.id) + '"' +
-        ' aria-selected="' + (x.current ? 'true' : 'false') + '" title="' + App.esc(name) + '">' +
+      var on = view ? x.id === view : x.current;
+      return '<button type="button" role="tab" class="shop-tab' + (on ? ' active' : '') + '" data-shop="' + App.esc(x.id) + '"' +
+        ' aria-selected="' + (on ? 'true' : 'false') + '" title="' + App.esc(name) + '">' +
         '<span class="shop-tab-mark notranslate">' + App.esc(initials(name)) + '</span><span class="shop-tab-name notranslate">' + App.esc(name) + '</span></button>';
     }).join('');
   }
@@ -574,10 +576,25 @@
     var t = e.target.closest('[data-shop]');
     if (!t || t.classList.contains('active')) return;
     App.requirePin('Enter the owner PIN to switch to another shop.').then(function (ok) {
-      // The partner shop of combined billing bills in the main tab, so its tab opens on Orders.
-      if (ok) DB.shops.switchTo(t.dataset.shop, window.Combo && Combo.active() && Combo.partner.id === t.dataset.shop ? '#orders' : '');
+      if (!ok) return;
+      var id = t.dataset.shop, view = App.comboView();
+      App.comboView(null);
+      // Combined billing: the partner shop's tab shows the same billing screen, which runs in the main tab.
+      if (window.Combo && Combo.active() && Combo.partner.id === id) {
+        App.comboView(id);
+        if (App.current === 'billing') updateShopBtn(); else App.go('billing');
+      } else if (view && id === DB.shops.current()) updateShopBtn();
+      else DB.shops.switchTo(id);
     });
   }
+
+  /** Partner shop shown on the main tab's combined billing screen (kept for this browser tab only). */
+  App.comboView = function (id) {
+    try {
+      if (id === undefined) return sessionStorage.getItem('ffpos-combo-view') || null;
+      if (id) sessionStorage.setItem('ffpos-combo-view', id); else sessionStorage.removeItem('ffpos-combo-view');
+    } catch (e) { return null; }
+  };
 
   /** Shop switcher: every shop has its own licence, items, bills, reports and PIN. */
   App.openShops = function () {
@@ -666,6 +683,9 @@
     var id = (location.hash || '#' + home).slice(1).split('?')[0];
     var nav = NAV.find(function (n) { return n.id === id; });
     if (!nav || !App.pages[id]) { location.hash = '#' + home; return; }
+    // leaving the combined billing screen while the partner shop's tab is selected: open that shop
+    var view = App.comboView();
+    if (view && id !== 'billing' && DB.shops.list().some(function (x) { return x.id === view; })) { App.comboView(null); DB.shops.switchTo(view, '#' + id); return; }
     var go = function () {
       if (App.current && App.pages[App.current].leave) App.pages[App.current].leave();
       App.current = id;
