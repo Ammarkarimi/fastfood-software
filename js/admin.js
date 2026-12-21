@@ -562,7 +562,8 @@
         (isNew ? '' : togetherField(s)) +
         (isNew ? '' : '<p class="muted small span-2">Licence code: <span class="mono">' + esc(s.code) + '</span></p>') +
       '</form>',
-      footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="a-save">' + (isNew ? 'Create licence' : 'Save') + '</button>',
+      footer: (isNew ? '' : '<button class="btn btn-danger-ghost" id="a-bills-clear" style="margin-right:auto">Delete cloud bills</button>') +
+        '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="a-save">' + (isNew ? 'Create licence' : 'Save') + '</button>',
       onOpen: function (el, h) {
         var f = $('#a-form', el);
         $('#a-quick', el).addEventListener('click', function (e) {
@@ -586,6 +587,16 @@
         }
         $('#a-save', el).addEventListener('click', save);
         f.addEventListener('submit', save);
+        var bc = $('#a-bills-clear', el);
+        if (bc) bc.addEventListener('click', function () {
+          App.confirm('Delete all bills and expenses of ' + s.shopName + ' from the cloud copy? Items, menu, settings and the licence stay. First delete the bills on each device of this shop (Settings, Backup), or a device sends them again. This cannot be undone.',
+            { title: 'Delete cloud bills', ok: 'Delete', danger: true }).then(function (ok) {
+            if (!ok) return;
+            bc.disabled = true;
+            api('bills-clear', { code: s.code }).then(function (d) { App.toast('Cloud bills deleted (' + d.removed + ' files).', 'ok'); },
+              function (e) { App.toast(e.message, 'warn'); }).then(function () { bc.disabled = false; });
+          });
+        });
       }
     });
   }

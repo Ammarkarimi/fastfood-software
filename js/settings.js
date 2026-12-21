@@ -334,6 +334,7 @@
           (window.Sync && Sync.enabled() ? '<button class="btn" id="s-cloud">' + Icons.svg('download') + 'Restore from cloud</button>' : '') +
           (App.shopMenu() ? '<button class="btn" id="s-shopmenu">Load shop menu (' + App.shopMenu().count + ' items)</button>' : '') +
           '<button class="btn" id="s-sample">Add sample menu</button>' +
+          '<button class="btn btn-danger-ghost" id="s-wipe-bills">Delete all bills</button>' +
           '<button class="btn btn-danger-ghost" id="s-wipe">Delete all data</button>' +
         '</div>' +
         '<p class="muted small">Storage: ' + esc(DB.kind() === 'indexeddb' ? 'IndexedDB' : 'localStorage (limited)') + '</p>';
@@ -343,6 +344,7 @@
       if ($('#s-shopmenu', box)) $('#s-shopmenu', box).addEventListener('click', function () { App.askLoadShopMenu().then(function (ok) { if (ok) drawData(); }); });
       $('#s-sample', box).addEventListener('click', function () { App.loadSample().then(function () { App.toast('Sample menu added', 'ok'); drawData(); }); });
       $('#s-wipe', box).addEventListener('click', wipe);
+      $('#s-wipe-bills', box).addEventListener('click', wipeBills);
     });
   }
 
@@ -394,6 +396,19 @@
       if (v.trim().toUpperCase() !== 'DELETE') { App.toast('Nothing was deleted'); return; }
       Promise.all(DB.STORES.map(function (s) { return DB.clear(s); })).then(function () {
         App.toast('All data deleted');
+        setTimeout(function () { location.hash = '#billing'; location.reload(); }, 500);
+      });
+    });
+  }
+
+  /** Bills and expenses only (e.g. test bills before a shop starts); items and settings stay. */
+  function wipeBills() {
+    App.prompt('All bills, held bills and expenses of this shop on this ' + (window.desktopApp ? 'computer' : 'device') + ' will be deleted. Items and settings stay, and bill numbers start again from 1. Type DELETE to confirm.', { title: 'Delete all bills', placeholder: 'DELETE', ok: 'Delete all bills' }).then(function (v) {
+      if (v === null) return;
+      if (v.trim().toUpperCase() !== 'DELETE') { App.toast('Nothing was deleted'); return; }
+      Promise.all([DB.clear('orders'), DB.clear('expenses'), DB.setKV('counter', { day: '', n: 0, total: 0 }),
+        DB.setKV('cart', null), DB.setKV('lastOrderId', ''), DB.setKV('lastComboBill', null)]).then(function () {
+        App.toast('All bills deleted', 'ok');
         setTimeout(function () { location.hash = '#billing'; location.reload(); }, 500);
       });
     });

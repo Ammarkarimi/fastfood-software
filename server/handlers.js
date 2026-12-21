@@ -157,7 +157,7 @@ async function admin(req, res) {
   const body = await readBody(req, ADMIN_MAX_BODY);
   if (!body) return send(res, 400, { ok: false, error: 'Bad request' });
   try {
-    if (/^menu-/.test(String(body.action))) return send(res, 200, Object.assign({ ok: true }, await adminMenu(body)));
+    if (/^(menu-|bills-clear$)/.test(String(body.action))) return send(res, 200, Object.assign({ ok: true }, await adminMenu(body)));
     if (/^leads?(-|$)/.test(String(body.action))) return send(res, 200, Object.assign({ ok: true }, await adminLeads(body)));
     const result = await update((data) => core.admin(data, body.action, body));
     cache = null;
@@ -253,6 +253,15 @@ async function adminMenu(body) {
     });
     cache = null;
     return result;
+  }
+  // the cloud copy's bills and expenses of one shop (items, settings, menu and owner changes stay)
+  if (body.action === 'bills-clear') {
+    const shop = shopOf(await readFresh());
+    const base = 'sync/' + shop.code + '/';
+    const paths = [];
+    for (const dir of ['live/', 'm/']) (await files.list(base + dir)).forEach((p) => paths.push(base + dir + p));
+    await files.remove(paths);
+    return { ok: true, removed: paths.length };
   }
   if (body.action === 'menu-clear') {
     const result = await update((data) => {

@@ -109,6 +109,10 @@ function blobFiles() {
       }
       return out;
     },
+    async remove(paths) {
+      paths.forEach(checkPath);
+      for (let i = 0; i < paths.length; i += 100) await blob.del(paths.slice(i, i + 100));
+    },
     async read(p, verify) {
       checkPath(p);
       const r = await blobRead(blob, p, verify);
@@ -146,6 +150,9 @@ function localFiles(dir) {
       };
       walk(root, '');
       return out;
+    },
+    async remove(paths) {
+      paths.forEach((p) => { try { fs.unlinkSync(full(p)); } catch (e) { /* already gone */ } });
     },
     async read(p) {
       let b;
