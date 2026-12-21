@@ -325,16 +325,10 @@
   };
 
   // ---------------------------------------------------------------- screens
-  /** Billing in the other shop's tab: bills are made in the main shop's tab. */
+  /** Billing in the other shop's tab: bills are made in the main shop's tab, so open that. */
   C.renderNotice = function (el) {
-    var t = together() || {};
-    el.innerHTML = '<div class="lock-wrap"><div class="card lock-card">' +
-      '<h1>Combined billing</h1>' +
-      '<p>Bills for <b>' + esc(C.mainTab.name) + '</b> and <b>' + esc((Licence.state && Licence.state.shopName) || App.settings.shopName || t.shopName || 'this shop') + '</b> are made together in the ' + esc(C.mainTab.name) + ' tab, with the items of both shops on one screen.</p>' +
-      '<p class="muted small">Orders and Reports here show this shop\'s part of every bill. Items of this shop are changed in Products here.</p>' +
-      '<div class="btn-row lock-actions"><button class="btn btn-primary btn-lg" id="combo-go">Open combined billing</button><a class="btn" href="#orders">Orders</a></div>' +
-    '</div></div>';
-    el.querySelector('#combo-go').addEventListener('click', function () { DB.shops.switchTo(C.mainTab.id); });
+    el.innerHTML = '';
+    if (App.isSetUp()) DB.shops.switchTo(C.mainTab.id); // not during this shop's first set-up
   };
 
   /** Settings > Shop details: combined billing switch and the name printed on combined bills. */

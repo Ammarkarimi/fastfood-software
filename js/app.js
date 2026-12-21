@@ -574,7 +574,8 @@
     var t = e.target.closest('[data-shop]');
     if (!t || t.classList.contains('active')) return;
     App.requirePin('Enter the owner PIN to switch to another shop.').then(function (ok) {
-      if (ok) DB.shops.switchTo(t.dataset.shop);
+      // The partner shop of combined billing bills in the main tab, so its tab opens on Orders.
+      if (ok) DB.shops.switchTo(t.dataset.shop, window.Combo && Combo.active() && Combo.partner.id === t.dataset.shop ? '#orders' : '');
     });
   }
 

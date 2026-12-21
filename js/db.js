@@ -185,10 +185,10 @@
       return id;
     },
     /** Opens another shop: the app starts again with that shop's data. */
-    switchTo: function (id) {
+    switchTo: function (id, hash) {
       if (!shopList.some(function (x) { return x.id === id; })) return;
       lsWrite(CUR_KEY, id);
-      location.hash = '';
+      location.hash = hash || '';
       location.reload();
     },
     /**
