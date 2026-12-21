@@ -52,9 +52,10 @@
         '<label class="field"><span>Admin password</span><input class="input input-lg" type="password" name="pw" autocomplete="current-password" autofocus required></label>' +
         '<label class="field"><span>Authenticator code <span class="muted small">(only with 2-step login on)</span></span><input class="input input-lg" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>' +
         '<p class="field-error" id="a-err" ' + (msg ? '' : 'hidden') + '>' + esc(msg || '') + '</p>' +
-        '<div class="btn-row" style="margin-top:14px"><button class="btn btn-primary">Log in</button></div>' +
+        '<div class="btn-row" style="margin-top:14px"><button class="btn btn-primary">Log in</button><button type="button" class="btn btn-ghost" id="a-2fa-login">Set up 2-step login</button></div>' +
       '</form></div>';
     var f = $('#a-login');
+    $('#a-2fa-login').addEventListener('click', twoStep);
     f.elements.pw.focus();
     f.addEventListener('submit', function (e) {
       e.preventDefault();
