@@ -146,7 +146,7 @@
 
   /** Everything tied to the scroll position: the header, the lit words, the steps line. */
   function scrollFx() {
-    var top = document.getElementById('top'), steps = document.querySelector('.steps'), lit = document.getElementById('lit');
+    var top = document.getElementById('top'), steps = document.querySelector('.steps'), lit = document.getElementById('lit'), demo = document.getElementById('demo');
     var words = [];
     if (lit) {
       lit.innerHTML = lit.textContent.trim().split(/\s+/).map(function (w) { return '<span>' + w.replace(/</g, '&lt;') + '</span>'; }).join(' ');
@@ -158,6 +158,7 @@
       var vh = window.innerHeight, r;
       if (top) top.classList.toggle('scrolled', window.scrollY > 8);
       if (still) { words.forEach(function (w) { w.classList.add('on'); }); return; }
+      if (demo) { r = demo.getBoundingClientRect(); demo.style.setProperty('--p', clamp((vh - r.top) / (vh * .55)).toFixed(3)); }
       if (steps) { r = steps.getBoundingClientRect(); steps.style.setProperty('--p', clamp((vh * .85 - r.top) / (vh * .5)).toFixed(3)); }
       if (words.length) {
         r = lit.getBoundingClientRect();
@@ -221,6 +222,197 @@
         c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
       });
     });
+  }
+
+  /**
+   * The billing screen in the hero, played like a short film: the owner adds a new item, the cashier taps
+   * items into the bill (by piece, by weight, by amount), takes UPI and prints. Then it starts again.
+   */
+  function demo() {
+    var dm = document.getElementById('dm'), wrap = document.getElementById('demo'), paper = document.getElementById('dm-paper');
+    if (!dm) return;
+    var IMG = 'img/items/';
+    var items = [
+      { id: 'dab', n: 'Dabeli', img: 'dabeli.jpg', r: 30, u: 'piece', c: '#3b82f6' },
+      { id: 'kh', n: 'Khaman', img: 'khaman.jpg', r: 240, u: 'kg', c: '#eab308', w: 1 },
+      { id: 'faf', n: 'Fafda', img: 'fafda.jpg', r: 400, u: 'kg', c: '#eab308', w: 1 },
+      { id: 'vp', n: 'Vada Pav', img: 'vada-pav.jpg', r: 25, u: 'piece', c: '#3b82f6' },
+      { id: 'sam', n: 'Samosa', img: 'samosa.jpg', r: 15, u: 'piece', c: '#3b82f6' },
+      { id: 'kac', n: 'Kachori', img: 'kachori.jpg', r: 20, u: 'piece', c: '#3b82f6' },
+      { id: 'pb', n: 'Pav Bhaji', img: 'pav-bhaji.jpg', r: 90, u: 'plate', c: '#a855f7' },
+      { id: 'ch', n: 'Masala Chaas', img: 'masala-chaas.jpg', r: 20, u: 'glass', c: '#16a34a' },
+      { id: 'tea', n: 'Cutting Chai', img: 'cutting-chai.jpg', r: 12, u: 'cup', c: '#16a34a' },
+      { id: 'gat', n: 'Bhavnagri Gathiya', img: 'gathiya.jpg', r: 360, u: 'kg', c: '#eab308', w: 1 },
+      { id: 'dho', n: 'White Dhokla', img: 'white-dhokla.jpg', r: 200, u: 'kg', c: '#eab308', w: 1 },
+      { id: 'sk', n: 'Sev Khamani', img: 'sev-khamani.jpg', r: 40, u: 'plate', c: '#a855f7' },
+      { id: 'pat', n: 'Patra', img: 'patra.jpg', r: 30, u: 'plate', c: '#a855f7' },
+      { id: 'md', n: 'Masala Dosa', img: 'masala-dosa.jpg', r: 90, u: 'plate', c: '#a855f7' }
+    ];
+    var jal = { id: 'jal', n: 'Kesar Jalebi', img: 'kesar-jalebi.jpg', r: 560, u: 'kg', c: '#dc2626', w: 1 };
+    var money = function (v) { return '\u20b9' + v.toFixed(2); };
+    function tile(it) {
+      return '<div class="dm-tile" data-t="' + it.id + '" style="--c:' + it.c + '"><img src="' + IMG + it.img + '" alt="" width="120" height="86"><div><b>' + it.n + '</b><span><em>\u20b9' + it.r + '</em> / ' + it.u + '</span></div></div>';
+    }
+    var today = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    dm.innerHTML =
+      '<aside class="dm-side"><div class="dm-shop"><b>JK</b><span>Jalaram Khaman<small>Billing</small></span></div>' +
+        ['Billing', 'Orders', 'Products', 'Expenses', 'Reports', 'Settings'].map(function (x, i) { return '<div class="dm-nav' + (i ? '' : ' on') + '">' + x + '</div>'; }).join('') + '</aside>' +
+      '<section class="dm-main"><div class="dm-tools"><div class="dm-search">Search item name or code</div><div class="dm-btn">Held bills 0</div><div class="dm-btn add" data-t="add">+ Add item</div></div>' +
+        '<div class="dm-cats"><span>All</span><span>Farsan</span><span>Dabeli and Vadapav</span><span>Sweets</span><span>Drinks</span></div>' +
+        '<div class="dm-grid" id="dm-grid">' + items.map(tile).join('') + '</div>' +
+        '<div class="dm-modal" id="dm-add"><div class="dm-box"><h4>New item</h4><div class="bd">' +
+          '<label>Item name<div class="in" id="dm-name"></div></label>' +
+          '<div class="two"><label>Rate<div class="in" id="dm-rate"></div></label><label>Sold by<div class="in">per kg</div></label></div>' +
+          '<label>Category<div class="in">Sweets</div></label></div>' +
+          '<div class="ft"><span class="dm-btn">Cancel</span><span class="dm-btn ok" data-t="save">Save item</span></div></div></div>' +
+        '<div class="dm-modal" id="dm-qty"><div class="dm-box"><h4 id="dm-qty-t"></h4><div class="bd"><div class="dm-chips">' +
+          '<span data-t="g100">100 g</span><span data-t="g250">250 g</span><span data-t="g500">500 g</span><span data-t="g1000">1 kg</span>' +
+          '<span class="amt" data-t="a50">\u20b950</span><span class="amt" data-t="a100">\u20b9100</span><span class="amt" data-t="a200">\u20b9200</span><span class="amt">\u20b9 ...</span></div></div></div></div>' +
+      '</section>' +
+      '<section class="dm-cart"><div class="dm-chead"><div><small>Bill No.</small> <b id="dm-no">129</b></div><span>Takeaway</span></div>' +
+        '<div class="dm-cols"><span>ITEM</span><span>QTY</span><span>AMOUNT</span></div><div class="dm-lines" id="dm-lines"></div>' +
+        '<div class="dm-sum"><div><span>Subtotal</span><span id="dm-sub">\u20b90.00</span></div><div class="net"><span>Net amount</span><span id="dm-net">\u20b90.00</span></div></div>' +
+        '<div class="dm-acts"><span>Clear</span><span>Hold</span><span>Discount</span></div>' +
+        '<div class="dm-pay" data-t="pay"><span>Pay</span><span id="dm-pay">\u20b90.00</span></div>' +
+        '<div class="dm-paysheet" id="dm-sheet"><h5><span>Payment</span><span id="dm-due"></span></h5><div class="dm-modes"><span>Cash</span><span data-t="upi">UPI</span><span>Card</span></div><div class="dm-save" data-t="print">Save and print</div></div>' +
+      '</section>' +
+      '<div class="dm-status"><span id="dm-today">Today: 11 bills, \u20b91,055.00</span><span>Data saved on this device</span><span>Works offline</span><span>' + today + '</span></div>' +
+      '<div class="dm-toast" id="dm-toast"></div><div class="dm-cursor" id="dm-cur"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 2l15 10-6.5 1.2L16 21l-3.2 1.4-3.4-7.6L4 19z" fill="#fff" stroke="#1f1a17" stroke-width="1.4" stroke-linejoin="round"/></svg></div>';
+
+    var $ = function (id) { return document.getElementById(id); };
+    var cur = $('dm-cur'), lines = $('dm-lines'), cart = [], bill = 129, bills = 11, sales = 1055;
+    var W = 1100;
+    function fit() { // phones: no side menu, so the rest is larger
+      var w = dm.parentNode.offsetWidth;
+      W = w < 700 ? 930 : 1100;
+      dm.classList.toggle('compact', W === 930);
+      dm.parentNode.style.aspectRatio = W + ' / 620';
+      dm.style.setProperty('--s', (w / W).toFixed(4));
+    }
+    fit(); window.addEventListener('resize', fit);
+
+    function draw() {
+      if (!cart.length) lines.innerHTML = '<div class="dm-empty">Tap an item to add it to the bill</div>';
+      var t = cart.reduce(function (a, x) { return a + x.amt; }, 0);
+      $('dm-sub').textContent = $('dm-net').textContent = $('dm-pay').textContent = money(t);
+      return t;
+    }
+    function addLine(it, qtyText, amt, sub) {
+      var same = it.w ? null : cart.filter(function (x) { return x.id === it.id; })[0], fresh = null;
+      if (same) { same.q++; same.amt += it.r; } else cart.push(fresh = { id: it.id, it: it, q: 1, qt: qtyText, amt: amt, sub: sub });
+      lines.innerHTML = cart.map(function (x) {
+        return '<div class="dm-line' + (x === same ? ' bump' : '') + '"' + (x === fresh ? '' : ' style="animation-name:' + (x === same ? 'dm-bump' : 'none') + '"') + '>' +
+          '<img src="' + IMG + x.it.img + '" alt=""><span><b>' + x.it.n + '</b><small>' + (x.sub || ('@ \u20b9' + x.it.r + ' / ' + x.it.u)) + '</small></span>' +
+          '<span class="q">' + (x.qt || x.q) + '</span><span>' + money(x.amt) + '</span></div>';
+      }).join('');
+      draw();
+    }
+
+    var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    function seen() { // wait while the screen is off view or the tab is hidden
+      return new Promise(function (res) {
+        (function check() {
+          var r = wrap.getBoundingClientRect();
+          if (!document.hidden && r.bottom > 0 && r.top < window.innerHeight) res(); else setTimeout(check, 400);
+        })();
+      });
+    }
+    function at(sel) { return typeof sel === 'string' ? dm.querySelector('[data-t="' + sel + '"]') : sel; }
+    function move(sel) {
+      var el = at(sel), s = dm.parentNode.offsetWidth / W, a = el.getBoundingClientRect(), b = dm.getBoundingClientRect();
+      var x = (a.left - b.left) / s + a.width / s * .55, y = (a.top - b.top) / s + a.height / s * .6;
+      cur.style.transform = 'translate(' + x.toFixed(0) + 'px,' + y.toFixed(0) + 'px)';
+      return sleep(750);
+    }
+    function click(sel) {
+      var el = at(sel);
+      return seen().then(function () { return move(el); }).then(function () {
+        cur.classList.remove('click'); void cur.offsetWidth; cur.classList.add('click');
+        el.classList.add('press'); setTimeout(function () { el.classList.remove('press'); }, 160);
+        return sleep(260);
+      });
+    }
+    function type(id, text) {
+      var el = $(id); el.classList.add('focus'); el.textContent = '';
+      var i = 0;
+      return new Promise(function (res) {
+        (function next() {
+          if (i >= text.length) { el.classList.remove('focus'); return res(); }
+          el.textContent += text[i++]; setTimeout(next, 70 + Math.random() * 60);
+        })();
+      });
+    }
+    function toast(t) { var el = $('dm-toast'); el.textContent = t; el.classList.add('on'); setTimeout(function () { el.classList.remove('on'); }, 2200); }
+    function weigh(it, chip, label, amt, sub) {
+      return click(it.id).then(function () { $('dm-qty-t').textContent = it.n + ', \u20b9' + it.r + ' / kg'; $('dm-qty').classList.add('on'); return sleep(500); })
+        .then(function () { return click(chip); }).then(function () {
+          at(chip).classList.add('pick');
+          return sleep(250);
+        }).then(function () {
+          $('dm-qty').classList.remove('on'); at(chip).classList.remove('pick');
+          addLine(it, label, amt, sub); return sleep(450);
+        });
+    }
+    function printBill(total) {
+      var rows = cart.map(function (x) { return '<div class="r"><span>' + x.it.n + ' ' + (x.qt || ('x ' + x.q)) + '</span><span>' + x.amt.toFixed(2) + '</span></div>'; }).join('');
+      paper.innerHTML = '<b>Jalaram Khaman</b><div class="c">Bill ' + bill + ' &middot; Takeaway &middot; UPI</div><hr>' + rows + '<hr><div class="r t"><span>Total</span><span>' + money(total) + '</span></div><div class="c">Thank you, visit again</div>';
+      paper.classList.add('on');
+    }
+
+    function reset() {
+      cart = []; draw();
+      var j = at('jal'); if (j) j.parentNode.removeChild(j);
+      $('dm-no').textContent = bill;
+      cur.style.transform = 'translate(560px, 420px)';
+    }
+
+    function film() {
+      reset();
+      var total;
+      return seen().then(function () { return sleep(700); })
+        // the owner adds a new item
+        .then(function () { return click('add'); })
+        .then(function () { $('dm-add').classList.add('on'); $('dm-name').textContent = ''; $('dm-rate').textContent = ''; return sleep(450); })
+        .then(function () { return type('dm-name', 'Kesar Jalebi'); })
+        .then(function () { return type('dm-rate', '560'); })
+        .then(function () { return click('save'); })
+        .then(function () {
+          $('dm-add').classList.remove('on');
+          var g = $('dm-grid'), d = document.createElement('div');
+          d.innerHTML = tile(jal); d = d.firstChild; d.classList.add('new'); g.appendChild(d);
+          toast('Kesar Jalebi added'); return sleep(1100);
+        })
+        // the cashier bills
+        .then(function () { return click('dab'); }).then(function () { addLine(items[0], '', 30); return sleep(350); })
+        .then(function () { return weigh(items[1], 'g250', '250 g', 60, '@ \u20b9240 / kg'); })
+        .then(function () { return weigh(jal, 'a100', '179 g', 100, '\u20b9100 worth'); })
+        .then(function () { return click('ch'); }).then(function () { addLine(items[7], '', 20); return sleep(300); })
+        .then(function () { return click('ch'); }).then(function () { addLine(items[7], '', 20); return sleep(300); })
+        .then(function () { return click('dab'); }).then(function () { addLine(items[0], '', 30); return sleep(500); })
+        // pay by UPI and print
+        .then(function () { return click('pay'); })
+        .then(function () { total = draw(); $('dm-due').textContent = money(total); $('dm-sheet').classList.add('on'); return sleep(500); })
+        .then(function () { return click('upi'); })
+        .then(function () { at('upi').classList.add('pick'); return sleep(400); })
+        .then(function () { return click('print'); })
+        .then(function () {
+          $('dm-sheet').classList.remove('on'); at('upi').classList.remove('pick');
+          printBill(total);
+          bills++; sales += total; $('dm-today').textContent = 'Today: ' + bills + ' bills, \u20b9' + sales.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+          toast('Bill ' + bill + ' saved. 2 KOTs and the bill printed.');
+          bill++; cart = []; draw(); $('dm-no').textContent = bill;
+          return sleep(3600);
+        })
+        .then(function () { paper.classList.remove('on'); return sleep(900); });
+    }
+
+    if (still) { // a still picture with a full bill
+      draw();
+      addLine(items[0], '', 30); addLine(items[1], '250 g', 60, '@ \u20b9240 / kg'); addLine(items[7], '', 20); addLine(items[0], '', 30);
+      return;
+    }
+    draw();
+    (function loop() { film().then(loop, function () { setTimeout(loop, 2000); }); })();
   }
 
   /** Feature pictures: counting shop sales, tapping item tiles, a QR pattern. */
@@ -365,6 +557,6 @@
     });
   }
 
-  function start() { ready(); splitTitle(); reveal(); scrollFx(); specks(); buildDabeli(); khamanDrift(); spotlight(); featureViz(); calc(); form(); }
+  function start() { ready(); splitTitle(); demo(); reveal(); scrollFx(); specks(); buildDabeli(); khamanDrift(); spotlight(); featureViz(); calc(); form(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
