@@ -180,6 +180,48 @@
     update();
   }
 
+  /** The dabeli: each part drops into place as you scroll, then it is billed. */
+  function buildDabeli() {
+    var sec = document.querySelector('[data-build]');
+    if (!sec) return;
+    var layers = Array.prototype.slice.call(sec.querySelectorAll('.dab .L')), steps = sec.querySelectorAll('.build-steps li');
+    var shadow = sec.querySelector('.dab-shadow'), n = layers.length, len = 0.78 / n;
+    var back = function (t) { var c = 1.6; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+    function draw(p) {
+      var landed = 0;
+      layers.forEach(function (g, i) {
+        var t = clamp((p - (0.04 + i * len)) / len), drop = i === n - 1 ? 70 : 230;
+        g.style.transform = 'translateY(' + (-(1 - back(t)) * drop).toFixed(1) + 'px)';
+        g.style.opacity = clamp(t * 2.5).toFixed(2);
+        if (t >= 1) landed = i + 1;
+      });
+      Array.prototype.forEach.call(steps, function (li, i) { li.classList.toggle('on', i < landed); li.classList.toggle('now', i === Math.max(0, landed - 1) && landed > 0); });
+      if (shadow) shadow.style.opacity = (0.15 + 0.3 * clamp(p * 1.3)).toFixed(2);
+      sec.classList.toggle('done', p > 0.86);
+    }
+    if (still) return draw(1);
+    var busy = false;
+    function update() {
+      busy = false;
+      var r = sec.getBoundingClientRect();
+      draw(clamp(-r.top / (r.height - window.innerHeight)));
+    }
+    window.addEventListener('scroll', function () { if (!busy) { busy = true; requestAnimationFrame(update); } }, { passive: true });
+    window.addEventListener('resize', update);
+    update();
+  }
+
+  /** Khaman pieces drift at different speeds as the page scrolls. */
+  function khamanDrift() {
+    var hero = document.getElementById('hero');
+    if (!hero || still) return;
+    var busy = false;
+    window.addEventListener('scroll', function () {
+      if (busy) return; busy = true;
+      requestAnimationFrame(function () { busy = false; if (window.scrollY < window.innerHeight * 1.5) hero.style.setProperty('--sy', Math.round(window.scrollY)); });
+    }, { passive: true });
+  }
+
   /** Feature cards: a soft light follows the pointer. */
   function spotlight() {
     Array.prototype.forEach.call(document.querySelectorAll('.card'), function (c) {
@@ -273,6 +315,6 @@
     });
   }
 
-  function start() { ready(); splitTitle(); reveal(); scrollFx(); specks(); spotlight(); calc(); form(); }
+  function start() { ready(); splitTitle(); reveal(); scrollFx(); specks(); buildDabeli(); khamanDrift(); spotlight(); calc(); form(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
