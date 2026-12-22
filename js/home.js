@@ -152,11 +152,21 @@
       lit.innerHTML = lit.textContent.trim().split(/\s+/).map(function (w) { return '<span>' + w.replace(/</g, '&lt;') + '</span>'; }).join(' ');
       words = Array.prototype.slice.call(lit.children);
     }
+    var sheets = Array.prototype.slice.call(document.querySelectorAll('.sheet'));
     var busy = false;
+    /** The header takes the colours of the section under it (the last one there lies on top). */
+    function headerTheme() {
+      var y = top.offsetHeight / 2, light = false;
+      sheets.forEach(function (el) {
+        var b = el.getBoundingClientRect();
+        if (b.top <= y && b.bottom > y) light = el.classList.contains('lt');
+      });
+      top.classList.toggle('lt', light);
+    }
     function update() {
       busy = false;
       var vh = window.innerHeight, r;
-      if (top) top.classList.toggle('scrolled', window.scrollY > 8);
+      if (top) { top.classList.toggle('scrolled', window.scrollY > 8); headerTheme(); }
       if (still) { words.forEach(function (w) { w.classList.add('on'); }); return; }
       if (demo) { r = demo.getBoundingClientRect(); demo.style.setProperty('--p', clamp((vh - r.top) / (vh * .55)).toFixed(3)); }
       if (steps) { r = steps.getBoundingClientRect(); steps.style.setProperty('--p', clamp((vh * .85 - r.top) / (vh * .5)).toFixed(3)); }
@@ -196,7 +206,7 @@
     function update() {
       busy = false;
       var r = sec.getBoundingClientRect();
-      draw(clamp(-r.top / (r.height - window.innerHeight)));
+      draw(clamp(-r.top / (r.height - window.innerHeight * 1.5))); // the next sheet covers the last half screen
     }
     window.addEventListener('scroll', function () { if (!busy) { busy = true; requestAnimationFrame(update); } }, { passive: true });
     window.addEventListener('resize', update);
