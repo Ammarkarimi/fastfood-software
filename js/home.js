@@ -14,9 +14,7 @@
   /** Calls back true when this device has a shop set up for billing. */
   function setUp(cb) {
     if (ls('ffpos:setup') === '1') return cb(true);
-    var shops = [];
-    try { shops = JSON.parse(ls('ffpos-shops') || '[]') || []; } catch (e) { shops = []; }
-    if (shops.length || ls('ffpos-shop')) return cb(true);
+    // only a licence counts: a device that merely opened /app once still sees this page
     try { if (/"code"\s*:\s*"[^"]+"/.test(ls('ffpos:kv') || '')) return cb(true); } catch (e) { /* ignore */ }
     if (!window.indexedDB) return cb(false);
     var done = false, finish = function (v) { if (!done) { done = true; cb(v); } };
