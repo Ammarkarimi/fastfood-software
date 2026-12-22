@@ -60,8 +60,10 @@ function hashPassword(pw, saltHex) {
   const hash = crypto.scryptSync(String(pw), Buffer.from(salt, 'hex'), 32, { N: 16384, r: 8, p: 1 }).toString('hex');
   return { salt, hash };
 }
+const NO_OWNER_SALT = crypto.randomBytes(16).toString('hex');
 function passwordMatches(owner, pw) {
-  if (!owner || !owner.pw || !owner.pw.salt) return false;
+  // an unknown mobile number takes as long as a wrong password, so the reply time does not tell them apart
+  if (!owner || !owner.pw || !owner.pw.salt) { hashPassword(pw, NO_OWNER_SALT); return false; }
   const a = Buffer.from(hashPassword(pw, owner.pw.salt).hash, 'hex');
   const b = Buffer.from(owner.pw.hash, 'hex');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
@@ -339,7 +341,7 @@ function admin(data, action, p, now) {
       if (same && (!owner || same.id !== owner.id)) throw new InputError('Another owner already uses this mobile number.');
       const pw = String(p.password || '');
       if (isNew && !pw) throw new InputError('Set a password for the owner.');
-      if (pw && (pw.length < 6 || pw.length > 100)) throw new InputError('The password must be at least 6 characters.');
+      if (pw && (pw.length < 8 || pw.length > 100)) throw new InputError('The password must be at least 8 characters.');
       if (!Array.isArray(p.shops)) throw new InputError('Choose the owner\'s shops.');
       const shops = [];
       for (const c of p.shops) {

@@ -5,7 +5,7 @@ const zlib = require('zlib');
 const core = require('./licence-core');
 const sc = require('./sync-core');
 const mc = require('./menu-core');
-const { update, getStore, getFiles, Conflict } = require('./store');
+const { update, getStore, getFiles, Conflict, TooLarge } = require('./store');
 
 const MAX_BODY = 16 * 1024;
 const ADMIN_MAX_BODY = 1024 * 1024; // a shop menu
@@ -199,7 +199,12 @@ async function admin(req, res) {
   if (tooManyFails(ip)) return send(res, 429, { ok: false, error: 'Too many wrong passwords. Try again in 15 minutes.' });
   // a login (password, and the authenticator code when 2-step login is on) gives a token for 12 hours
   if (!adminTokenOk(req.headers['x-admin-token'])) {
-    if (!passwordOk(req.headers['x-admin-password']) || !totpOk(req.headers['x-admin-code'])) {
+    const pwOk = passwordOk(req.headers['x-admin-password']);
+    // a wrong value in ADMIN_TOTP_SECRET (such as the 6-digit code) must not act as a weak key
+    if (pwOk && process.env.ADMIN_TOTP_SECRET && base32(process.env.ADMIN_TOTP_SECRET).length < 16) {
+      return send(res, 503, { ok: false, error: 'ADMIN_TOTP_SECRET on the server is not a full key. Put the 32-character key there (not the 6-digit code) and redeploy.' });
+    }
+    if (!pwOk || !totpOk(req.headers['x-admin-code'])) {
       recordFail(ip);
       await new Promise((r) => setTimeout(r, 600));
       return send(res, 401, { ok: false, error: process.env.ADMIN_TOTP_SECRET ? 'Wrong password or code' : 'Wrong password' });
@@ -225,6 +230,7 @@ async function admin(req, res) {
 // ---------------------------------------------------------------- enquiries (landing page contact form)
 const LEADS_FILE = 'sync/LEADS/list.json';
 const MAX_LEADS = 500;
+const LEADS_AN_HOUR = 40; // from everyone together, so a flood cannot push the real enquiries out of the list
 const leadHits = new Map();
 
 /** Changes the enquiry list with fn(list) -> list, retrying if it changed in between. */
@@ -257,8 +263,13 @@ async function contact(req, res) {
   if (!lead.name || String(lead.phone).replace(/\D/g, '').length < 10) return send(res, 400, { ok: false, error: 'Please enter your name and a 10-digit mobile number.' });
   if (!(await humanOk(body.turnstile, ip))) return send(res, 400, { ok: false, error: 'Please complete the check above the Send button and try again.' });
   try {
-    await changeLeads((list) => [lead].concat(list));
     hits.push(now); leadHits.set(ip, hits);
+    let full = false;
+    await changeLeads((list) => {
+      full = list.filter((l) => now - Date.parse(l.at) < 3600e3).length >= LEADS_AN_HOUR;
+      return full ? list : [lead].concat(list);
+    });
+    if (full) return send(res, 429, { ok: false, error: 'We are getting too many messages right now. Please try again later.' });
     send(res, 200, { ok: true });
   } catch (e) {
     console.error(e);
@@ -412,6 +423,7 @@ async function sync(req, res) {
     send(res, 200, reply, CORS);
   } catch (e) {
     if (e instanceof sc.SyncError) return send(res, e.status, { ok: false, error: e.message }, CORS);
+    if (e instanceof TooLarge) return send(res, 413, { ok: false, error: e.message }, CORS);
     console.error(e);
     send(res, 500, { ok: false, error: 'Server error' }, CORS);
   }

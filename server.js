@@ -30,6 +30,9 @@ try {
   if (SITE) (cfg.rewrites || []).forEach((r) => { REWRITES[r.source] = r.destination; });
 } catch (e) { /* optional */ }
 
+// from the source folder only the files of the website are served, never the server code or data
+const PUBLIC = /^\/((index|home|admin|owner)\.html|manifest\.webmanifest|sw\.js|(css|js|icons|img)\/.+)$/;
+
 http.createServer((req, res) => {
   let p;
   try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch (e) { res.writeHead(400); return res.end('Bad request'); }
@@ -45,6 +48,8 @@ http.createServer((req, res) => {
   if (p === '/owner') p = '/owner.html';
   if (Object.prototype.hasOwnProperty.call(REWRITES, p)) p = REWRITES[p];
   if (p === '/') p = '/index.html';
+  p = path.posix.normalize(p);
+  if (!SITE && !PUBLIC.test(p)) { res.writeHead(404); return res.end('Not found'); }
   const file = path.normalize(path.join(root, p));
   if (!file.startsWith(root + path.sep) || file.includes(`${path.sep}.`)) { res.writeHead(403); return res.end('Forbidden'); }
   fs.readFile(file, (err, data) => {

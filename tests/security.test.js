@@ -104,6 +104,45 @@ test('admin API: locks out after 10 wrong passwords from one address', async () 
   assert.equal((await call('right-password', '8.8.8.8')).status, 200); // other addresses are not affected
 });
 
+test('admin API: a short or wrong 2-step key is refused, not used', async () => {
+  const h = require('../server/handlers.js');
+  process.env.ADMIN_PASSWORD = 'right-password';
+  process.env.ADMIN_TOTP_SECRET = '234567';
+  try {
+    const r = await new Promise((resolve) => {
+      const res = { setHeader() {}, end(s) { resolve({ status: this.statusCode, body: JSON.parse(s) }); } };
+      h.admin({ method: 'POST', body: { action: 'list' }, headers: { 'x-admin-password': 'right-password', 'x-admin-code': '000000', 'x-real-ip': '7.7.7.7' } }, res);
+    });
+    assert.equal(r.status, 503);
+    assert.equal(r.body.shops, undefined);
+  } finally { delete process.env.ADMIN_TOTP_SECRET; }
+});
+
+test('contact form: a flood from many addresses is stopped and keeps the earlier enquiries', async () => {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  process.env.SYNC_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'leads-'));
+  const h = require('../server/handlers.js');
+  const call = (i) => new Promise((resolve) => {
+    const res = { setHeader() {}, end(s) { resolve({ status: this.statusCode, body: JSON.parse(s) }); } };
+    h.contact({ method: 'POST', body: { name: 'Shop ' + i, phone: '9876543210' }, headers: { 'x-real-ip': '10.0.0.' + i } }, res);
+  });
+  for (let i = 0; i < 40; i++) assert.equal((await call(i)).status, 200);
+  assert.equal((await call(41)).status, 429);
+  const saved = (await require('../server/store.js').getFiles().read('sync/LEADS/list.json')).data.leads;
+  assert.equal(saved.length, 40);
+  assert.equal(saved[39].name, 'Shop 0');
+});
+
+test('cloud copy: only real months, and no file too large to read back', async () => {
+  const sc = require('../server/sync-core.js'), store = require('../server/store.js');
+  const now = Date.parse('2026-12-22T06:00:00Z');
+  const push = (month) => sc.readPush({ months: [{ month, orders: [], expenses: [] }] }, now);
+  assert.equal(push('2026-12').months.length, 1);
+  assert.equal(push('2024-02').months.length, 1);
+  ['9999-01', '2027-03', '0001-01'].forEach((m) => assert.throws(() => push(m), /Bad month/));
+  await assert.rejects(store.localFiles(require('os').tmpdir()).write('sync/FFP-AAAA-AAAA/x.json', { a: 'x'.repeat(41 * 1024 * 1024) }), store.TooLarge);
+});
+
 test('backup check: keeps good records, drops broken ones, never imports a licence', () => {
   const DEFAULTS = { shopName: 'My Shop', taxRate: 5, taxEnabled: false, pin: '', pinHash: '' };
   const d = BackupCheck.clean({

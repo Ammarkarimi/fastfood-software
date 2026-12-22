@@ -88,7 +88,13 @@ function fileStore(file) {
  */
 const zlib = require('zlib');
 const MAX_FILE = 40 * 1024 * 1024; // unpacked
-const pack = (data) => zlib.gzipSync(Buffer.from(JSON.stringify(data)));
+class TooLarge extends Error {}
+/** A file that could not be read back (over MAX_FILE) is never written: it would block the shop's reports. */
+function pack(data) {
+  const raw = Buffer.from(JSON.stringify(data));
+  if (raw.length > MAX_FILE) throw new TooLarge('Data too large.');
+  return zlib.gzipSync(raw);
+}
 const unpack = (buf) => JSON.parse(zlib.gunzipSync(buf, { maxOutputLength: MAX_FILE }).toString('utf8'));
 const SAFE_PATH = /^sync\/[A-Z0-9-]+\/[A-Za-z0-9/._-]+$/;
 function checkPath(p) { if (!SAFE_PATH.test(p) || p.includes('..')) throw new Error('Bad file path: ' + p); }
@@ -212,4 +218,4 @@ async function update(fn, store) {
   throw new Error('Could not save, please try again.');
 }
 
-module.exports = { getStore, update, fileStore, Conflict, getFiles, localFiles, blobRead };
+module.exports = { getStore, update, fileStore, Conflict, TooLarge, getFiles, localFiles, blobRead };

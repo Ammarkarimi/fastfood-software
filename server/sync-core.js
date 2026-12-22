@@ -56,7 +56,7 @@ const okProduct = (p) => typeof p.name === 'string';
 /** Validates a push from a shop. Returns the parts to store. */
 function readPush(body, now) {
   const out = { live: null, months: [], catalog: null };
-  const today = core.todayIn(core.TZ, now);
+  const today = core.todayIn(core.TZ, now), lastMonth = core.addMonths(today, 1).slice(0, 7);
   if (body.live != null) {
     const l = body.live;
     if (!isObj(l) || !core.isDate(l.date) || core.daysBetween(today, l.date) > 1) throw new SyncError(400, 'Bad live data.');
@@ -65,7 +65,8 @@ function readPush(body, now) {
   if (body.months != null) {
     if (!Array.isArray(body.months) || body.months.length > 3) throw new SyncError(400, 'Send at most 3 months at a time.');
     for (const m of body.months) {
-      if (!isObj(m) || !MONTH_RE.test(String(m.month || ''))) throw new SyncError(400, 'Bad month.');
+      // only real months: a leaked code must not be able to fill the storage with made-up ones
+      if (!isObj(m) || !MONTH_RE.test(String(m.month || '')) || m.month < '2015-01' || m.month > lastMonth) throw new SyncError(400, 'Bad month.');
       out.months.push({ month: m.month, orders: cleanList(m.orders, MAX_ORDERS, 'bills', okOrder), expenses: cleanList(m.expenses, MAX_EXPENSES, 'expenses', okExpense) });
     }
   }

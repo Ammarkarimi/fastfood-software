@@ -327,7 +327,7 @@
       body: '<form id="a-of" class="form-grid" autocomplete="off">' +
         '<label class="field span-2"><span>Owner name</span><input class="input" name="name" required value="' + esc(d.name) + '" autofocus></label>' +
         '<label class="field"><span>Mobile number (login)</span><input class="input" name="phone" inputmode="tel" required value="' + esc(d.phone) + '"></label>' +
-        '<label class="field"><span>' + (isNew ? 'Password' : 'New password') + '</span><input class="input" name="password" type="text" minlength="6" ' + (isNew ? 'required' : 'placeholder="leave empty to keep"') + ' autocomplete="new-password"></label>' +
+        '<label class="field"><span>' + (isNew ? 'Password' : 'New password') + '</span><input class="input" name="password" type="text" minlength="8" ' + (isNew ? 'required' : 'placeholder="leave empty to keep"') + ' autocomplete="new-password"></label>' +
         '<div class="field span-2"><span>Shops</span><div class="owner-shops">' +
           (shops.length ? shops.map(function (s) {
             var other = s.ownerId && s.ownerId !== d.id;
