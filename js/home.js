@@ -92,10 +92,133 @@
       if (i > 0) el.style.transitionDelay = Math.min(i % 3, 2) * 0.09 + 's';
       io.observe(el);
     });
-    var top = document.getElementById('top');
-    var onScroll = function () { if (top) top.classList.toggle('scrolled', window.scrollY > 8); };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
+  }
+
+  // ---------------------------------------------------------------- motion
+  var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function clamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+  /** Headline words slide up one after another. */
+  function splitTitle() {
+    var h = document.querySelector('.split');
+    if (!h) return;
+    var nodes = Array.prototype.slice.call(h.childNodes), i = 0;
+    h.textContent = '';
+    var word = function (content) {
+      var w = document.createElement('span'), s = document.createElement('span');
+      w.className = 'w'; s.style.transitionDelay = (0.08 * i++) + 's';
+      if (typeof content === 'string') s.textContent = content; else s.appendChild(content);
+      w.appendChild(s); h.appendChild(w); h.appendChild(document.createTextNode(' '));
+    };
+    nodes.forEach(function (n) {
+      if (n.nodeType === 3) n.textContent.split(/\s+/).filter(Boolean).forEach(word);
+      else word(n);
+    });
+    requestAnimationFrame(function () { requestAnimationFrame(function () { h.classList.add('go'); }); });
+  }
+
+  /** Slow drifting specks in the hero, like sesame and spice in warm light. */
+  function specks() {
+    var c = document.getElementById('specks'), hero = document.getElementById('hero');
+    if (!c || !c.getContext || still) return;
+    var x = c.getContext('2d'), dpr = Math.min(window.devicePixelRatio || 1, 2), W, H, dots = [];
+    var cols = ['251,191,36', '249,115,22', '255,237,213', '163,230,53'];
+    function size() {
+      W = c.offsetWidth; H = c.offsetHeight; c.width = W * dpr; c.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var n = Math.round(Math.min(110, W * H / 14000));
+      dots = [];
+      for (var k = 0; k < n; k++) dots.push({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.4 + .3, v: Math.random() * .25 + .05, s: Math.random() * 6.28, c: cols[k % 4], a: Math.random() * .5 + .2 });
+    }
+    size(); window.addEventListener('resize', size);
+    var t = 0;
+    (function frame() {
+      requestAnimationFrame(frame);
+      if (hero.getBoundingClientRect().bottom < 0 || document.hidden) return;
+      t += .01; x.clearRect(0, 0, W, H);
+      dots.forEach(function (d) {
+        d.y -= d.v; if (d.y < -4) { d.y = H + 4; d.x = Math.random() * W; }
+        var a = d.a * (.6 + .4 * Math.sin(t * 2 + d.s));
+        x.beginPath(); x.arc(d.x + Math.sin(t + d.s) * 6, d.y, d.r, 0, 6.283);
+        x.fillStyle = 'rgba(' + d.c + ',' + a.toFixed(3) + ')'; x.fill();
+      });
+    })();
+  }
+
+  /** Everything tied to the scroll position: the hero screen, the lit words, the sideways rail, the steps line. */
+  function scrollFx() {
+    var top = document.getElementById('top'), stage = document.querySelector('.stage'), steps = document.querySelector('.steps');
+    var lit = document.getElementById('lit'), rail = document.querySelector('[data-rail]'), track = rail && rail.querySelector('.rail-track');
+    var words = [];
+    if (lit) {
+      lit.innerHTML = lit.textContent.trim().split(/\s+/).map(function (w) { return '<span>' + w.replace(/</g, '&lt;') + '</span>'; }).join(' ');
+      words = Array.prototype.slice.call(lit.children);
+    }
+    var busy = false;
+    function update() {
+      busy = false;
+      var vh = window.innerHeight, r;
+      if (top) top.classList.toggle('scrolled', window.scrollY > 8);
+      if (still) { words.forEach(function (w) { w.classList.add('on'); }); return; }
+      if (stage) { r = stage.getBoundingClientRect(); stage.style.setProperty('--p', clamp((vh - r.top) / (vh * .7)).toFixed(3)); }
+      if (steps) { r = steps.getBoundingClientRect(); steps.style.setProperty('--p', clamp((vh * .85 - r.top) / (vh * .5)).toFixed(3)); }
+      if (words.length) {
+        r = lit.getBoundingClientRect();
+        var on = Math.round(clamp((vh * .8 - r.top) / (r.height + vh * .3)) * words.length);
+        words.forEach(function (w, i) { w.classList.toggle('on', i < on); });
+      }
+      if (track) {
+        if (window.innerWidth > 860) {
+          r = rail.getBoundingClientRect();
+          var p = clamp(-r.top / (r.height - vh));
+          track.style.transform = 'translateX(' + (-(track.scrollWidth - window.innerWidth) * p).toFixed(1) + 'px)';
+        } else track.style.transform = '';
+      }
+    }
+    var ask = function () { if (!busy) { busy = true; requestAnimationFrame(update); } };
+    window.addEventListener('scroll', ask, { passive: true });
+    window.addEventListener('resize', ask);
+    update();
+  }
+
+  /** Feature cards: a soft light follows the pointer. */
+  function spotlight() {
+    Array.prototype.forEach.call(document.querySelectorAll('.card'), function (c) {
+      c.addEventListener('pointermove', function (e) {
+        var r = c.getBoundingClientRect();
+        c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
+      });
+    });
+  }
+
+  /** The weighing demo: grams to rupees, or rupees to grams. */
+  function calc() {
+    var box = document.getElementById('calc');
+    if (!box) return;
+    var g = document.getElementById('calc-g'), gv = document.getElementById('calc-gv'), amt = document.getElementById('calc-amt');
+    var av = document.getElementById('calc-av'), total = document.getElementById('calc-total'), rate = 240;
+    function show(v) {
+      var t = v.toFixed(2);
+      if (total.textContent !== t) { total.textContent = t; total.classList.remove('bump'); void total.offsetWidth; total.classList.add('bump'); }
+    }
+    function byWeight() { amt.value = ''; av.innerHTML = '&nbsp;'; gv.textContent = g.value + ' g'; show(rate * g.value / 1000); }
+    function byAmount() {
+      var a = parseFloat(amt.value);
+      if (!(a > 0)) return byWeight();
+      var grams = Math.round(a / rate * 1000);
+      av.textContent = grams + ' g'; gv.textContent = grams + ' g';
+      g.value = Math.max(50, Math.min(1000, Math.round(grams / 50) * 50));
+      show(a);
+    }
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-rate]');
+      if (!b) return;
+      rate = +b.dataset.rate;
+      Array.prototype.forEach.call(box.querySelectorAll('[data-rate]'), function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      if (amt.value) byAmount(); else byWeight();
+    });
+    g.addEventListener('input', byWeight);
+    amt.addEventListener('input', byAmount);
+    byWeight();
   }
 
   // ---------------------------------------------------------------- contact form
@@ -103,7 +226,7 @@
   function human(siteKey) {
     var box = document.getElementById('cf-check');
     if (!siteKey || !box) return;
-    window.onYumtrixCheck = function () { window.turnstile.render(box, { sitekey: siteKey, theme: 'light' }); };
+    window.onYumtrixCheck = function () { window.turnstile.render(box, { sitekey: siteKey, theme: 'dark' }); };
     var sc = document.createElement('script');
     sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onYumtrixCheck&render=explicit';
     sc.async = true;
@@ -150,6 +273,6 @@
     });
   }
 
-  function start() { ready(); reveal(); form(); }
+  function start() { ready(); splitTitle(); reveal(); scrollFx(); specks(); spotlight(); calc(); form(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
