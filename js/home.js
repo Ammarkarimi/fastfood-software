@@ -144,10 +144,9 @@
     })();
   }
 
-  /** Everything tied to the scroll position: the hero screen, the lit words, the sideways rail, the steps line. */
+  /** Everything tied to the scroll position: the header, the lit words, the steps line. */
   function scrollFx() {
-    var top = document.getElementById('top'), stage = document.querySelector('.stage'), steps = document.querySelector('.steps');
-    var lit = document.getElementById('lit'), rail = document.querySelector('[data-rail]'), track = rail && rail.querySelector('.rail-track');
+    var top = document.getElementById('top'), steps = document.querySelector('.steps'), lit = document.getElementById('lit');
     var words = [];
     if (lit) {
       lit.innerHTML = lit.textContent.trim().split(/\s+/).map(function (w) { return '<span>' + w.replace(/</g, '&lt;') + '</span>'; }).join(' ');
@@ -159,19 +158,11 @@
       var vh = window.innerHeight, r;
       if (top) top.classList.toggle('scrolled', window.scrollY > 8);
       if (still) { words.forEach(function (w) { w.classList.add('on'); }); return; }
-      if (stage) { r = stage.getBoundingClientRect(); stage.style.setProperty('--p', clamp((vh - r.top) / (vh * .7)).toFixed(3)); }
       if (steps) { r = steps.getBoundingClientRect(); steps.style.setProperty('--p', clamp((vh * .85 - r.top) / (vh * .5)).toFixed(3)); }
       if (words.length) {
         r = lit.getBoundingClientRect();
         var on = Math.round(clamp((vh * .8 - r.top) / (r.height + vh * .3)) * words.length);
         words.forEach(function (w, i) { w.classList.toggle('on', i < on); });
-      }
-      if (track) {
-        if (window.innerWidth > 860) {
-          r = rail.getBoundingClientRect();
-          var p = clamp(-r.top / (r.height - vh));
-          track.style.transform = 'translateX(' + (-(track.scrollWidth - window.innerWidth) * p).toFixed(1) + 'px)';
-        } else track.style.transform = '';
       }
     }
     var ask = function () { if (!busy) { busy = true; requestAnimationFrame(update); } };
@@ -224,12 +215,71 @@
 
   /** Feature cards: a soft light follows the pointer. */
   function spotlight() {
-    Array.prototype.forEach.call(document.querySelectorAll('.card'), function (c) {
+    Array.prototype.forEach.call(document.querySelectorAll('.bx'), function (c) {
       c.addEventListener('pointermove', function (e) {
         var r = c.getBoundingClientRect();
         c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
       });
     });
+  }
+
+  /** Feature pictures: counting shop sales, tapping item tiles, a QR pattern. */
+  function featureViz() {
+    var fmt = function (n) { return Math.round(n).toLocaleString('en-IN'); };
+    var ticks = Array.prototype.slice.call(document.querySelectorAll('[data-tick]'));
+    var dash = document.querySelector('.bx-dash'), started = false;
+    function count() {
+      if (started || !dash || !dash.classList.contains('in')) return;
+      started = true;
+      var t0 = performance.now();
+      (function step(t) {
+        var k = Math.min(1, (t - t0) / 1400), e = 1 - Math.pow(1 - k, 3);
+        ticks.forEach(function (el) { el.textContent = fmt(+el.dataset.tick * e); });
+        if (k < 1) requestAnimationFrame(step); else live();
+      })(t0);
+    }
+    function live() { // a new bill now and then
+      if (still) return;
+      setInterval(function () {
+        if (document.hidden) return;
+        var i = 1 + Math.floor(Math.random() * (ticks.length - 1)), add = [30, 60, 90, 120, 45][Math.floor(Math.random() * 5)];
+        ticks[i].dataset.tick = +ticks[i].dataset.tick + add; ticks[0].dataset.tick = +ticks[0].dataset.tick + add;
+        [ticks[0], ticks[i]].forEach(function (el) { el.textContent = fmt(el.dataset.tick); });
+      }, 2600);
+    }
+    if (ticks.length) {
+      if (still) ticks.forEach(function (el) { el.textContent = fmt(el.dataset.tick); });
+      else { ticks.forEach(function (el) { el.textContent = '0'; }); setInterval(count, 300); }
+    }
+    var tiles = document.querySelectorAll('.tiles > span'), sum = document.getElementById('tap-total');
+    if (tiles.length && sum && !still) {
+      var price = [60, 120, 30, 12, 10, 140], order = [2, 0, 3, 2, 4, 1, 5], k = 0, total = 0;
+      setInterval(function () {
+        if (document.hidden || !tiles[0].closest('.bx').classList.contains('in')) return;
+        if (k === order.length) { k = 0; total = 0; sum.textContent = '0.00'; return; }
+        var i = order[k++], el = tiles[i];
+        el.classList.add('tap'); setTimeout(function () { el.classList.remove('tap'); }, 260);
+        total += price[i]; sum.textContent = total.toFixed(2);
+      }, 900);
+    } else if (sum) sum.textContent = '384.00';
+    var qr = document.getElementById('fake-qr');
+    if (qr) {
+      var R = 17, cells = '', rnd = 7;
+      var finder = function (x, y) {
+        return [[0, 0], [R - 7, 0], [0, R - 7]].some(function (o) {
+          var a = x - o[0], b = y - o[1];
+          if (a < 0 || b < 0 || a > 6 || b > 6) return false;
+          return a === 0 || b === 0 || a === 6 || b === 6 || (a > 1 && a < 5 && b > 1 && b < 5);
+        });
+      };
+      var inFinder = function (x, y) { return (x < 8 && y < 8) || (x > R - 9 && y < 8) || (x < 8 && y > R - 9); };
+      for (var y = 0; y < R; y++) for (var x = 0; x < R; x++) {
+        rnd = (rnd * 1103515245 + 12345) % 2147483648;
+        var on = inFinder(x, y) ? finder(x, y) : rnd % 100 < 46;
+        cells += on ? '<i></i>' : '<span></span>';
+      }
+      qr.innerHTML = cells;
+    }
   }
 
   /** The weighing demo: grams to rupees, or rupees to grams. */
@@ -315,6 +365,6 @@
     });
   }
 
-  function start() { ready(); splitTitle(); reveal(); scrollFx(); specks(); buildDabeli(); khamanDrift(); spotlight(); calc(); form(); }
+  function start() { ready(); splitTitle(); reveal(); scrollFx(); specks(); buildDabeli(); khamanDrift(); spotlight(); featureViz(); calc(); form(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

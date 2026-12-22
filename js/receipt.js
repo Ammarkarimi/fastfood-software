@@ -173,7 +173,7 @@
     if (!st) { st = document.createElement('style'); st.id = 'print-page-style'; document.head.appendChild(st); }
     st.textContent = width === 'a4'
       ? '@page { size: A4; margin: 12mm; }'
-      : '@page { size: ' + width + 'mm auto; margin: 2mm; }';
+      : '@page { size: ' + width + 'mm auto; margin: 0; }';
   }
 
   function show(html, width) {

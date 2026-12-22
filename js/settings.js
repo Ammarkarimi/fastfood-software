@@ -145,13 +145,13 @@
         ? '<p class="muted small">Normally ' + b + ' shows its print window for every bill. Open the billing with the direct-print launcher and the KOTs and the bill go straight to the printer when you press Save or Save and print.</p>' +
           '<ol class="steps small">' +
             '<li>In Windows Settings &gt; Printers, set the 80 mm receipt printer as the <b>default printer</b>.</li>' +
-            '<li>Print one test bill from the print window: choose the receipt printer, set Margins to <b>None</b> and turn off <b>Headers and footers</b>. ' + b + ' remembers this.</li>' +
+            '<li>Print one test bill from the print window and choose the receipt printer. ' + b + ' remembers it. The bill already has the right margins for 58 mm and 80 mm rolls.</li>' +
             '<li>Download the launcher and open it (if ' + b + ' asks, choose Keep). It closes ' + b + ' once, puts a <b>Billing - direct print</b> icon on the desktop and opens the billing.</li>' +
             '<li>From now on, open the billing from that desktop icon. Your bills and items stay as they are.</li>' +
           '</ol>' +
           '<div class="btn-row"><button class="btn btn-primary" id="s-web-launcher">' + Icons.svg('download') + 'Download direct-print launcher</button>' +
             '<button class="btn" id="s-web-manual">Make the icon myself</button></div>'
-        : '<p class="muted small">A web browser shows its print window for every bill. Select the receipt printer in it once; the browser remembers it. Set Margins to None and turn off Headers and footers. To print without the print window, use the billing on a Windows computer with the direct-print launcher, or the Windows desktop app.</p>') +
+        : '<p class="muted small">A web browser shows its print window for every bill. Select the receipt printer in it once; the browser remembers it. To print without the print window, use the billing on a Windows computer with the direct-print launcher, or the Windows desktop app.</p>') +
       '</div>';
   }
 

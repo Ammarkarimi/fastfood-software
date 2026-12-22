@@ -698,7 +698,10 @@ body.admin { overflow: hidden; }
   html, body { background: #fff !important; height: auto; overflow: visible; }
   body > *:not(#print-area) { display: none !important; }
   #print-area { display: block !important; }
-  #print-area[data-width="58"] .receipt, #print-area[data-width="80"] .receipt { margin: 0; }
+  /* Roll paper: the page has no margin, so the 72 mm (80 mm roll) or 48 mm (58 mm roll) print width sits in the
+     middle of the roll, the same space on both sides. A little extra paper at the end so the cutter does not
+     cut through the last line. */
+  #print-area[data-width="58"] .receipt, #print-area[data-width="80"] .receipt { margin: 0 auto; padding: 1.5mm 2mm 6mm; }
   .receipt { box-shadow: none; }
 }
 

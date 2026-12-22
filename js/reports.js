@@ -58,6 +58,7 @@
       var b = e.target.closest('[data-goto-tab]');
       if (b) return tab(b.dataset.gotoTab);
       if (e.target.closest('[data-gst-settings]')) { App.settingsTab = 'tax'; App.go('settings'); }
+      if (e.target.closest('[data-tally]')) tallyDialog();
     });
     load();
   }
@@ -393,7 +394,8 @@
     var edit = App.ownerMode || (other && ui.shop === 'there') ? '' : '<button class="btn btn-sm" data-gst-settings>' + Icons.svg('settings') + 'Edit GST settings</button>';
     var info = '<div class="gst-info"><span><span class="muted">GSTIN</span> <b class="notranslate">' + esc(s.gstin || 'Not set') + '</b></span>' +
       '<span><span class="muted">Now</span> <b>' + (s.taxEnabled ? esc(lbl) + ' ' + Pricing.trimNum(s.taxRate, 2) + '%, ' + (s.taxInclusive ? 'included in item rates' : 'added to the bill') : 'Tax is off') + '</b></span></div>';
-    var head = '<section class="card"><div class="card-head"><h2>' + esc(lbl) + ' report, ' + esc(rangeLabel()) + '</h2>' + edit + '</div>' + info;
+    var tallyBtn = r.bills ? '<button class="btn btn-sm" data-tally>' + Icons.svg('download') + 'Export to Tally</button>' : '';
+    var head = '<section class="card"><div class="card-head"><h2>' + esc(lbl) + ' report, ' + esc(rangeLabel()) + '</h2><div class="btn-row">' + tallyBtn + edit + '</div></div>' + info;
     if (!r.bills) return head + '<div class="empty small">No sales for ' + esc(rangeLabel()) + '.</div></section>';
     var html = head +
       '<div class="kpis gst-kpis">' +
@@ -716,6 +718,114 @@
     if (rows.length < 2) return App.toast('Nothing to export');
     App.downloadFile(name, App.toCsv(rows), 'text/csv;charset=utf-8');
   }
+
+  // ---------------------------------------------------------------- Tally export
+  /*
+   * TallyPrime / Tally.ERP 9 XML: Sales vouchers for the period, either one voucher a day (all bills of the
+   * day added up, the usual way for counter sales) or one voucher per bill. The ledgers are in the file too,
+   * so a new company gets them; Tally keeps ledgers that already exist.
+   */
+  var TALLY_KEY = 'ffpos-tally';
+  var TALLY_DEF = { company: '', mode: 'day', cash: 'Cash', upi: 'UPI Collection', card: 'Card Collection', due: 'Credit Customers',
+    sales: 'Sales', cgst: 'Output CGST', sgst: 'Output SGST', round: 'Round Off', vtype: 'Sales' };
+  function tallyConf() {
+    var c = {};
+    try { c = JSON.parse(localStorage.getItem(TALLY_KEY) || '{}') || {}; } catch (e) { c = {}; }
+    return Object.assign({}, TALLY_DEF, c);
+  }
+  function xe(v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function salesLedger(c, rate) { return c.sales + (rate ? ' ' + Pricing.trimNum(rate, 2) + '%' : ' Exempt'); }
+
+  /** Ledger amounts in paise for one or more bills: { name: paise } with debits negative, as Tally wants them. */
+  function tallyLines(c, bills) {
+    var L = {}, add = function (name, paise) { if (paise) L[name] = (L[name] || 0) + paise; };
+    var cent = function (v) { return Math.round((Number(v) || 0) * 100); };
+    bills.forEach(function (o) {
+      var tx = taxSplit(o), total = cent(o.total);
+      var pay = o.status === 'due' ? c.due : o.payment === 'upi' ? c.upi : o.payment === 'card' ? c.card : c.cash;
+      add(pay, -total); // debit: money in
+      var cg = cent(tx.cgst), sg = cent(tx.sgst), ro = cent(o.roundOff || 0);
+      add(c.cgst, cg); add(c.sgst, sg); add(c.round, ro);
+      add(salesLedger(c, Number(o.taxRate) || 0), total - cg - sg - ro); // credit: the rest, so the voucher balances
+    });
+    return L;
+  }
+
+  function tallyVoucher(c, date, no, narration, bills) {
+    var L = tallyLines(c, bills), keys = Object.keys(L).filter(function (k) { return L[k]; });
+    keys.sort(function (a, b) { return L[a] - L[b]; }); // debits first
+    return '<TALLYMESSAGE xmlns:UDF="TallyUDF"><VOUCHER VCHTYPE="' + xe(c.vtype) + '" ACTION="Create" OBJVIEW="Accounting Voucher View">' +
+      '<DATE>' + date.replace(/-/g, '') + '</DATE><EFFECTIVEDATE>' + date.replace(/-/g, '') + '</EFFECTIVEDATE>' +
+      '<VOUCHERTYPENAME>' + xe(c.vtype) + '</VOUCHERTYPENAME><VOUCHERNUMBER>' + xe(no) + '</VOUCHERNUMBER>' +
+      '<NARRATION>' + xe(narration) + '</NARRATION><PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>' +
+      keys.map(function (k) {
+        var v = L[k];
+        return '<ALLLEDGERENTRIES.LIST><LEDGERNAME>' + xe(k) + '</LEDGERNAME><ISDEEMEDPOSITIVE>' + (v < 0 ? 'Yes' : 'No') + '</ISDEEMEDPOSITIVE>' +
+          '<AMOUNT>' + (v / 100).toFixed(2) + '</AMOUNT></ALLLEDGERENTRIES.LIST>';
+      }).join('') + '</VOUCHER></TALLYMESSAGE>';
+  }
+
+  function tallyLedger(name, parent, extra) {
+    return '<TALLYMESSAGE xmlns:UDF="TallyUDF"><LEDGER NAME="' + xe(name) + '"><NAME.LIST><NAME>' + xe(name) + '</NAME></NAME.LIST>' +
+      '<PARENT>' + xe(parent) + '</PARENT>' + (extra || '') + '</LEDGER></TALLYMESSAGE>';
+  }
+
+  function tallyXml(c, r) {
+    var bills = r.orders.slice().sort(function (a, b) { return a.createdAt - b.createdAt; });
+    var rates = {};
+    bills.forEach(function (o) { rates[Number(o.taxRate) || 0] = 1; });
+    var gst = function (head) { return '<TAXTYPE>GST</TAXTYPE><GSTDUTYHEAD>' + head + '</GSTDUTYHEAD>'; };
+    var masters = [tallyLedger(c.upi, 'Bank Accounts'), tallyLedger(c.card, 'Bank Accounts'), tallyLedger(c.due, 'Sundry Debtors', '<ISBILLWISEON>No</ISBILLWISEON>'),
+      tallyLedger(c.cgst, 'Duties & Taxes', gst('Central Tax')), tallyLedger(c.sgst, 'Duties & Taxes', gst('State Tax')),
+      tallyLedger(c.round, 'Indirect Expenses')].concat(Object.keys(rates).map(function (k) { return tallyLedger(salesLedger(c, Number(k)), 'Sales Accounts'); }));
+    if (c.cash !== 'Cash') masters.push(tallyLedger(c.cash, 'Cash-in-Hand'));
+    var shop = shopTitle(), vouchers = [];
+    if (c.mode === 'bill') {
+      bills.forEach(function (o) {
+        vouchers.push(tallyVoucher(c, o.day || App.dateKey(o.createdAt), billNo(o), shop + ', bill ' + billNo(o), [o]));
+      });
+    } else {
+      var byDay = {};
+      bills.forEach(function (o) { var d = o.day || App.dateKey(o.createdAt); (byDay[d] = byDay[d] || []).push(o); });
+      Object.keys(byDay).sort().forEach(function (d) {
+        var list = byDay[d], nos = list.map(billNo);
+        vouchers.push(tallyVoucher(c, d, 'YT-' + d.replace(/-/g, ''), shop + ', counter sales of ' + list.length + ' bills, ' + nos[0] + ' to ' + nos[nos.length - 1], list));
+      });
+    }
+    return '<?xml version="1.0" encoding="UTF-8"?>\r\n<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA>' +
+      '<REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME>' + (c.company ? '<STATICVARIABLES><SVCURRENTCOMPANY>' + xe(c.company) + '</SVCURRENTCOMPANY></STATICVARIABLES>' : '') + '</REQUESTDESC>' +
+      '<REQUESTDATA>' + masters.join('') + vouchers.join('') + '</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>\r\n';
+  }
+
+  function tallyDialog() {
+    if (!data || !data.bills) return App.toast('Nothing to export');
+    var c = tallyConf(), r = data;
+    var f = function (k, label) { return '<label class="field"><span>' + label + '</span><input class="input" data-k="' + k + '" value="' + esc(c[k]) + '" maxlength="60"></label>'; };
+    App.modal({
+      title: 'Export to Tally',
+      body: '<p class="muted small">Sales vouchers for ' + esc(rangeLabel()) + ' (' + plural(r.bills, 'bill') + '), for TallyPrime or Tally.ERP 9. Cancelled bills are left out.</p>' +
+        '<div class="form-grid">' +
+          '<label class="field span-2"><span>Vouchers</span><select class="input" data-k="mode"><option value="day">One voucher a day (all bills of the day added up)</option><option value="bill">One voucher per bill</option></select></label>' +
+          '<label class="field span-2"><span>Company name in Tally (leave empty for the company that is open)</span><input class="input" data-k="company" value="' + esc(c.company) + '" maxlength="80"></label>' +
+          f('cash', 'Cash ledger') + f('upi', 'UPI ledger') + f('card', 'Card ledger') + f('due', 'Credit bills ledger') +
+          f('sales', 'Sales ledger (the tax rate is added, e.g. Sales 5%)') + f('round', 'Round off ledger') + f('cgst', 'CGST ledger') + f('sgst', 'SGST ledger') +
+          f('vtype', 'Voucher type') +
+        '</div>' +
+        '<p class="muted small">In TallyPrime: Gateway of Tally &gt; Import &gt; Transactions, choose the downloaded file. In Tally.ERP 9: Gateway of Tally &gt; Import of Data &gt; Vouchers. Ledgers that are missing are made in the right groups.</p>',
+      footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="t-go">' + Icons.svg('download') + 'Download Tally file</button>',
+      onOpen: function (m, h) {
+        m.querySelector('[data-k="mode"]').value = c.mode;
+        m.querySelector('#t-go').addEventListener('click', function () {
+          Array.prototype.forEach.call(m.querySelectorAll('[data-k]'), function (el) { c[el.dataset.k] = el.value.trim() || (el.dataset.k === 'company' ? '' : TALLY_DEF[el.dataset.k]); });
+          try { localStorage.setItem(TALLY_KEY, JSON.stringify(c)); } catch (e) { /* not saved */ }
+          App.downloadFile('tally_sales_' + ui.from + '_to_' + ui.to + '.xml', tallyXml(c, r), 'application/xml');
+          App.toast('Tally file downloaded');
+          h.close();
+        });
+      }
+    });
+  }
+  App.tallyXml = function (c, r) { return tallyXml(Object.assign({}, TALLY_DEF, c), r); }; // for tests
 
   App.pages.reports = { render: render, leave: function () { root = null; if (ro) { ro.disconnect(); ro = null; } } };
 })();
