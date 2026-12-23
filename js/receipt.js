@@ -228,10 +228,17 @@
 
   function printHtml(html, width) { return printDocs([html], width); }
   function printOrder(o, opts) { return printDocs([receiptHtml(o, opts)]); }
-  function printKot(o, opts) { return printDocs([kotHtml(o, opts)]); }
+  /** Print KOT button: the same number of copies as for a saved bill, all exactly the same. */
+  function printKot(o, opts) { return printDocs(kotDocs(o, opts)); }
 
-  /** KOTs printed for each saved bill (Settings > Printing), 2 by default: e.g. kitchen and counter. */
+  /** KOTs printed for each saved bill (Settings > Printing), 2 by default: customer and kitchen. */
   function kotCopies() { return Math.max(1, Math.min(3, Math.round(Number(App.settings.kotCopies) || 2))); }
+
+  function kotDocs(o, opts) {
+    var docs = [], k = kotHtml(o, opts);
+    for (var i = 0; i < kotCopies(); i++) docs.push(k);
+    return docs;
+  }
 
   /**
    * After a bill is saved (or an edited bill is saved again): the KOT copies, then the customer bill.
@@ -239,8 +246,7 @@
    */
   function printSaved(o, what) {
     var opts = what.edited ? { copy: 'Edited' } : {};
-    var docs = [];
-    if (what.kot) { var k = kotHtml(o, opts); for (var i = 0; i < kotCopies(); i++) docs.push(k); }
+    var docs = what.kot ? kotDocs(o, opts) : [];
     if (what.bill) docs.push(receiptHtml(o, opts));
     return printDocs(docs);
   }

@@ -188,6 +188,7 @@
     switchTo: function (id, hash) {
       if (!shopList.some(function (x) { return x.id === id; })) return;
       lsWrite(CUR_KEY, id);
+      DB.shops.leaving = true; // the old shop draws nothing more (App route) before the page reloads
       location.hash = hash || '';
       location.reload();
     },

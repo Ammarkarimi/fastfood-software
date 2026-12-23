@@ -482,7 +482,7 @@
     ['Running no.', 'क्रम नं.', 'ક્રમ નં.'],
     ['KOT copies for each bill', 'हर बिल पर KOT की कॉपी', 'દરેક બિલ પર KOTની કૉપી'],
     ['1 KOT', '1 KOT', '1 KOT'],
-    ['2 KOTs (kitchen and counter)', '2 KOT (रसोई और काउंटर)', '2 KOT (રસોડું અને કાઉન્ટર)'],
+    ['2 KOTs (customer and kitchen)', '2 KOT (ग्राहक और रसोई)', '2 KOT (ગ્રાહક અને રસોડું)'],
     ['3 KOTs', '3 KOT', '3 KOT'],
     ['Every KOT and the bill show the same token / bill number.', 'हर KOT और बिल पर एक ही टोकन / बिल नंबर छपता है।', 'દરેક KOT અને બિલ પર એક જ ટોકન / બિલ નંબર છપાય છે.'],
     ['{x} {#r}% (included)', '{x} {r}% (शामिल)', '{x} {r}% (સામેલ)'],

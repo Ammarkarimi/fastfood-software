@@ -680,6 +680,7 @@
   }
 
   function route() {
+    if (DB.shops.leaving) return;
     var home = App.homePage || 'billing';
     var id = (location.hash || '#' + home).slice(1).split('?')[0];
     var nav = NAV.find(function (n) { return n.id === id; });
