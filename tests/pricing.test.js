@@ -132,3 +132,9 @@ test('round2 avoids floating point drift', () => {
   assert.equal(P.round2(1.005), 1.01);
   assert.equal(P.round2(-1.005), -1.01);
 });
+
+test('count item with rate 0 has no fixed price, so billing asks for it', () => {
+  assert.equal(P.asksPrice({ type: 'count', price: 0 }), true);
+  assert.equal(P.asksPrice({ type: 'count', price: 20 }), false);
+  assert.equal(P.asksPrice({ type: 'weight', per: 1000, price: 0 }), false);
+});

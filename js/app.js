@@ -185,6 +185,7 @@
     return (v < 0 ? '-' : '') + (s.currency || '') + moneyFmtCache[key].format(Math.abs(v));
   };
   App.priceTag = function (p) {
+    if (Pricing.asksPrice(p)) return 'price asked at billing';
     return App.money(p.price, { auto: true }) + ' / ' + Pricing.perLabel(p);
   };
 

@@ -46,6 +46,9 @@
     return per > 0 ? per : 1000;
   }
 
+  /** A count item with rate 0 has no fixed price: billing asks for it each time (ice cream, cold drink). */
+  function asksPrice(product) { return !!product && product.type === 'count' && !(Number(product.price) > 0); }
+
   /** Price of 1 gram / 1 ml / 1 unit. */
   function unitRate(product) {
     return (Number(product.price) || 0) / baseOf(product);
@@ -189,6 +192,7 @@
     VOLUME_BASES: VOLUME_BASES,
     isMeasured: isMeasured,
     baseOf: baseOf,
+    asksPrice: asksPrice,
     unitRate: unitRate,
     amountFor: amountFor,
     qtyForAmount: qtyForAmount,

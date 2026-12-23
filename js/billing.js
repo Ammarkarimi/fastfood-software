@@ -220,7 +220,8 @@
       (p.code ? '<span class="tile-code">' + esc(p.code) + '</span>' : '') +
       '<span class="tile-name notranslate">' + esc(p.name) + '</span>' +
       (combo() && ui.shop === 'all' ? '<span class="tile-shop notranslate">' + esc(shopLabel(p.id)) + '</span>' : '') +
-      '<span class="tile-foot"><span class="tile-price">' + esc(App.money(p.price, { auto: true })) + '</span><span class="tile-unit">/ ' + esc(Pricing.perLabel(p)) + '</span></span>' +
+      '<span class="tile-foot">' + (Pricing.asksPrice(p) ? '<span class="tile-unit">Enter price</span>'
+        : '<span class="tile-price">' + esc(App.money(p.price, { auto: true })) + '</span><span class="tile-unit">/ ' + esc(Pricing.perLabel(p)) + '</span>') + '</span>' +
       '<span class="tile-count" data-count hidden></span>' + badge +
     '</button>';
   }
@@ -371,16 +372,77 @@
   function pick(id) {
     var p = prod(id);
     if (!p) return;
-    if (p.type === 'count' && App.settings.quickAddCount) {
+    if (Pricing.asksPrice(p)) priceModal(p);
+    else if (p.type === 'count' && App.settings.quickAddCount) {
       addToCart(p, 1);
     } else qtyModal(p);
   }
 
   function editLine(it) {
     var p = prod(it.productId) || { id: it.productId, name: it.name, type: it.type, per: it.per, unit: it.unit, price: it.price };
+    if (Pricing.asksPrice(p)) { priceModal(p, it); return; }
     // keep the price the line was added with
     p = Object.assign({}, p, { price: it.price, per: it.per, unit: it.unit, type: it.type });
     qtyModal(p, it);
+  }
+
+  /** Item without a fixed price: asks the price of one, and how many. */
+  function priceModal(p, line) {
+    var st = { price: line ? line.price : 0, qty: line ? line.qty : 1 };
+    var cur = esc(App.settings.currency);
+    App.modal({
+      title: line ? 'Change price' : 'Add item',
+      size: 'sm',
+      body: '<form id="ap" class="qm" autocomplete="off">' +
+        '<div class="qm-head" style="--tile:' + App.safeColor(p.color) + '">' +
+          (App.settings.showPhotos !== false ? App.photoHtml(p, 'qm-ph') : '') +
+          '<div class="qm-name notranslate">' + esc(p.name) + '</div></div>' +
+        '<label class="field"><span>Price (' + cur + ')</span><div class="qm-input"><span class="cur">' + cur + '</span>' +
+          '<input id="ap-price" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="' + (line ? esc(line.price) : '') + '" autofocus></div></label>' +
+        '<div class="chips ap-chips">' + App.numList(App.settings.quickAmounts).map(function (a) {
+          return '<button type="button" class="chip chip-lg" data-a="' + a + '">' + esc(App.money(a, { auto: true })) + '</button>';
+        }).join('') + '</div>' +
+        '<div class="qm-packs"><span class="qm-packs-label">Quantity</span>' +
+          '<span class="stepper stepper-lg"><button type="button" data-n="-1" aria-label="One less">' + Icons.svg('minus') + '</button><span id="ap-n"></span><button type="button" data-n="1" aria-label="One more">' + Icons.svg('plus') + '</button></span></div>' +
+        '<div class="qm-result" id="ap-result"></div>' +
+        '<details class="qm-note" ' + (line && line.note ? 'open' : '') + '><summary>Note for this item</summary><input id="ap-note" class="input" maxlength="60" value="' + esc(line ? line.note : '') + '"></details>' +
+      '</form>',
+      footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" form="ap" id="ap-ok">' + (line ? 'Update' : 'Add to bill') + '</button>',
+      onOpen: function (el, h) {
+        var input = $('#ap-price', el);
+        function draw() {
+          var ok = st.price > 0;
+          $('#ap-n', el).textContent = Pricing.trimNum(st.qty, 2);
+          $$('[data-a]', el).forEach(function (b) { b.classList.toggle('on', Number(b.dataset.a) === st.price); });
+          $('#ap-result', el).innerHTML = ok
+            ? '<span class="qm-r-qty">' + esc(Pricing.formatQty(p.type, st.qty, p.unit)) + '</span><span class="qm-r-eq">=</span><span class="qm-r-amt">' + esc(App.money(st.price * st.qty)) + '</span>'
+            : '<span class="muted">Enter the price</span>';
+          $('#ap-ok', el).disabled = !ok;
+        }
+        input.addEventListener('input', function () { st.price = Pricing.round2(Math.max(0, App.num(input.value))); draw(); });
+        $$('[data-a]', el).forEach(function (b) {
+          b.addEventListener('click', function () { st.price = Number(b.dataset.a); input.value = st.price; draw(); });
+        });
+        $$('[data-n]', el).forEach(function (b) {
+          b.addEventListener('click', function () { st.qty = Math.max(1, Math.min(999, st.qty + Number(b.dataset.n))); draw(); });
+        });
+        $('#ap', el).addEventListener('submit', function (e) {
+          e.preventDefault();
+          if (h.closed || !(st.price > 0)) return;
+          var note = $('#ap-note', el).value.trim(), q = Object.assign({}, p, { price: st.price });
+          if (line) {
+            line.price = st.price; line.qty = st.qty; line.amount = Pricing.amountFor(q, st.qty); line.byAmount = false; line.note = note;
+            flashLine(line.lineId);
+            changed();
+          } else addToCart(q, st.qty, null, false, note);
+          h.close();
+          var s = $('#b-search', root);
+          if (s && ui.q) { s.value = ''; ui.q = ''; renderGrid(); }
+        });
+        draw();
+        if (App.touch) setTimeout(function () { input.focus(); }, 30); // the price has to be typed, so open the keypad
+      }
+    });
   }
 
   /**

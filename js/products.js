@@ -85,7 +85,7 @@
           '<td>' + esc(p.category || '-') + '</td>' +
           '<td>' + esc(p.code || '') + '</td>' +
           '<td>' + (p.type === 'weight' ? 'Weight' : p.type === 'volume' ? 'Volume' : 'Count') + '</td>' +
-          '<td class="num"><label class="price-edit"><span>' + cur + '</span><input class="input input-sm" type="number" inputmode="decimal" min="0" step="any" data-price value="' + esc(p.price) + '" aria-label="Rate of ' + esc(p.name) + '"><span class="per">/ ' + esc(Pricing.perLabel(p)) + '</span></label></td>' +
+          '<td class="num"><label class="price-edit"><span>' + cur + '</span><input class="input input-sm" type="number" inputmode="decimal" min="0" step="any" data-price value="' + (Pricing.asksPrice(p) ? '' : esc(p.price)) + '" placeholder="Ask" aria-label="Rate of ' + esc(p.name) + '"><span class="per">/ ' + esc(Pricing.perLabel(p)) + '</span></label></td>' +
           '<td>' + stockText(p) + (p.trackStock && !App.ownerMode ? ' <button class="link small" data-act="stock">Add stock</button>' : '') + '</td>' +
           '<td><label class="switch" title="Show on billing screen"><input type="checkbox" data-active ' + (p.active === false ? '' : 'checked') + '><span></span></label></td>' +
           '<td class="row-actions"><button class="icon-btn" data-act="edit" title="Edit">' + Icons.svg('edit') + '</button><button class="icon-btn" data-act="dup" title="Duplicate">' + Icons.svg('copy') + '</button><button class="icon-btn" data-act="del" title="Delete">' + Icons.svg('trash') + '</button></td>' +
@@ -124,7 +124,7 @@
     if (!p) return;
     if (e.target.matches('[data-price]')) {
       var v = App.num(e.target.value, -1);
-      if (v < 0) { e.target.value = p.price; return; }
+      if (v < 0) { e.target.value = Pricing.asksPrice(p) ? '' : p.price; return; }
       p.price = Pricing.round2(v);
       App.saveProduct(p).then(function () { App.toast(p.name + ': ' + App.priceTag(p), 'ok'); });
     } else if (e.target.matches('[data-active]')) {
@@ -157,7 +157,7 @@
         '</div></div>' +
 
         '<div class="field span-2"><span>Rate</span><div class="price-row">' +
-          '<div class="input-affix"><span>' + esc(App.settings.currency) + '</span><input class="input input-lg" name="price" type="number" inputmode="decimal" min="0" step="any" required value="' + esc(d.price) + '" placeholder="0"></div>' +
+          '<div class="input-affix"><span>' + esc(App.settings.currency) + '</span><input class="input input-lg" name="price" type="number" inputmode="decimal" min="0" step="any" value="' + (p && Pricing.asksPrice(p) ? '' : esc(d.price)) + '" placeholder="0"></div>' +
           '<span class="per-word">per</span>' +
           '<select class="input input-lg" name="per" id="pf-per"></select>' +
         '</div><div class="price-help" id="pf-help"></div></div>' +
@@ -274,10 +274,29 @@
         form.addEventListener('input', help);
 
         var saving = false;
-        function save(again) {
+        /** No price typed: enter it now, or have billing ask for it every time (sold by count, saved with rate 0). */
+        function noPrice(again) {
+          var t = type(), name = form.elements.name.value.trim();
+          App.confirm('No price is entered for "' + name + '". Should billing ask for the price every time this item is sold?' +
+            (t === 'count' ? '' : ' It will then be sold by count (1, 2, 3), not by ' + t + '.'),
+          { title: 'Price is empty', ok: 'Ask price at billing', cancel: 'Enter price now' }).then(function (ok) {
+            if (!ok) { form.elements.price.focus(); return; }
+            if (t !== 'count') {
+              form.querySelector('[name=type][value=count]').checked = true;
+              fillPer('piece');
+              form.elements.stock.value = 0; form.elements.lowStock.value = 0;
+            }
+            save(again, true);
+          });
+        }
+        function save(again, askAtBilling) {
           if (saving) return; // double click: create the item once
           if (!form.reportValidity()) return;
           var x = draft();
+          if (!(x.price > 0) && !askAtBilling && !(p && Pricing.asksPrice(p) && x.type === 'count')) {
+            if (form.elements.name.value.trim()) noPrice(again);
+            return;
+          }
           var name = form.elements.name.value.trim();
           if (!name) return;
           var dup = App.products.find(function (o) { return o.name.toLowerCase() === name.toLowerCase() && (!p || o.id !== p.id); });

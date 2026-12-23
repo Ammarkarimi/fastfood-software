@@ -406,6 +406,7 @@ textarea.input { resize: vertical; }
 /* quantity window */
 .qm-head { padding: 10px 12px; margin-bottom: 14px; border-left: 4px solid var(--tile, #c9a227); background: var(--panel-2); border-radius: var(--r); }
 .qm-name { font-size: 17px; font-weight: 600; }
+.ap-chips { margin: 10px 0 12px; }
 .qm-input-row { display: flex; align-items: stretch; gap: 8px; margin-bottom: 12px; }
 .qm-input { position: relative; flex: 1; display: flex; align-items: stretch; gap: 8px; }
 .qm-input .cur { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 20px; font-weight: 600; color: var(--muted); }

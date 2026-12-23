@@ -131,5 +131,7 @@ self.PHOTO_LIBRARY = [ // self = window in pages, and the service worker can rea
   { id: 'sev-usal', name: 'Sev Usal', file: 'img/items/sev-usal.jpg', match: ['sev usal', 'usal'] },
   { id: 'dahi-vada', name: 'Dahi Vada', file: 'img/items/dahi-vada.jpg', match: ['dahi vada', 'dahi bhalla'] },
   { id: 'cold-coffee', name: 'Cold Coffee', file: 'img/items/cold-coffee.jpg', match: ['cold coffee'] },
-  { id: 'cold-coffee-ice-cream', name: 'Cold Coffee with Ice Cream', file: 'img/items/cold-coffee-ice-cream.jpg', match: ['cold coffee with ice cream', 'cold coffee ice cream'] }
+  { id: 'cold-coffee-ice-cream', name: 'Cold Coffee with Ice Cream', file: 'img/items/cold-coffee-ice-cream.jpg', match: ['cold coffee with ice cream', 'cold coffee ice cream'] },
+  { id: 'ice-cream', name: 'Ice Cream', file: 'img/items/ice-cream.jpg', match: ['ice cream', 'ice-cream', 'icecream', 'ice creams'] },
+  { id: 'cold-drink', name: 'Cold Drink', file: 'img/items/cold-drink.jpg', match: ['cold drink', 'cold-drink', 'colddrink', 'cold drinks', 'soft drink', 'soft drinks'] }
 ];
