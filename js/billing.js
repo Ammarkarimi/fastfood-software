@@ -815,9 +815,7 @@
         '<p class="field-error" id="p-err" hidden></p>',
       // "Save bill" prints the KOT (when switched on); "Save and print bill" also prints the customer bill
       footer: (s.printKot ? '<span class="muted small foot-note">KOT prints automatically</span>' : '') +
-        (s.autoPrint
-        ? '<button class="btn" data-close>Cancel</button><button class="btn" id="p-save">Save bill</button><button class="btn btn-primary" id="p-print">Save and print bill <kbd>Enter</kbd></button>'
-        : '<button class="btn" data-close>Cancel</button><button class="btn" id="p-print">Save and print bill</button><button class="btn btn-primary" id="p-save">Save bill <kbd>Enter</kbd></button>'),
+        '<button class="btn" data-close>Cancel</button><button class="btn" id="p-save">Save bill</button><button class="btn btn-primary" id="p-print">Save and print bill <kbd>Enter</kbd></button>',
       onOpen: function (el, h) {
         var recv = $('#p-recv', el);
         function draw() {
@@ -884,7 +882,7 @@
         $('#p-save', el).addEventListener('click', function () { finish(false); });
         $('#p-print', el).addEventListener('click', function () { finish(true); });
         el.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SUMMARY') { e.preventDefault(); finish(!!s.autoPrint); }
+          if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SUMMARY') { e.preventDefault(); finish(true); }
         });
         draw();
         setTimeout(function () { App.autoFocus(recv); }, 30);

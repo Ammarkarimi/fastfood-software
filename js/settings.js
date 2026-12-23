@@ -92,7 +92,6 @@
           check('directPrint', 'Print straight to the printer, without the print dialog', 'recommended') : '') +
         check('printKot', 'Print a KOT (kitchen order ticket) when a bill is saved', 'item names and quantities, no prices') +
         select('kotCopies', 'KOT copies for each bill', [[1, '1 KOT'], [2, '2 KOTs (customer and kitchen)'], [3, '3 KOTs']], 'Every KOT and the bill show the same token / bill number.') +
-        check('autoPrint', 'Make "Save and print bill" the default action', 'Enter key saves the bill and prints the KOT and the customer bill') +
         check('printTokenBig', 'Print the bill number in large type') +
         (desk ? '' : webDirectPrint())) +
 

@@ -709,8 +709,6 @@
     ['(recommended)', '(सुझाया गया)', '(ભલામણ કરેલ)'],
     ['Print a KOT (kitchen order ticket) when a bill is saved', 'बिल सेव होने पर KOT (किचन ऑर्डर टिकट) छापें', 'બિલ સેવ થાય ત્યારે KOT (કિચન ઓર્ડર ટિકિટ) છાપો'],
     ['(item names and quantities, no prices)', '(आइटम के नाम और मात्रा, भाव नहीं)', '(આઇટમનાં નામ અને જથ્થો, ભાવ નહીં)'],
-    ['Make "Save and print bill" the default action', '"सेव करें और बिल छापें" को मुख्य बटन बनाएँ', '"સેવ કરો અને બિલ છાપો"ને મુખ્ય બટન બનાવો'],
-    ['(Enter key saves the bill and prints the KOT and the customer bill)', '(Enter दबाने पर बिल सेव होगा और KOT व ग्राहक बिल छपेगा)', '(Enter દબાવતાં બિલ સેવ થશે અને KOT તથા ગ્રાહક બિલ છપાશે)'],
     ['Print the bill number in large type', 'बिल नंबर बड़े अक्षरों में छापें', 'બિલ નંબર મોટા અક્ષરે છાપો'],
     ['A web browser always shows its print dialog. Select the receipt printer in it once; the browser remembers it. To print without the dialog, use the Windows desktop app.',
       'वेब ब्राउज़र हमेशा अपनी प्रिंट खिड़की दिखाता है। उसमें एक बार बिल प्रिंटर चुनें; ब्राउज़र उसे याद रखेगा। बिना खिड़की के छापने के लिए Windows डेस्कटॉप ऐप इस्तेमाल करें।',
