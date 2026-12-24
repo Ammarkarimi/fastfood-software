@@ -8,9 +8,10 @@
   'use strict';
   var esc = App.esc, $ = App.$, $$ = App.$$;
   var KEY = 'ffp-admin-token'; // only a 12-hour login token is kept, never the password
-  var APP_URL = location.origin + '/';
-  var DESKTOP_URL = APP_URL + 'download/windows'; // redirects to the newest Windows installer (vercel.json)
-  var OWNER_URL = APP_URL + 'owner';
+  var SITE_URL = location.origin + '/';
+  var APP_URL = SITE_URL + 'app'; // the billing screen ("/" is the home page)
+  var DESKTOP_URL = SITE_URL + 'download/windows'; // redirects to the newest Windows installer (vercel.json)
+  var OWNER_URL = SITE_URL + 'owner';
   var st = { pw: '', data: null, q: '', filter: 'all' };
   try { st.token = sessionStorage.getItem(KEY) || ''; sessionStorage.removeItem('ffp-admin-pw'); } catch (e) { /* private mode */ }
 
