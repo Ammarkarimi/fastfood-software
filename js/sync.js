@@ -224,7 +224,7 @@
   S.run = function (force) {
     // a new device sends nothing until it is set up (or restored), so its empty item list
     // never replaces the shop's items in the cloud copy
-    if (!on() || S.running || (App.isSetUp && !App.isSetUp())) return Promise.resolve({ skipped: true });
+    if (S.stopped || !on() || S.running || (App.isSetUp && !App.isSetUp())) return Promise.resolve({ skipped: true });
     S.running = true;
     var st, today = App.dateKey(), sentDirty = {}, months, liveHash, catHash, catalog, live;
     return load().then(function (s) {
@@ -314,7 +314,7 @@
    */
   S.runOther = function (db, lic) {
     var li = lic && Licence.info(lic).mode;
-    if (!db || !lic || !(lic.sync || lic.backup) || !lic.code || li === 'locked' || li === 'none' || otherRunning || !navigator.onLine) return Promise.resolve({ skipped: true });
+    if (S.stopped || !db || !lic || !(lic.sync || lic.backup) || !lic.code || li === 'locked' || li === 'none' || otherRunning || !navigator.onLine) return Promise.resolve({ skipped: true });
     otherRunning = true;
     var st, today = App.dateKey(), sentDirty = {}, months, live, liveHash, catalog, catHash;
     return db.getKV(KEY, null).then(function (s) {
@@ -375,8 +375,9 @@
   };
 
   // ---------------------------------------------------------------- restore from the cloud copy
-  function ask(body) {
-    var b = Object.assign({ code: Licence.state.code, deviceId: Licence.state.deviceId }, body);
+  function ask(body, lic) {
+    lic = lic || Licence.state;
+    var b = Object.assign({ code: lic.code, deviceId: lic.deviceId }, body);
     return post(b).catch(function (e) {
       // a device registered a moment ago may not be known to every server yet: try once more
       if (!/not registered/i.test(String(e && e.message))) throw e;
@@ -522,6 +523,112 @@
       return App.confirm('Restore bills of ' + monthsText(x) + ' and ' + x.itemCount + ' items from the cloud copy? Bills on this device are kept and missing bills are added. Items and settings are replaced by the cloud copy. The PIN and printer of this device stay as they are.',
         { title: 'Restore from the cloud', ok: 'Restore' }).then(function (ok) { if (ok) return runRestore(x); });
     }).catch(function (e) { App.toast('Could not reach the cloud copy: ' + ((e && e.message) || e), 'warn'); });
+  };
+
+  // ---------------------------------------------------------------- before a shop is removed from this device
+  function until(free) {
+    return new Promise(function (resolve) {
+      (function look(n) { if (free() || n <= 0) resolve(); else setTimeout(function () { look(n - 1); }, 250); })(160);
+    });
+  }
+
+  /** Everything of one shop on this device that a restore should bring back, and a mark that changes with it. */
+  function holding(db) {
+    return Promise.all([db.getAll('orders'), db.getAll('expenses'), db.getKV('held', []), advances(db), db.getAll('products')]).then(function (r) {
+      var x = { orders: r[0], expenses: r[1], held: (r[2] || []).length, advance: r[3], items: r[4].length };
+      x.any = x.orders.length + x.expenses.length + x.advance.length > 0;
+      x.sig = hash(JSON.stringify([x.orders.map(function (o) { return [o.id, stamp(o)]; }), x.expenses, x.advance, x.held]));
+      return x;
+    });
+  }
+
+  function dayOf(o) { return o.day || App.dateKey(o.createdAt); }
+
+  /** Compares with the cloud copy itself, record by record: { bills, others, days } that are not in it. */
+  function notInCloud(have, lic) {
+    var by = {}, out = { bills: 0, others: 0, days: {} };
+    function month(d) { d = d.slice(0, 7); return by[d] || (by[d] = { orders: [], expenses: [] }); }
+    have.orders.forEach(function (o) { month(dayOf(o)).orders.push(o); });
+    have.expenses.forEach(function (e) { month(e.date).expenses.push(e); });
+    return Object.keys(by).sort().reduce(function (chain, mo) {
+      return chain.then(function () { return ask({ restore: 'month', month: mo }, lic); }).then(function (x) {
+        var o = {}, e = {};
+        (x.orders || []).forEach(function (v) { o[v.id] = v; });
+        (x.expenses || []).forEach(function (v) { e[v.id] = v; });
+        by[mo].orders.forEach(function (v) { if (!o[v.id] || stamp(o[v.id]) < stamp(v)) { out.bills++; out.days[dayOf(v)] = 1; } });
+        by[mo].expenses.forEach(function (v) { if (!e[v.id]) { out.others++; out.days[v.date] = 1; } });
+      });
+    }, Promise.resolve()).then(function () {
+      if (!have.advance.length) return;
+      return ask({ restore: 'index' }, lic).then(function (x) {
+        var a = {};
+        (x.advance || []).forEach(function (v) { a[v.id] = v; });
+        have.advance.forEach(function (v) { if (!a[v.id] || a[v.id].updatedAt < v.updatedAt) { out.others++; out.live = true; } });
+      });
+    }).then(function () { return out; });
+  }
+
+  /** Bills changed after the last copy, as far as this device knows (for when the cloud cannot be asked). */
+  function notSent(have, st) {
+    return have.orders.filter(function (o) { return !st || !st.initDone || stamp(o) > (st.lastSentAt || 0); }).length;
+  }
+
+  /**
+   * Sends what one shop on this device has not sent yet, then reads the cloud copy to be sure.
+   * shop: from DB.shops.list(). again: also send the records found missing in the cloud copy.
+   * Resolves { ok, state, bills, others, held, sig }; state: empty | saved | missing | offline | licence | off (no cloud copy for this licence) | error
+   */
+  S.checkSaved = function (shop, again) {
+    var db, lic, st, have, locked = false, why = 'licence';
+    function send() {
+      return until(function () { return shop.current ? !S.running : !otherRunning; }).then(function () {
+        return shop.current ? S.run(true) : S.runOther(db, lic);
+      }).then(function (r) {
+        if (r && r.error) throw new Error(r.error);
+        return holding(db);
+      }).then(function (h) { have = h; return notInCloud(have, lic); });
+    }
+    function reply(state, x) {
+      return { ok: state === 'empty' || state === 'saved', state: state, bills: x ? x.bills : 0, others: x ? x.others : 0, held: have ? have.held : 0, sig: have ? have.sig : '' };
+    }
+    return (shop.current ? Promise.resolve(DB) : DB.shops.openOther(shop.id)).then(function (d) {
+      if (!d) { // no data was ever saved for it, or it cannot be read
+        return DB.shops.otherCodes().then(function (l) {
+          return reply(l.some(function (x) { return x.id === shop.id && x.code; }) ? 'error' : 'empty');
+        });
+      }
+      db = d;
+      return Promise.all([holding(db), shop.current ? Promise.resolve(Licence.state) : db.getKV('licence', null), shop.current ? load() : db.getKV(KEY, null)]).then(function (r) {
+        have = r[0]; lic = r[1] || {}; st = r[2];
+        locked = !lic.code || Licence.info(lic).mode === 'locked' || !(lic.sync || lic.backup);
+        if (lic.code && Licence.info(lic).mode !== 'locked') why = 'off';
+        if (!have.any && (locked || !have.items)) return reply('empty');
+        if (!lic.code) return reply('licence', { bills: have.orders.length, others: 0 });
+        if (!navigator.onLine) return reply('offline', { bills: notSent(have, st), others: 0 });
+        return send().then(function (x) {
+          if (!again || locked || !(x.bills + x.others)) return x;
+          // sent earlier but no longer in the cloud copy: these days go once more
+          return (shop.current ? load() : db.getKV(KEY, null)).then(function (s) {
+            var t = shop.current ? s : Object.assign(blank(), s || {});
+            Object.keys(x.days).forEach(function (day) { t.dirty[day] = 1; });
+            t.liveHash = '';
+            return shop.current ? save() : db.setKV(KEY, t);
+          }).then(send);
+        }).then(function (x) {
+          return reply(!(x.bills + x.others) ? 'saved' : locked ? why : 'missing', x);
+        });
+      });
+    }).catch(function (e) {
+      console.error(e);
+      return reply(!navigator.onLine ? 'offline' : locked ? why : 'error', have ? { bills: notSent(have, st), others: 0 } : null);
+    });
+  };
+
+  /** True when nothing changed in that shop on this device since checkSaved gave this mark. */
+  S.sameAs = function (shop, sig) {
+    return (shop.current ? Promise.resolve(DB) : DB.shops.openOther(shop.id)).then(function (db) {
+      return db ? holding(db).then(function (h) { return h.sig === sig; }) : !sig;
+    });
   };
 
   // ---------------------------------------------------------------- settings

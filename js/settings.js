@@ -344,15 +344,17 @@
           (App.shopMenu() ? '<button class="btn" id="s-shopmenu">Load shop menu (' + App.shopMenu().count + ' items)</button>' : '') +
           '<button class="btn" id="s-sample">Add sample menu</button>' +
           '<button class="btn btn-danger-ghost" id="s-wipe-bills">Delete all bills</button>' +
-          '<button class="btn btn-danger-ghost" id="s-wipe">Delete all data</button>' +
         '</div>' +
-        '<p class="muted small">Storage: ' + esc(DB.kind() === 'indexeddb' ? 'IndexedDB' : 'localStorage (limited)') + '</p>';
+        '<p class="muted small">Storage: ' + esc(DB.kind() === 'indexeddb' ? 'IndexedDB' : 'localStorage (limited)') + '</p>' +
+        '<div class="setup-del"><h2>Delete the setup</h2>' +
+          '<p class="muted small">Removes all shops, bills, items and settings from this device only. Use it when you stop using Yumtrix on this device. The cloud copy and your other devices stay as they are.</p>' +
+          '<button class="btn btn-danger-ghost" id="s-setup-del">Delete the setup</button></div>';
       $('#s-backup', box).addEventListener('click', backup);
       $('#s-restore', box).addEventListener('change', restore);
       if ($('#s-cloud', box)) $('#s-cloud', box).addEventListener('click', Sync.askRestore);
       if ($('#s-shopmenu', box)) $('#s-shopmenu', box).addEventListener('click', function () { App.askLoadShopMenu().then(function (ok) { if (ok) drawData(); }); });
       $('#s-sample', box).addEventListener('click', function () { App.loadSample().then(function () { App.toast('Sample menu added', 'ok'); drawData(); }); });
-      $('#s-wipe', box).addEventListener('click', wipe);
+      $('#s-setup-del', box).addEventListener('click', deleteSetup);
       $('#s-wipe-bills', box).addEventListener('click', wipeBills);
     });
   }
@@ -399,15 +401,87 @@
     reader.readAsText(file);
   }
 
-  function wipe() {
-    App.prompt('All products, bills, expenses and settings on this computer will be deleted. Type DELETE to confirm.', { title: 'Delete all data', placeholder: 'DELETE', ok: 'Delete all data' }).then(function (v) {
-      if (v === null) return;
-      if (v.trim().toUpperCase() !== 'DELETE') { App.toast('Nothing was deleted'); return; }
-      App.setOpenLock(false);
-      Promise.all(DB.STORES.map(function (s) { return DB.clear(s); })).then(function () {
-        App.toast('All data deleted');
-        setTimeout(function () { location.hash = '#billing'; location.reload(); }, 500);
-      });
+  /**
+   * Empties this device: every shop, its bills, items, settings, licence and PIN. Only after each
+   * shop's bills are found in the cloud copy, and DELETE is typed. The cloud copy is not touched.
+   */
+  function deleteSetup() {
+    var shops = DB.shops.list(), found = null, busy = false;
+    App.modal({
+      title: 'Delete the setup',
+      size: 'sm',
+      body: '<p>These shops will be removed from this device:</p>' +
+        '<table class="kv-table setup-shops">' + shops.map(function (x, i) {
+          var name = x.current ? (App.settings.shopName || x.name) : x.name;
+          return '<tr><th' + (name ? ' class="notranslate"' : '') + '>' + esc(name || 'New shop (not set up yet)') + '</th><td data-shop="' + i + '"></td></tr>';
+        }).join('') + '</table><div data-more></div>',
+      footer: '<button class="btn" data-close>Cancel</button><button class="btn" data-again hidden></button><button class="btn btn-danger" data-del disabled>Delete the setup</button>',
+      onOpen: function (el, h) {
+        var more = $('[data-more]', el), del = $('[data-del]', el), again = $('[data-again]', el);
+
+        function label(r) {
+          if (r.state === 'empty') return ['good', 'No bills on this device'];
+          if (r.state === 'saved') return ['good', 'Saved in the cloud'];
+          if (r.others) return ['bad', (r.bills + r.others) + ' entries not in the cloud yet'];
+          if (r.bills) return ['bad', r.bills + (r.bills === 1 ? ' bill' : ' bills') + ' not in the cloud yet'];
+          return ['bad', 'Could not check the cloud'];
+        }
+        function look(resend) {
+          found = null; del.disabled = true; again.hidden = true;
+          more.innerHTML = '<p class="muted small">Saving to the cloud and checking. Please wait.</p>';
+          App.$$('[data-shop]', el).forEach(function (td) { td.innerHTML = '<span class="muted small">Checking...</span>'; });
+          // one shop after the other
+          return shops.reduce(function (chain, x, i) {
+            return chain.then(function (list) {
+              return Sync.checkSaved(x, resend).then(function (r) {
+                var l = label(r);
+                $('[data-shop="' + i + '"]', el).innerHTML = '<span class="badge ' + l[0] + '">' + esc(l[1]) + '</span>';
+                return list.concat(r);
+              });
+            });
+          }, Promise.resolve([])).then(function (list) { if (!h.closed) draw(list); });
+        }
+        function draw(list) {
+          var bad = list.filter(function (r) { return !r.ok; });
+          var held = list.reduce(function (a, r) { return a + r.held; }, 0);
+          if (bad.length) {
+            var is = function (s) { return bad.some(function (r) { return r.state === s; }); };
+            more.innerHTML = '<p class="field-error">' + (is('licence') ? 'The licence of a shop is not active, so its bills cannot be sent. Ask your software provider.'
+              : is('off') ? 'The cloud copy is off for a shop. Ask your software provider to turn it on, or create a backup and use Delete all bills in that shop first.'
+              : is('missing') ? 'Some bills are not in the cloud copy. Press Send to the cloud. If you do not need them, use Delete all bills in that shop first.'
+              : 'Connect to the internet and try again. Nothing is deleted until every bill is saved in the cloud.') + '</p>';
+            again.textContent = is('missing') ? 'Send to the cloud' : 'Try again';
+            again.hidden = false;
+            again.onclick = function () { look(is('missing')); };
+            return;
+          }
+          found = list;
+          more.innerHTML = (held ? '<p class="field-error">' + (held === 1 ? '1 held bill is' : held + ' held bills are') + ' not kept in the cloud and will be lost.</p>' : '') +
+            '<p class="muted small">To use Yumtrix here again, you will need the licence code of each shop.</p>' +
+            '<form><label class="field"><span>Type DELETE to confirm</span><input class="input" autocomplete="off" autocapitalize="characters" spellcheck="false"></label></form>';
+          var input = $('input', more);
+          input.addEventListener('input', function () { del.disabled = !typed(); });
+          $('form', more).addEventListener('submit', function (e) { e.preventDefault(); if (typed()) remove(); });
+          input.focus();
+        }
+        function typed() { var i = $('input', more); return !!i && i.value.trim().toUpperCase() === 'DELETE'; }
+        function remove() {
+          if (busy || !found) return;
+          busy = true; del.disabled = true;
+          var list = found;
+          // a bill made meanwhile, e.g. in another tab: check again first
+          Promise.all(shops.map(function (x, i) { return Sync.sameAs(x, list[i].sig); })).then(function (same) {
+            if (same.indexOf(false) >= 0) { busy = false; App.toast('Something changed in the meantime. Checking again.', 'warn'); return look(false); }
+            Sync.stopped = true; // an emptied shop must never be sent over its cloud copy
+            return DB.shops.removeAll().then(function () { DB.shops.leaving = true; location.hash = ''; location.reload(); }, function (e) { Sync.stopped = false; throw e; });
+          }).catch(function (e) {
+            busy = false; del.disabled = !typed();
+            App.toast('Could not delete: ' + ((e && e.message) || e), 'warn');
+          });
+        }
+        del.addEventListener('click', remove);
+        look(false);
+      }
     });
   }
 

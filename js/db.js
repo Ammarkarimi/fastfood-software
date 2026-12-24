@@ -248,6 +248,35 @@
           r.onsuccess = r.onerror = r.onblocked = function () { resolve(); };
         } catch (e) { resolve(); }
       });
+    },
+    /** Removes every shop, the open one too, from this device. The page must be loaded again after it. */
+    removeAll: function () {
+      var ids = shopList.map(function (x) { return x.id; });
+      // the open shop last: when something fails before it, the app still opens as before
+      ids.sort(function (a, b) { return (a === current) - (b === current); });
+      return ids.reduce(function (chain, id) {
+        var suffix = id ? '-' + id : '';
+        return chain.then(function () {
+          return new Promise(function (resolve, reject) {
+            if (!window.indexedDB) return resolve();
+            var r;
+            try { r = indexedDB.deleteDatabase('fastfood-pos' + suffix); } catch (e) { return resolve(); } // blocked: nothing is kept there
+            // open connections close themselves (onversionchange); a blocked one is deleted when it closes
+            r.onsuccess = r.onblocked = function () { resolve(); };
+            r.onerror = function () { if (backend && backend.kind === 'localstorage') resolve(); else reject(r.error || new Error('Could not delete the data.')); };
+          });
+        }).then(function () {
+          DB.STORES.forEach(function (st) { try { localStorage.removeItem('ffpos' + suffix + ':' + st); } catch (e) { /* storage blocked */ } });
+        });
+      }, Promise.resolve()).then(function () {
+        // the screen language stays; it is not shop data
+        [SHOPS_KEY, CUR_KEY, 'ffpos:setup', 'ffpos:openlock', 'ffpos:pinreset', 'ffpos:pinlock', 'ffpos-tally'].forEach(function (k) {
+          try { localStorage.removeItem(k); } catch (e) { /* storage blocked */ }
+        });
+        ['ffpos-open', 'ffpos-combo-view', 'ffpos-advance-go'].forEach(function (k) {
+          try { sessionStorage.removeItem(k); } catch (e) { /* storage blocked */ }
+        });
+      });
     }
   };
 
