@@ -18,6 +18,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const DEVICE_ID_RE = /^[A-Za-z0-9]{8,64}$/;
 const MAX_ORDERS = 40000;          // per month per device
 const MAX_EXPENSES = 5000;
+const MAX_ADVANCE = 2000;
 const MAX_PRODUCTS = 2000;
 const MAX_OWNER_CHANGES = 400;     // kept in owner.json, oldest dropped
 const DEVICE_KEEP_DAYS = 400;      // a device that has not sent data for this long is forgotten
@@ -51,6 +52,7 @@ function cleanList(list, max, what, check) {
 }
 const okOrder = (o) => Number.isFinite(o.createdAt) && Array.isArray(o.items);
 const okExpense = (x) => core.isDate(x.date) && Number.isFinite(Number(x.amount));
+const okAdvance = (e) => Number.isFinite(e.dueAt) && Number.isFinite(e.updatedAt) && Array.isArray(e.items) && e.items.length <= 300 && e.items.every(isObj) && ['open', 'delivered', 'cancelled'].includes(e.status) && (e.pays == null || (Array.isArray(e.pays) && e.pays.every(isObj)));
 const okProduct = (p) => typeof p.name === 'string';
 
 /** Validates a push from a shop. Returns the parts to store. */
@@ -61,6 +63,9 @@ function readPush(body, now) {
     const l = body.live;
     if (!isObj(l) || !core.isDate(l.date) || core.daysBetween(today, l.date) > 1) throw new SyncError(400, 'Bad live data.');
     out.live = { date: l.date, orders: cleanList(l.orders, MAX_ORDERS, 'bills', okOrder), expenses: cleanList(l.expenses, MAX_EXPENSES, 'expenses', okExpense) };
+    // advance orders: the device's whole list goes with every live file
+    const adv = cleanList(l.advance, MAX_ADVANCE, 'advance orders', okAdvance);
+    if (adv.length) out.live.advance = adv;
   }
   if (body.months != null) {
     if (!Array.isArray(body.months) || body.months.length > 3) throw new SyncError(400, 'Send at most 3 months at a time.');
@@ -240,14 +245,27 @@ function mergeParts(parts) {
   return { orders: Array.from(orders.values()), expenses: Array.from(expenses.values()) };
 }
 
+/** Advance orders of a shop from its devices' live files (of any date); the newest copy of each. */
+function mergeAdvance(lives) {
+  const by = new Map();
+  lives.forEach((l) => ((l && l.advance) || []).forEach((e) => { const x = by.get(e.id); if (!x || e.updatedAt > x.updatedAt) by.set(e.id, e); }));
+  return Array.from(by.values()).sort((a, b) => a.dueAt - b.dueAt);
+}
+/** For the owner's first page: orders still to deliver (one long past is left out: its device is no longer used). */
+function openAdvance(lives, now) {
+  return mergeAdvance(lives).filter((e) => e.status === 'open' && e.dueAt > now - 7 * 864e5);
+}
+
 /** Today's figures of a shop from its devices' live files. */
 function todaySummary(lives, today) {
   const parts = lives.filter((l) => l && l.date === today);
   const m = mergeParts(parts);
   const ok = m.orders.filter((o) => o.status !== 'cancelled');
   const r2 = (n) => Math.round(n * 100) / 100;
-  const pay = { cash: 0, upi: 0, card: 0, due: 0 };
-  ok.forEach((o) => { const k = o.status === 'due' ? 'due' : o.payment; if (k in pay) pay[k] = r2(pay[k] + (Number(o.total) || 0)); });
+  const pay = { cash: 0, upi: 0, card: 0, due: 0, advance: 0 };
+  ok.forEach((o) => { const k = o.status === 'due' ? 'due' : o.payment; if (k in pay) pay[k] = r2(pay[k] + (Number(o.total) || 0) - (Number(o.advance) || 0)); pay.advance = r2(pay.advance + (Number(o.advance) || 0)); });
+  // money taken today for advance orders, less what was given back
+  const advanceTaken = r2(mergeAdvance(lives).reduce((a, e) => a + (e.pays || []).reduce((b, p) => b + (p.day === today ? Number(p.amount) || 0 : 0), 0), 0));
   return {
     date: today,
     bills: ok.length,
@@ -255,6 +273,7 @@ function todaySummary(lives, today) {
     expenses: r2(m.expenses.reduce((a, x) => a + (Number(x.amount) || 0), 0)),
     cancelled: m.orders.length - ok.length,
     pay,
+    advanceTaken,
     lastBillAt: ok.reduce((a, o) => Math.max(a, o.createdAt || 0), 0) || null,
     updatedAt: lives.reduce((a, l) => (l && l.pushedAt && (!a || l.pushedAt > a) ? l.pushedAt : a), null)
   };
@@ -308,5 +327,5 @@ function readSession(data, token, now) {
 module.exports = {
   SyncError, authShop, readPush, cleanSettings, cleanBackupSettings, BACKUP_SKIP, noteDevice, shopDevices, catalogDevice,
   cleanChange, addChanges, changesSince, ownerCatalog, applyChange,
-  mergeParts, todaySummary, monthsBetween, signSession, readSession, MONTH_RE
+  mergeParts, mergeAdvance, openAdvance, todaySummary, monthsBetween, signSession, readSession, MONTH_RE
 };

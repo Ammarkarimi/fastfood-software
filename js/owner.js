@@ -19,7 +19,8 @@
     { id: 'reports', label: 'Reports', key: 'Ctrl+2' },
     { id: 'orders', label: 'Orders', key: 'Ctrl+3' },
     { id: 'expenses', label: 'Expenses', key: 'Ctrl+4' },
-    { id: 'products', label: 'Products', key: 'Ctrl+5' }
+    { id: 'products', label: 'Products', key: 'Ctrl+5' },
+    { id: 'advance', label: 'Advance orders', key: 'Ctrl+6' }
   ].forEach(function (n) { App.NAV.push(n); });
 
   function api(action, payload) {
@@ -155,6 +156,7 @@
           '<div class="kpi"><span>Expenses today</span><b>' + esc(money(all.expenses)) + '</b></div>' +
           '<div class="kpi' + (all.due > 0 ? ' warn' : '') + '"><span>Credit given today</span><b>' + esc(money(all.due)) + '</b></div>' +
         '</div>' : '') +
+      advanceCard(list) +
       (list.length ? '<div class="ov-grid">' + list.map(shopCard).join('') + '</div>' :
         '<div class="empty"><h2>No shops yet</h2><p class="muted">Ask your software provider to add your shops to your login.</p></div>') +
       '<p class="muted small ov-note">Shops billing on the website, a tablet or a phone send each bill within about a minute; the Windows app sends about every ' + ((o.overview && o.overview.syncMinutes) || 60) + ' minutes. Only while the billing app is open and online. This page updates itself every 30 seconds. Figures are from the time shown on each shop.</p>';
@@ -163,13 +165,45 @@
       loadOverview().then(function () { DB.forget(); o.month = {}; App.refresh(); });
     });
     el.addEventListener('click', function (e) {
+      if (e.target.closest('[data-all-adv]')) return App.go('advance');
       var b = e.target.closest('[data-open]');
       if (!b) return;
       var go = function () { App.go(b.dataset.page); };
       if (b.dataset.open !== o.shop) selectShop(b.dataset.open).then(go, go); else go();
     });
     list.forEach(function (s) { monthFigures(s.code, el); });
+    Advance.drawBadge(openAdvance());
   }
+
+  // ---------------------------------------------------------------- advance orders
+  /** Orders still to deliver, of all shops (sent with the overview). */
+  function openAdvance() {
+    return shops().reduce(function (a, s) {
+      return a.concat((s.advance || []).map(function (e) { return Object.assign({ shopName: s.shopName }, e); }));
+    }, []).sort(function (a, b) { return a.dueAt - b.dueAt; });
+  }
+  function advanceCard() {
+    var all = openAdvance();
+    if (!all.length) return '';
+    var soon = Advance.soon(all).length;
+    return '<section class="card adv-card"><div class="ov-head"><h2>Advance orders</h2>' +
+      (soon ? '<span class="badge warn">' + soon + ' in next 24 hours</span>' : '<span class="badge">' + all.length + ' to deliver</span>') + '</div>' +
+      all.slice(0, Math.max(3, Math.min(6, soon))).map(function (e) {
+        return '<div class="adv-row"><div class="ov-head"><b>' + esc(Advance.when(e.dueAt)) + '</b>' + Advance.badge(e) + '</div>' +
+          '<div class="notranslate">' + esc(e.customerName) + (e.customerPhone ? ' <span class="muted">' + esc(e.customerPhone) + '</span>' : '') + '</div>' +
+          '<div class="muted small notranslate">' + esc(Advance.itemsText(e)) + '</div>' +
+          '<div class="small"><span class="muted notranslate">' + esc(e.shopName) + '</span> <span>Balance ' + esc(money(e.total - (e.advance || 0))) + '</span></div></div>';
+      }).join('') +
+      '<button class="btn" data-all-adv>See all advance orders</button></section>';
+  }
+  // the page of the shop app, for all shops: the open orders of the overview, the others when asked for
+  Advance.load = function () {
+    return Promise.all(shops().map(function (s) {
+      return api('advance', { code: s.code }).then(function (r) {
+        return (r.advance || []).map(function (e) { return Object.assign({ shopName: s.shopName }, e); });
+      });
+    })).then(function (x) { return x.reduce(function (a, y) { return a.concat(y); }, []); });
+  };
 
   function shopCard(s) {
     var t = s.today || { pay: {} };
@@ -183,6 +217,8 @@
       '<div class="ov-row"><span>UPI</span><b>' + esc(money(pay.upi)) + '</b></div>' +
       '<div class="ov-row"><span>Card</span><b>' + esc(money(pay.card)) + '</b></div>' +
       '<div class="ov-row"><span>Credit (due)</span><b>' + esc(money(pay.due)) + '</b></div>' +
+      (pay.advance ? '<div class="ov-row"><span>Paid in advance</span><b>' + esc(money(pay.advance)) + '</b></div>' : '') +
+      (t.advanceTaken ? '<div class="ov-row"><span>Advance taken today</span><b>' + esc(money(t.advanceTaken)) + '</b></div>' : '') +
       '<div class="ov-row"><span>Expenses today</span><b>' + esc(money(t.expenses)) + '</b></div>' +
       (t.cancelled ? '<div class="ov-row"><span>Cancelled bills</span><b class="warn-text">' + t.cancelled + '</b></div>' : '') +
       '<div class="ov-row ov-month" data-month="' + esc(s.code) + '"><span>Sales this month</span><b class="muted">...</b></div>' +
@@ -297,10 +333,10 @@
   function liveUpdate() {
     if (!o.token || document.hidden || App.topModal() || loading) return;
     var page = App.current;
-    if (page === 'overview') {
+    if (page === 'overview' || page === 'advance') {
       if (Date.now() - lastLoad < LIVE_MS - 1000) return;
       loading = true;
-      loadOverview().then(function () { if (App.current === 'overview' && !App.topModal()) redraw('overview'); }).catch(function () {}).then(function () { loading = false; lastLoad = Date.now(); });
+      loadOverview().then(function () { if (App.current === page && !App.topModal()) redraw(page); }).catch(function () {}).then(function () { loading = false; lastLoad = Date.now(); });
       return;
     }
     if (LIVE_PAGES.indexOf(page) < 0 || typing() || Date.now() - lastCheck < LIVE_MS - 1000) return;

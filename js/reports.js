@@ -10,7 +10,7 @@
   var root = null, data = null, ro = null;
   // Combined billing: the other shop (name, db, settings, products) and the Shop filter
   // (both shops / this shop / the other shop / only combined bills), as in Orders.
-  var other = null, raw = null;
+  var other = null, raw = null, advances = [];
 
   /** "9am" in English; in Hindi or Gujarati the hour as that language writes it. */
   function hourName(h) {
@@ -97,18 +97,19 @@
       orders: valid, cancelled: orders.length - valid.length,
       sales: 0, bills: valid.length, discount: 0, tax: 0, due: 0, dueCount: 0,
       pay: { cash: { n: 0, v: 0 }, upi: { n: 0, v: 0 }, card: { n: 0, v: 0 }, due: { n: 0, v: 0 } },
+      adv: Advance.money(advances, ui.from, ui.to),
       items: {}, cats: {}, types: {}, expenses: expenses.total, expenseList: expenses.list,
       taxable: 0, roundOff: 0, days: {}, rates: {},
       all: orders.slice().sort(function (a, b) { return a.createdAt - b.createdAt; })
     };
     orders.forEach(function (o) {
       var d = o.day || App.dateKey(o.createdAt);
-      var x = r.days[d] || (r.days[d] = { day: d, bills: 0, cancelled: 0, sales: 0, discount: 0, tax: 0, taxable: 0, roundOff: 0, cash: 0, upi: 0, card: 0, due: 0, first: null, last: null });
+      var x = r.days[d] || (r.days[d] = { day: d, bills: 0, cancelled: 0, sales: 0, discount: 0, tax: 0, taxable: 0, roundOff: 0, cash: 0, upi: 0, card: 0, due: 0, advance: 0, first: null, last: null });
       if (o.status === 'cancelled') { x.cancelled++; return; }
       var tx = taxSplit(o);
       x.bills++; x.sales += o.total; x.discount += o.discount || 0; x.tax += tx.tax; x.taxable += tx.taxable; x.roundOff += o.roundOff || 0;
       var pm = o.status === 'due' ? 'due' : (o.payment || 'cash');
-      x[pm] = (x[pm] || 0) + o.total;
+      x[pm] = (x[pm] || 0) + o.total - (o.advance || 0); x.advance += o.advance || 0;
       if (x.first === null || o.serial < x.first) x.first = o.serial;
       if (x.last === null || o.serial > x.last) x.last = o.serial;
       {
@@ -121,10 +122,14 @@
       var tx = taxSplit(o);
       r.taxable += tx.taxable; r.roundOff += o.roundOff || 0;
       r.sales += o.total; r.discount += o.discount || 0; r.tax += o.tax || 0;
-      if (o.status === 'due') { r.due += o.total; r.dueCount++; }
+      if (o.status === 'due') { r.due += o.total - (o.advance || 0); r.dueCount++; }
       var pm = o.status === 'due' ? 'due' : (o.payment || 'cash');
       if (!r.pay[pm]) r.pay[pm] = { n: 0, v: 0 };
-      r.pay[pm].n++; r.pay[pm].v += o.total;
+      r.pay[pm].n++; r.pay[pm].v += o.total - (o.advance || 0);
+      if (o.advance) { // taken earlier with an advance order, counted on its own
+        if (!r.pay.advance) r.pay.advance = { n: 0, v: 0 };
+        r.pay.advance.n++; r.pay.advance.v += o.advance;
+      }
       var ot = o.orderType || 'Other';
       r.types[ot] = (r.types[ot] || 0) + o.total;
       o.items.forEach(function (it) {
@@ -158,6 +163,7 @@
   function billNo(o) { return (App.settings.billPrefix || '') + o.billNo; }
   function dayName(d) { return App.fmtDate(App.parseDateKey(d)); }
   function payName(o) {
+    if (o.advance && o.status !== 'cancelled') return payName(Object.assign({}, o, { advance: 0 })) + ' + advance';
     if (o.status === 'cancelled') return 'Cancelled';
     if (o.status === 'due') return 'Credit (due)';
     return { cash: 'Cash', upi: 'UPI', card: 'Card' }[o.payment] || 'Cash';
@@ -172,9 +178,11 @@
     Promise.all([
       DB.range('orders', 'createdAt', from, to),
       App.expenseTotal(ui.from, ui.to),
-      combo ? Combo.otherShop() : null
+      combo ? Combo.otherShop() : null,
+      App.ownerMode ? DB.getKV('advance', []) : Advance.load()
     ]).then(function (res) {
       var shop = res[2];
+      advances = res[3] || [];
       raw = { mine: res[0], myExp: res[1], theirs: [], theirExp: { list: [], total: 0 } };
       if (!shop) { other = null; return; }
       return Promise.all([
@@ -255,7 +263,7 @@
     var r = data, body = $('#r-body', root);
     if (ro) { ro.disconnect(); ro = null; }
     if (ui.tab === 'gst') { body.innerHTML = gstView(r); return; }
-    if (!r.bills && !(ui.tab === 'summary' && r.expenses) && !((ui.tab === 'sales' || ui.tab === 'full') && r.all.length)) {
+    if (!r.bills && !(ui.tab === 'summary' && (r.expenses || r.adv.taken.n || r.adv.back.n)) && !((ui.tab === 'sales' || ui.tab === 'full') && r.all.length)) {
       body.innerHTML = '<div class="empty small">No sales for ' + esc(rangeLabel()) + '.</div>';
       return;
     }
@@ -263,7 +271,7 @@
     if (ui.tab === 'sales') { body.innerHTML = salesView(r); return; }
     if (ui.tab === 'daily') { body.innerHTML = dailyView(r); return; }
     if (ui.tab === 'full') { body.innerHTML = fullView(r); return; }
-    var pays = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['due', 'Credit (due)']].map(function (x) {
+    var pays = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['due', 'Credit (due)'], ['advance', 'Paid in advance']].map(function (x) {
       return { label: x[1], value: r.pay[x[0]] ? r.pay[x[0]].v : 0, sub: plural(r.pay[x[0]] ? r.pay[x[0]].n : 0, 'bill') };
     }).filter(function (x) { return x.value > 0; });
     var cats = Object.keys(r.cats).map(function (c) { return { label: c, value: r.cats[c] }; }).sort(function (a, b) { return b.value - a.value; });
@@ -290,6 +298,7 @@
         '<section class="card"><h2>Payments</h2>' + meterRows(pays, r.sales, m) + '</section>' +
         '<section class="card"><h2>By category</h2>' + meterRows(cats, r.itemTotal, m) +
           (types.length > 1 ? '<h3>By order type</h3>' + meterRows(types, r.sales, m) : '') + '</section>' +
+        advanceCard(r) +
         '<section class="card span-2"><div class="card-head"><h2>Top items</h2>' +
           (r.itemList.length > 8 ? '<button class="btn btn-sm" data-goto-tab="items">All ' + r.itemList.length + ' items</button>' : '') + '</div>' + itemTable(top) + '</section>' +
       '</div>';
@@ -302,6 +311,22 @@
       });
       ro.observe($('#r-chart', root));
     }
+  }
+
+  /** Money taken and given back for advance orders in the period: it is not a sale, but it is in the cash box. */
+  function advanceRows(r) {
+    var t = r.adv.taken, b = r.adv.back;
+    if (!t.n && !b.n) return [];
+    var by = function (x) { return [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']].filter(function (k) { return x[k[0]]; }).map(function (k) { return k[1] + ' ' + App.money(x[k[0]]); }).join(', '); };
+    var cash = Pricing.round2(r.pay.cash.v + t.cash - b.cash);
+    return [['Advance taken', t.total, by(t)]].concat(b.n ? [['Advance given back', b.total, by(b)]] : []).concat([['Cash from bills and advances', cash, '']]);
+  }
+  function advanceCard(r) {
+    var rows = advanceRows(r);
+    if (!rows.length || (other && ui.shop !== 'all')) return '';
+    return '<section class="card span-2"><h2>Advance orders</h2><table class="kv-table">' + rows.map(function (x) {
+      return '<tr><th>' + x[0] + '</th><td><b>' + esc(App.money(x[1])) + '</b>' + (x[2] && x[2].indexOf(',') > 0 ? ' <span class="muted small">(' + esc(x[2]) + ')</span>' : x[2] ? ' <span class="muted small">' + esc(x[2].split(' ')[0]) + '</span>' : '') + '</td></tr>';
+    }).join('') + '</table><p class="muted small">An advance is counted as a sale only on the day the order is delivered and billed.</p></section>';
   }
 
   function num(v) { return '<td class="num">' + esc(App.money(v)) + '</td>'; }
@@ -375,17 +400,18 @@
   }
 
   function dailyView(r) {
-    var t = { bills: 0, cancelled: 0, discount: 0, tax: 0, cash: 0, upi: 0, card: 0, due: 0, sales: 0 };
+    var t = { bills: 0, cancelled: 0, discount: 0, tax: 0, cash: 0, upi: 0, card: 0, due: 0, advance: 0, sales: 0 };
+    var adv = !!(r.pay.advance && r.pay.advance.v); // the column only when a bill had an advance
     var rows = r.dayList.map(function (x) {
       Object.keys(t).forEach(function (k) { t[k] += x[k] || 0; });
       return '<tr><td><b>' + esc(dayName(x.day)) + '</b></td><td class="num">' + x.bills + (x.cancelled ? ' <small class="muted">(+' + x.cancelled + ' cancelled)</small>' : '') + '</td>' +
         '<td class="num muted">' + (x.first === null ? '-' : x.first + ' - ' + x.last) + '</td>' +
-        num(x.cash) + num(x.upi) + num(x.card) + num(x.due) + num(x.discount) + num(x.tax) +
+        num(x.cash) + num(x.upi) + num(x.card) + num(x.due) + (adv ? num(x.advance) : '') + num(x.discount) + num(x.tax) +
         '<td class="num"><b>' + esc(App.money(x.sales)) + '</b></td></tr>';
     }).join('');
     return '<section class="card"><h2>Daily sales, ' + esc(rangeLabel()) + '</h2>' +
-      '<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th class="num">Bills</th><th class="num">Running no.</th><th class="num">Cash</th><th class="num">UPI</th><th class="num">Card</th><th class="num">Credit (due)</th><th class="num">Discount</th><th class="num">' + esc(App.settings.taxLabel || 'Tax') + '</th><th class="num">Total sales</th></tr></thead><tbody>' +
-      rows + '</tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>' + t.bills + '</b></td><td></td>' + num(t.cash) + num(t.upi) + num(t.card) + num(t.due) + num(t.discount) + num(t.tax) +
+      '<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th class="num">Bills</th><th class="num">Running no.</th><th class="num">Cash</th><th class="num">UPI</th><th class="num">Card</th><th class="num">Credit (due)</th>' + (adv ? '<th class="num">Paid in advance</th>' : '') + '<th class="num">Discount</th><th class="num">' + esc(App.settings.taxLabel || 'Tax') + '</th><th class="num">Total sales</th></tr></thead><tbody>' +
+      rows + '</tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>' + t.bills + '</b></td><td></td>' + num(t.cash) + num(t.upi) + num(t.card) + num(t.due) + (adv ? num(t.advance) : '') + num(t.discount) + num(t.tax) +
       '<td class="num"><b>' + esc(App.money(t.sales)) + '</b></td></tr></tfoot></table></div></section>';
   }
 
@@ -584,6 +610,7 @@
     h += row('TOTAL SALES', m(r.sales), 'r-total');
     h += '<div class="r-hr"></div>';
     Object.keys(r.pay).forEach(function (k) { if (r.pay[k].n) h += row(esc(k.toUpperCase()) + ' (' + r.pay[k].n + ')', m(r.pay[k].v)); });
+    if (!(other && ui.shop !== 'all')) advanceRows(r).forEach(function (x, i) { h += (i ? '' : '<div class="r-hr"></div>') + row(x[0], m(x[1])); });
     h += '<div class="r-hr"></div>';
     h += row('Expenses', m(r.expenses));
     h += row('<b>Profit</b>', '<b>' + m(r.profit) + '</b>');
@@ -647,7 +674,7 @@
     var h = printHead('DAILY SALES');
     r.dayList.forEach(function (x) {
       h += '<div><b>' + esc(dayName(x.day)) + '</b></div>' + pRow('Bills' + (x.first === null ? '' : ' (' + x.first + ' - ' + x.last + ')'), x.bills + (x.cancelled ? ' +' + x.cancelled + ' cancelled' : ''));
-      ['cash', 'upi', 'card', 'due'].forEach(function (k) { if (x[k]) h += pRow(k === 'due' ? 'CREDIT' : k.toUpperCase(), m(x[k])); });
+      ['cash', 'upi', 'card', 'due', 'advance'].forEach(function (k) { if (x[k]) h += pRow(k === 'due' ? 'CREDIT' : k.toUpperCase(), m(x[k])); });
       h += pRow('<b>Total</b>', '<b>' + m(x.sales) + '</b>') + '<div class="r-hr"></div>';
     });
     h += pRow('TOTAL SALES', m(r.sales), 'r-total');
@@ -687,11 +714,11 @@
       rows.push(['Total', '', '', '', '', r.taxable, r.cgst, r.sgst, r.tax, n(r.roundOff), r.sales]);
       name = 'gst_' + ui.from + '_to_' + ui.to + '.csv';
     } else if (ui.tab === 'sales') {
-      rows = [['Bill / token no.', 'Running no.', 'Date', 'Time', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Payment', 'Status', 'Edited']];
+      rows = [['Bill / token no.', 'Running no.', 'Date', 'Time', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Payment', 'Status', 'Edited', 'Paid in advance']];
       r.all.forEach(function (o) {
         var d = new Date(o.createdAt);
         rows.push([billNo(o), o.serial || '', App.dateKey(d), d.toTimeString().slice(0, 5), o.orderType || '', o.customerName || '', o.customerPhone || '', o.items.length,
-          n(o.subtotal || 0), n(o.discount || 0), n(o.tax || 0), n(o.roundOff || 0), o.total, o.payment || '', o.status || '', o.edits ? 'Yes' : '']);
+          n(o.subtotal || 0), n(o.discount || 0), n(o.tax || 0), n(o.roundOff || 0), o.total, o.payment || '', o.status || '', o.edits ? 'Yes' : '', o.advance || '']);
       });
       name = 'sales_bill_wise_' + ui.from + '_to_' + ui.to + '.csv';
     } else if (ui.tab === 'full') {
@@ -704,15 +731,16 @@
       });
       name = 'full_report_' + ui.from + '_to_' + ui.to + '.csv';
     } else if (ui.tab === 'daily') {
-      rows = [['Date', 'Bills', 'Cancelled', 'First running no.', 'Last running no.', 'Cash', 'UPI', 'Card', 'Credit (due)', 'Discount', 'Tax', 'Total sales']];
+      rows = [['Date', 'Bills', 'Cancelled', 'First running no.', 'Last running no.', 'Cash', 'UPI', 'Card', 'Credit (due)', 'Discount', 'Tax', 'Total sales', 'Paid in advance']];
       r.dayList.forEach(function (x) {
-        rows.push([x.day, x.bills, x.cancelled, x.first === null ? '' : x.first, x.last === null ? '' : x.last, n(x.cash), n(x.upi), n(x.card), n(x.due), n(x.discount), n(x.tax), n(x.sales)]);
+        rows.push([x.day, x.bills, x.cancelled, x.first === null ? '' : x.first, x.last === null ? '' : x.last, n(x.cash), n(x.upi), n(x.card), n(x.due), n(x.discount), n(x.tax), n(x.sales), n(x.advance)]);
       });
       name = 'daily_sales_' + ui.from + '_to_' + ui.to + '.csv';
     } else {
       rows = [['Report', 'Value'], ['From', ui.from], ['To', ui.to], ['Bills', r.bills], ['Cancelled bills', r.cancelled], ['Net sales', r.sales], ['Average bill', r.avg],
         ['Discounts', n(r.discount)], ['Tax', r.tax], ['Credit outstanding', n(r.due)], ['Expenses', n(r.expenses)], ['Profit after expenses', r.profit]];
       Object.keys(r.pay).forEach(function (k) { if (r.pay[k].n) rows.push(['Payment ' + k + ' (' + r.pay[k].n + ' bills)', n(r.pay[k].v)]); });
+      if (!(other && ui.shop !== 'all')) advanceRows(r).forEach(function (x) { rows.push([x[0], x[1]]); });
       name = 'summary_' + ui.from + '_to_' + ui.to + '.csv';
     }
     if (rows.length < 2) return App.toast('Nothing to export');
@@ -743,7 +771,10 @@
     bills.forEach(function (o) {
       var tx = taxSplit(o), total = cent(o.total);
       var pay = o.status === 'due' ? c.due : o.payment === 'upi' ? c.upi : o.payment === 'card' ? c.card : c.cash;
-      add(pay, -total); // debit: money in
+      // money taken in advance goes to the ledger of the way it was paid, so the voucher balances
+      var ad = cent(o.advance);
+      add(pay, ad - total); // debit: money in
+      add(o.advanceBy === 'upi' ? c.upi : o.advanceBy === 'card' ? c.card : c.cash, -ad);
       var cg = cent(tx.cgst), sg = cent(tx.sgst), ro = cent(o.roundOff || 0);
       add(c.cgst, cg); add(c.sgst, sg); add(c.round, ro);
       add(salesLedger(c, Number(o.taxRate) || 0), total - cg - sg - ro); // credit: the rest, so the voucher balances

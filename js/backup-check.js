@@ -11,6 +11,7 @@
   'use strict';
 
   var TYPES = ['weight', 'count', 'volume'];
+  var PAY_BY = ['cash', 'upi', 'card'];
   var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
   function str(v, max) { return typeof v === 'string' ? v.slice(0, max || 200) : (typeof v === 'number' && isFinite(v) ? String(v).slice(0, max || 200) : ''); }
@@ -91,6 +92,9 @@
     if (log && log.length) out.editLog = log;
     var combo = obj(o.combo) && str(o.combo.id, 64) && Array.isArray(o.combo.shops) ? plain(o.combo) : null;
     if (combo) out.combo = combo;
+    // money taken earlier with an advance order (advance.js)
+    if (num(o.advance) > 0) { out.advance = num(o.advance); out.advanceBy = oneOf(o.advanceBy, PAY_BY, 'cash'); }
+    if (o.advanceId) out.advanceId = str(o.advanceId, 64);
     return out;
   }
 
@@ -104,9 +108,34 @@
     return { id: str(x.id, 64), date: x.date, amount: Math.max(0, num(x.amount)), category: str(x.category, 40), method: str(x.method, 20), note: str(x.note, 200), createdAt: num(x.createdAt, Date.now()) };
   }
 
+  /** An advance order (advance.js). */
+  function advance(a) {
+    if (!obj(a) || !str(a.id, 64)) return null;
+    var items = lines(a.items), dueAt = num(a.dueAt), createdAt = num(a.createdAt);
+    if (!items.length || !(dueAt > 0) || !(createdAt > 0)) return null;
+    var out = {
+      id: str(a.id, 64), createdAt: createdAt, updatedAt: num(a.updatedAt, createdAt), from: num(a.from, createdAt), dueAt: dueAt,
+      status: oneOf(a.status, ['open', 'delivered', 'cancelled'], 'open'), items: items,
+      discountType: oneOf(a.discountType, ['flat', 'percent'], 'flat'), discountValue: Math.max(0, num(a.discountValue)),
+      orderType: str(a.orderType, 30), total: Math.max(0, num(a.total)),
+      customerName: str(a.customerName, 80), customerPhone: str(a.customerPhone, 20), note: str(a.note, 200), shopName: str(a.shopName, 170),
+      seen: (Array.isArray(a.seen) ? a.seen : []).filter(function (h) { return [24, 12, 1].indexOf(h) >= 0; }),
+      pays: (Array.isArray(a.pays) ? a.pays : []).filter(function (p) { return obj(p) && DATE_RE.test(p.day); }).slice(0, 50)
+        .map(function (p) { return { amount: num(p.amount), by: oneOf(p.by, PAY_BY, 'cash'), at: num(p.at), day: p.day }; })
+    };
+    out.advance = Pricing.round2(out.pays.reduce(function (s, p) { return s + p.amount; }, 0));
+    if (a.deliveredAt) out.deliveredAt = num(a.deliveredAt);
+    if (a.cancelledAt) out.cancelledAt = num(a.cancelledAt);
+    if (a.billNo != null) out.billNo = typeof a.billNo === 'number' ? a.billNo : str(a.billNo, 20);
+    return out;
+  }
+  function advances(v) { return Array.isArray(v) ? v.map(advance).filter(Boolean) : []; }
+
   function cart(c) {
     if (!obj(c)) return null;
+    var adv = obj(c.advance) && str(c.advance.id, 64) && !c.advance.billed ? { id: str(c.advance.id, 64), amount: Math.max(0, num(c.advance.amount)), by: oneOf(c.advance.by, PAY_BY, 'cash'), dueAt: num(c.advance.dueAt) } : null;
     return {
+      advance: adv,
       items: lines(c.items), discountType: oneOf(c.discountType, ['flat', 'percent'], 'flat'), discountValue: Math.max(0, num(c.discountValue)),
       customerName: str(c.customerName, 80), customerPhone: str(c.customerPhone, 20), note: str(c.note, 200),
       orderType: str(c.orderType, 30), heldId: str(c.heldId, 64) || null
@@ -156,6 +185,7 @@
             return c && c.items.length ? { id: str(h.id, 64) || String(Math.random()).slice(2), label: str(h.label, 60), createdAt: num(h.createdAt, Date.now()), total: num(h.total), cart: c } : null;
           }).filter(Boolean) });
           break;
+        case 'advance': kv.push({ key: 'advance', value: advances(v) }); break;
         case 'cart': { var c = cart(v); if (c) kv.push({ key: 'cart', value: c }); break; }
         case 'counter':
           if (obj(v)) kv.push({ key: 'counter', value: { day: DATE_RE.test(v.day) ? v.day : '', n: Math.max(0, Math.floor(num(v.n))), total: Math.max(0, Math.floor(num(v.total))) } });
@@ -169,5 +199,5 @@
     return { products: products, orders: orders, expenses: expenses, kv: kv, skipped: skipped, licenceCode: lic ? str(lic.value.code, 20) : '' };
   }
 
-  return { clean: clean, order: order, product: product, expense: expense, settings: settings };
+  return { clean: clean, advances: advances, order: order, product: product, expense: expense, settings: settings };
 });

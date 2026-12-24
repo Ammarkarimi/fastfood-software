@@ -22,6 +22,7 @@
       items: [], discountType: 'flat', discountValue: 0,
       customerName: '', customerPhone: '', note: '',
       orderType: App.settings.defaultOrderType || 'Takeaway', heldId: null,
+      advance: null, // an advance order being delivered or changed (advance.js): { id, amount, by, dueAt, billed }
       edit: null // a saved bill being changed (Orders > Edit bill): its number, time and payment
     };
   }
@@ -36,6 +37,12 @@
       taxEnabled: s.taxEnabled, taxRate: s.taxRate, taxInclusive: s.taxInclusive,
       rounding: s.rounding
     });
+  }
+
+  /** Money already taken with an advance order: { used on this bill, back to the customer, left to pay }. */
+  function advanceOf(t) {
+    var a = cart.advance ? Number(cart.advance.amount) || 0 : 0, used = Math.min(a, t.total);
+    return { used: used, back: Pricing.round2(a - used), left: Pricing.round2(t.total - used) };
   }
 
   function qtyInCart(pid) {
@@ -295,12 +302,14 @@
     if (t.discount > 0) sumRows += '<div class="sum-row disc"><span>Discount' + (cart.discountType === 'percent' ? ' (' + Pricing.trimNum(cart.discountValue, 2) + '%)' : '') + ' <button class="link" data-discount>change</button></span><span>-' + esc(App.money(t.discount)) + '</span></div>';
     if (t.tax > 0) sumRows += '<div class="sum-row muted"><span>' + esc(App.settings.taxLabel || 'Tax') + ' ' + Pricing.trimNum(App.settings.taxRate, 2) + '%' + (App.settings.taxInclusive ? ' (included)' : '') + '</span><span>' + esc(App.money(t.tax)) + '</span></div>';
     if (t.roundOff) sumRows += '<div class="sum-row muted"><span>Round off</span><span>' + (t.roundOff > 0 ? '+' : '-') + esc(App.money(Math.abs(t.roundOff))) + '</span></div>';
+    var av = advanceOf(t);
 
     el.innerHTML =
       '<div class="cart-head">' +
         '<div class="cart-title"><span class="muted small">Bill No.</span> <b id="b-token">' + esc(cart.edit ? editNo() : (ui.nextNo || '')) + '</b>' +
           (cart.edit ? ' <span class="tag tag-edit">Editing</span> <button class="link small" data-cancel-edit>Cancel edit</button>' : '') +
-          (cart.heldId ? ' <span class="tag">Resumed</span>' : '') + '</div>' +
+          (cart.heldId ? ' <span class="tag">Resumed</span>' : '') +
+          (cart.advance && !cart.edit ? ' <span class="tag tag-edit">Advance order</span>' : '') + '</div>' +
         '<select class="input input-sm" id="b-otype" aria-label="Order type">' + types.map(function (x) {
           return '<option ' + (x === cart.orderType ? 'selected' : '') + '>' + esc(x) + '</option>';
         }).join('') + '</select>' +
@@ -310,12 +319,14 @@
       '<div class="cart-lines" id="b-lines">' + (n ? lines : '<div class="cart-empty"><p>No items on this bill.</p><p class="muted small">Select an item from the menu. For items sold by weight, a window opens to enter the grams or the amount.</p></div>') + '</div>' +
       '<div class="cart-sum">' + sumRows +
         '<div class="sum-row total"><span>Net amount</span><span>' + esc(App.money(t.total)) + '</span></div>' +
+        (av.used ? '<div class="sum-row disc"><span>Advance paid</span><span>-' + esc(App.money(av.used)) + '</span></div>' : '') +
       '</div>' +
       '<div class="cart-actions">' +
         '<button class="btn" data-clear ' + (n ? '' : 'disabled') + ' title="Remove all items">Clear</button>' +
         (cart.edit ? '' : '<button class="btn" data-hold ' + (n ? '' : 'disabled') + ' title="Put this bill on hold">Hold <kbd>F4</kbd></button>') +
         '<button class="btn" data-discount ' + (n ? '' : 'disabled') + ' title="Give a discount">Discount <kbd>F6</kbd></button>' +
-        '<button class="btn btn-pay" data-pay ' + (n ? '' : 'disabled') + ' title="Take payment"><span>Pay</span><b>' + esc(App.money(t.total)) + '</b><kbd>F2</kbd></button>' +
+        (cart.edit ? '' : '<button class="btn btn-advance" data-advance ' + (n ? '' : 'disabled') + ' title="Take this order for a later date and time">' + Icons.svg('advance') + (cart.advance ? 'Save changes to advance order' : 'Save as advance order') + '</button>') +
+        '<button class="btn btn-pay" data-pay ' + (n ? '' : 'disabled') + ' title="Take payment"><span>Pay</span><b>' + esc(App.money(av.left)) + '</b><kbd>F2</kbd></button>' +
       '</div>';
 
     App.peekBillNo().then(function (no) {
@@ -354,6 +365,7 @@
       }
       if (e.target.closest('[data-hold]')) return holdCart();
       if (e.target.closest('[data-discount]')) return openDiscount();
+      if (e.target.closest('[data-advance]')) return saveAdvance();
       if (e.target.closest('[data-pay]')) return openPay();
     };
 
@@ -770,6 +782,41 @@
     return m;
   }
 
+  /** "Save as advance order": the items go to the Advance orders list instead of a bill. */
+  function saveAdvance() {
+    if (!cart.items.length || cart.edit) return;
+    Advance.openForm({
+      cart: cart, total: totals().total, id: cart.advance && cart.advance.id,
+      done: function () {
+        clearCart();
+        if (root) { $('.billing', root).classList.remove('show-cart'); renderGrid(); }
+      }
+    });
+  }
+
+  /** Advance orders > Deliver and bill (payNow) or Change: the order comes to this screen. */
+  App.billAdvance = function (e, by, payNow) {
+    if (cart.edit) { App.toast('Save or cancel the bill being edited first.', 'warn'); App.go('billing'); return; }
+    if (cart.items.length && !(cart.advance && cart.advance.id === e.id)) {
+      // the bill on the screen is kept on hold
+      App.held.push({ id: cart.heldId || App.uid(), label: cart.customerName || 'Parked ' + App.fmtTime(Date.now()), createdAt: Date.now(), total: totals().total, cart: JSON.parse(JSON.stringify(cart)) });
+      App.saveHeld();
+      App.toast('The open bill was put on hold.');
+    }
+    cart = emptyCart();
+    cart.items = e.items.map(function (it) { return Object.assign({}, it, { lineId: App.uid() }); });
+    ['discountType', 'discountValue', 'customerName', 'customerPhone', 'note', 'orderType'].forEach(function (k) { if (e[k]) cart[k] = e[k]; });
+    cart.advance = { id: e.id, amount: e.advance || 0, by: by, dueAt: e.dueAt };
+    persist();
+    App.go('billing');
+    if (root) changed();
+    if (!payNow) return;
+    var tries = 0;
+    (function pay() { // the billing screen opens a moment later
+      if (root) openPay(); else if (++tries < 40) setTimeout(pay, 50);
+    })();
+  };
+
   // ------------------------------------------------------------------ payment
   var PAY_METHODS = [
     { id: 'cash', label: 'Cash' },
@@ -780,7 +827,7 @@
 
   function openPay() {
     if (!cart.items.length) return;
-    var t = totals();
+    var t = totals(), av = advanceOf(t), due = av.left; // due: what is still to pay
     var s = App.settings;
     var st = { method: cart.edit ? (cart.edit.status === 'due' ? 'due' : cart.edit.payment || 'cash') : 'cash', received: 0 };
     var types = App.list(s.orderTypes);
@@ -789,20 +836,22 @@
       title: 'Payment',
       size: 'md',
       body:
-        '<div class="pay-total"><span>Net amount</span><b>' + esc(App.money(t.total)) + '</b></div>' +
+        '<div class="pay-total"><span>' + (av.used ? 'Balance to take' : 'Net amount') + '</span><b>' + esc(App.money(due)) + '</b></div>' +
+        (av.used ? '<p class="muted small pay-adv">Net amount ' + esc(App.money(t.total)) + ', advance paid ' + esc(App.money(av.used)) + '</p>' : '') +
+        (av.back ? '<p class="notice small">The bill is less than the advance. Give back to the customer: <b>' + esc(App.money(av.back)) + '</b></p>' : '') +
         '<div class="field-label">Payment mode</div>' +
         '<div class="pay-methods" role="radiogroup">' + PAY_METHODS.map(function (m) {
           return '<button class="pay-m" role="radio" data-m="' + m.id + '">' + m.label + '</button>';
         }).join('') + '</div>' +
         '<div class="pay-pane" data-p="cash">' +
-          '<label class="field"><span>Cash received</span><input id="p-recv" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" placeholder="' + esc(Pricing.trimNum(t.total, 2)) + '"></label>' +
-          '<div class="chips">' + Pricing.cashSuggestions(t.total).map(function (v, i) {
+          '<label class="field"><span>Cash received</span><input id="p-recv" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" placeholder="' + esc(Pricing.trimNum(due, 2)) + '"></label>' +
+          '<div class="chips">' + Pricing.cashSuggestions(due).map(function (v, i) {
             return '<button class="chip" data-recv="' + v + '">' + (i === 0 ? 'Exact ' : '') + esc(App.money(v, { auto: true })) + '</button>';
           }).join('') + '</div>' +
           '<div class="change" id="p-change"></div>' +
         '</div>' +
         '<div class="pay-pane" data-p="upi" hidden><div id="p-qr" class="pay-qr"></div></div>' +
-        '<div class="pay-pane" data-p="card" hidden><p class="muted">Take ' + esc(App.money(t.total)) + ' on the card machine, then save the bill.</p></div>' +
+        '<div class="pay-pane" data-p="card" hidden><p class="muted">Take ' + esc(App.money(due)) + ' on the card machine, then save the bill.</p></div>' +
         '<div class="pay-pane" data-p="due" hidden><p class="muted">The bill is saved as due. Record the payment later in Orders. Customer name is required.</p></div>' +
         '<div class="pay-more">' +
           '<div class="form-grid cols-4">' +
@@ -824,7 +873,7 @@
           $$('[data-recv]', el).forEach(function (b) { b.classList.toggle('on', Number(b.dataset.recv) === st.received); });
           var ch = $('#p-change', el);
           if (st.received > 0) {
-            var diff = Pricing.round2(st.received - t.total);
+            var diff = Pricing.round2(st.received - due);
             ch.className = 'change ' + (diff < 0 ? 'short' : '');
             ch.innerHTML = diff >= 0
               ? '<span>Change to return</span><b>' + esc(App.money(diff)) + '</b>'
@@ -835,7 +884,7 @@
             if (!s.upiId) q.innerHTML = '<p class="muted">UPI ID is not set. Enter it in Settings, UPI payments, to show a QR code for the bill amount.</p>';
             else if (!q.dataset.done) {
               q.dataset.done = '1';
-              q.innerHTML = '<div class="qr-box">' + Receipt.qrSvg(Receipt.upiLink(t.total, 'Bill')) + '</div><p>Scan with any UPI app to pay <b>' + esc(App.money(t.total)) + '</b><br><span class="muted small">' + esc(s.upiId) + '</span></p>';
+              q.innerHTML = '<div class="qr-box">' + Receipt.qrSvg(Receipt.upiLink(due, 'Bill')) + '</div><p>Scan with any UPI app to pay <b>' + esc(App.money(due)) + '</b><br><span class="muted small">' + esc(s.upiId) + '</span></p>';
             }
           }
         }
@@ -856,8 +905,8 @@
             err.textContent = 'Customer name is required for a credit bill.'; err.hidden = false;
             $('#p-name', el).focus(); return;
           }
-          if (st.method === 'cash' && st.received > 0 && st.received < t.total) {
-            err.textContent = 'Cash received is less than the net amount. Balance: ' + App.money(t.total - st.received) + '.'; err.hidden = false; return;
+          if (st.method === 'cash' && st.received > 0 && st.received < due) {
+            err.textContent = 'Cash received is less than the net amount. Balance: ' + App.money(due - st.received) + '.'; err.hidden = false; return;
           }
           cart.customerName = name;
           cart.customerPhone = $('#p-phone', el).value.trim();
@@ -894,12 +943,13 @@
     var s = App.settings;
     var others = cart.items.some(function (it) { return window.Combo && Combo.isOther(it.productId); });
     if (others && !combo()) return Promise.reject(new Error('this bill has items of the other shop, but combined billing is off. Remove those items or turn combined billing on in Settings, Shop details.'));
-    var ed = cart.edit;
-    var number = ed ? Promise.resolve({ n: ed.billNo, total: ed.serial }) : App.nextBillNo();
+    var ed = cart.edit, adv = cart.advance, av = advanceOf(t);
+    var ready = adv && !ed ? Advance.checkOpen(adv.id) : Promise.resolve(); // never billed twice
+    var number = ed ? Promise.resolve({ n: ed.billNo, total: ed.serial }) : ready.then(App.nextBillNo);
     return number.then(function (counter) {
       var now = Date.now();
       var cash = st.method === 'cash';
-      var received = cash ? (st.received > 0 ? st.received : t.total) : 0;
+      var received = cash ? (st.received > 0 ? st.received : av.left) : 0;
       var order = {
         id: ed ? ed.id : App.uid(),
         billNo: counter.n,
@@ -917,10 +967,12 @@
         payment: st.method === 'due' ? 'due' : st.method,
         status: st.method === 'due' ? 'due' : 'paid',
         cashReceived: cash ? Pricing.round2(received) : 0,
-        change: cash ? Pricing.round2(received - t.total) : 0,
+        change: cash ? Pricing.round2(received - av.left) : 0,
         customerName: cart.customerName, customerPhone: cart.customerPhone,
         orderType: cart.orderType, note: cart.note
       };
+      if (adv) order.advanceId = adv.id;
+      if (av.used) { order.advance = av.used; order.advanceBy = adv.by; }
       if (ed) {
         order.editedAt = now;
         order.edits = (ed.edits || 0) + 1;
@@ -941,6 +993,9 @@
         }).then(function () { throw err; });
       });
       return saved.then(function (o2) {
+        if (!adv || (ed && !av.back)) return o2;
+        return Advance.billed(adv.id, order, av.back).then(function () { return o2; }, function (e) { console.error(e); return o2; });
+      }).then(function (o2) {
         order = o2;
         ui.lastOrder = order;
         // a combined bill with only the other shop's items is not in this shop's orders
@@ -1006,6 +1061,7 @@
       cart.customerPhone = full.customerPhone || '';
       cart.note = full.note || '';
       cart.orderType = full.orderType || cart.orderType;
+      if (full.advanceId) cart.advance = { id: full.advanceId, amount: full.advance || 0, by: full.advanceBy, billed: true };
       cart.edit = {
         id: o.combo ? o.combo.id : o.id,
         billNo: o.billNo, serial: o.serial, createdAt: o.createdAt, day: o.day || App.dateKey(o.createdAt),

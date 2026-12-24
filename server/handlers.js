@@ -462,6 +462,7 @@ async function restore(req, res, auth, body) {
     ok: true, shopName: shop.shopName,
     months: Array.from(months).sort(),
     catalog,
+    advance: sc.mergeAdvance(lives),
     ownerRev: auth.on ? ((shop.sync && shop.sync.ownerRev) || 0) : undefined,
     lastCopyAt: core.lastSyncOf(shop)
   }, CORS);
@@ -552,9 +553,14 @@ async function owner(req, res) {
         const files = getFiles();
         const list = await Promise.all(shops.map(async (shop) => {
           const lives = await Promise.all(sc.shopDevices(shop).map((d) => files.read('sync/' + shop.code + '/live/' + d + '.json').then((r) => r && r.data)));
-          return Object.assign(shopInfo(shop, today), { today: sc.todaySummary(lives, today), lastSyncAt: core.lastSyncOf(shop), devices: sc.shopDevices(shop).length });
+          return Object.assign(shopInfo(shop, today), { today: sc.todaySummary(lives, today), advance: sc.openAdvance(lives, now), lastSyncAt: core.lastSyncOf(shop), devices: sc.shopDevices(shop).length });
         }));
         return send(res, 200, { ok: true, owner: { name: o.name, phone: o.phone }, today, vendor, syncMinutes: core.syncMinutes(data), shops: list });
+      }
+      case 'advance': {
+        const shop = pick();
+        const lives = await Promise.all(sc.shopDevices(shop).map((d) => getFiles().read('sync/' + shop.code + '/live/' + d + '.json').then((r) => r && r.data)));
+        return sendBig(req, res, { ok: true, code: shop.code, advance: sc.mergeAdvance(lives) });
       }
       case 'month': {
         const shop = pick();

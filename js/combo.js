@@ -186,6 +186,8 @@
     // each part's amount before round-off; the bill's round-off goes to the first part only
     var tot = groups.map(function (g, i) { return round2(subs[i] - disc[i] + (order.taxInclusive ? 0 : tax[i])); });
     tot[0] = round2(tot[0] + order.total - sum(tot));
+    // money taken with an advance order: shared like the bill, never more than a part's amount
+    var adv = order.advance ? shares(order.advance, tot) : tot.map(function () { return 0; });
     var shops = groups.map(function (g, i) { return { shop: g.shop, name: g.name, orderId: g.main ? order.id : (keep && keep[g.shop]) || App.uid(), total: tot[i] }; });
     var parts = groups.map(function (g, i) {
       var cash = order.payment === 'cash';
@@ -198,10 +200,10 @@
         tax: tax[i],
         total: tot[i],
         roundOff: round2(tot[i] - (subs[i] - disc[i] + (order.taxInclusive ? 0 : tax[i]))),
-        cashReceived: cash ? tot[i] : 0,
+        cashReceived: cash ? round2(tot[i] - adv[i]) : 0,
         change: 0,
         combo: { id: order.id, shops: shops, full: full }
-      });
+      }, order.advance ? { advance: adv[i] } : {});
     });
     return groups.reduce(function (chain, g, i) {
       return chain.then(function () {

@@ -136,7 +136,7 @@
     var valid = list.filter(function (o) { return o.status !== 'cancelled'; });
     var all = list;
     var sum = valid.reduce(function (a, o) { return a + o.total; }, 0);
-    var due = list.filter(function (o) { return o.status === 'due'; }).reduce(function (a, o) { return a + o.total; }, 0);
+    var due = list.filter(function (o) { return o.status === 'due'; }).reduce(function (a, o) { return a + o.total - (o.advance || 0); }, 0);
     $('#o-summary', root).innerHTML =
       kpi('Bills', valid.length) + kpi('Total', App.money(sum)) + kpi('Credit outstanding', App.money(due), due > 0 ? 'warn' : '');
     var box = $('#o-list', root);
@@ -222,7 +222,7 @@
     App.modal({
       title: 'Receive payment',
       size: 'sm',
-      body: '<p>Bill No. ' + esc(o.billNo) + (o.customerName ? ', ' + esc(o.customerName) : '') + '<br>Amount: <b>' + esc(App.money(o.total)) + '</b></p>' +
+      body: '<p>Bill No. ' + esc(o.billNo) + (o.customerName ? ', ' + esc(o.customerName) : '') + '<br>Amount: <b>' + esc(App.money(o.total - (o.advance || 0))) + '</b></p>' +
         '<div class="field-label">Payment mode</div>' +
         '<div class="pay-methods cols-3">' +
           '<button class="pay-m" data-m="cash">Cash</button>' +
@@ -252,7 +252,7 @@
     App.requirePin('Enter the owner PIN to cancel a bill.').then(function (ok) {
       if (!ok) return;
       var amt = o.combo && o.combo.full ? o.combo.full.total : o.total;
-      App.confirm('Cancel bill ' + o.billNo + ' for ' + App.money(amt) + '? It will be excluded from sales and the stock will be added back.' + (o.combo ? ' This is a combined bill: it is cancelled in both shops.' : ''), { ok: 'Cancel bill', danger: true, title: 'Cancel bill' }).then(function (yes) {
+      App.confirm('Cancel bill ' + o.billNo + ' for ' + App.money(amt) + '? It will be excluded from sales and the stock will be added back.' + (o.combo ? ' This is a combined bill: it is cancelled in both shops.' : '') + (o.advanceId ? ' Its advance order opens again: cancel it there to give the advance back.' : ''), { ok: 'Cancel bill', danger: true, title: 'Cancel bill' }).then(function (yes) {
         if (!yes) return;
         var at = Date.now();
         var cancel = function (x) { x.status = 'cancelled'; x.cancelledAt = at; };
@@ -260,6 +260,8 @@
         DB.put('orders', o).then(function () { return App.adjustStock(o.items, +1); }).then(function () {
           // combined bill: the other shop's part is cancelled too
           return o.combo && window.Combo ? Combo.updateOthers(o, cancel, +1) : null;
+        }).then(function () {
+          return o.advanceId && window.Advance ? Advance.reopen(o.advanceId) : null;
         }).catch(function (err) { App.toast(err.message, 'warn'); }).then(function () {
           h.close(); load(); App.updateStatus(); App.toast('Bill ' + o.billNo + ' cancelled');
         });
@@ -289,12 +291,12 @@
   function exportCsv() {
     var list = shown.slice();
     if (!list.length) { App.toast('No bills to export'); return; }
-    var rows = [['Date', 'Time', 'Shop', 'Bill / token no.', 'Running no.', 'Status', 'Payment', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Note', 'Edited']];
+    var rows = [['Date', 'Time', 'Shop', 'Bill / token no.', 'Running no.', 'Status', 'Payment', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Note', 'Edited', 'Paid in advance']];
     list.slice().reverse().forEach(function (o) {
       var bl = billOf.get(o) || {};
       rows.push([o.day || App.dateKey(o.createdAt), App.fmtTime(o.createdAt), !pair ? (Licence.state && Licence.state.shopName) || App.settings.shopName : bl.both && ui.shop !== 'here' && ui.shop !== 'there' ? pair.here + ' & ' + pair.other : (bl.here && ui.shop !== 'there' ? pair.here : pair.other), o.billNo, o.serial || '', o.status, o.payment, o.orderType, o.customerName, o.customerPhone,
         o.items.map(function (i) { return i.name + ' ' + Pricing.lineQty(i) + ' = ' + i.amount; }).join('; '),
-        o.subtotal, o.discount, o.tax, o.roundOff, o.total, o.note, o.edits ? 'edited ' + App.fmtDateTime(o.editedAt) : '']);
+        o.subtotal, o.discount, o.tax, o.roundOff, o.total, o.note, o.edits ? 'edited ' + App.fmtDateTime(o.editedAt) : '', o.advance || '']);
     });
     App.downloadFile('bills_' + ui.from + '_to_' + ui.to + '.csv', App.toCsv(rows), 'text/csv;charset=utf-8');
   }

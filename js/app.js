@@ -227,6 +227,7 @@
   var modalStack = [];
   /**
    * App.modal({ title, body (html), wide, onOpen(el), onClose(), footer (html) })
+   * sticky: stays until a button in it closes it (no X, Esc or click beside it)
    * Returns { el, close }.
    */
   App.modal = function (opts) {
@@ -235,7 +236,7 @@
     root.innerHTML =
       '<div class="modal ' + (opts.size ? 'modal-' + opts.size : '') + '" role="dialog" aria-modal="true" aria-label="' + App.esc(opts.title || '') + '">' +
         (opts.title !== false ? '<div class="modal-head"><h2>' + (opts.titleHtml || App.esc(opts.title || '')) + '</h2>' +
-          '<button class="icon-btn modal-x" data-close aria-label="Close" title="Close (Esc)">' + Icons.svg('close') + '</button></div>' : '') +
+          (opts.sticky ? '' : '<button class="icon-btn modal-x" data-close aria-label="Close" title="Close (Esc)">' + Icons.svg('close') + '</button>') + '</div>' : '') +
         '<div class="modal-body">' + (opts.body || '') + '</div>' +
         (opts.footer ? '<div class="modal-foot">' + opts.footer + '</div>' : '') +
       '</div>';
@@ -243,6 +244,7 @@
     var handle = {
       el: root.querySelector('.modal'),
       closed: false,
+      sticky: !!opts.sticky,
       close: function (result) {
         if (handle.closed) return;
         handle.closed = true;
@@ -252,7 +254,7 @@
         if (opts.onClose) opts.onClose(result);
       }
     };
-    root.addEventListener('mousedown', function (e) { if (e.target === root && opts.dismissible !== false) handle.close(); });
+    root.addEventListener('mousedown', function (e) { if (e.target === root && opts.dismissible !== false && !opts.sticky) handle.close(); });
     root.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) handle.close(); });
     modalStack.push(handle);
     if (opts.onOpen) opts.onOpen(handle.el, handle);
@@ -779,6 +781,7 @@
   var NAV = [
     { id: 'billing',  label: 'Billing',  key: 'Ctrl+1' },
     { id: 'orders',   label: 'Orders',   key: 'Ctrl+2' },
+    { id: 'advance',  label: 'Advance orders', key: 'Ctrl+7' },
     { id: 'products', label: 'Products', key: 'Ctrl+3', locked: true },
     { id: 'expenses', label: 'Expenses', key: 'Ctrl+4', locked: true },
     { id: 'reports',  label: 'Reports',  key: 'Ctrl+5', locked: true },
@@ -801,7 +804,7 @@
     if (!nav || !App.pages[id]) { location.hash = '#' + home; return; }
     // leaving the combined billing screen while the partner shop's tab is selected: open that shop
     var view = App.comboView();
-    if (view !== null && id !== 'billing' && DB.shops.list().some(function (x) { return x.id === view; })) { App.comboView(null); DB.shops.switchTo(view, '#' + id); return; }
+    if (view !== null && id !== 'billing' && id !== 'advance' && DB.shops.list().some(function (x) { return x.id === view; })) { App.comboView(null); DB.shops.switchTo(view, '#' + id); return; }
     var go = function () {
       if (App.current && App.pages[App.current].leave) App.pages[App.current].leave();
       App.current = id;
@@ -842,10 +845,9 @@
   // ---------------------------------------------------------------- keyboard
   document.addEventListener('keydown', function (e) {
     var m = App.topModal();
-    if (e.key === 'Escape' && m) { e.preventDefault(); m.close(); return; }
-    if (!m && (e.ctrlKey || e.metaKey) && !e.altKey && /^[1-6]$/.test(e.key) && NAV[Number(e.key) - 1]) {
-      e.preventDefault(); App.go(NAV[Number(e.key) - 1].id); return;
-    }
+    if (e.key === 'Escape' && m) { e.preventDefault(); if (!m.sticky) m.close(); return; }
+    var to = !m && (e.ctrlKey || e.metaKey) && !e.altKey && /^[1-9]$/.test(e.key) && NAV.find(function (n) { return n.key === 'Ctrl+' + e.key; });
+    if (to) { e.preventDefault(); App.go(to.id); return; }
     // no page shortcuts (F2 pay, F4 hold ...) while the page is replaced by the licence screen
     var gated = window.Licence && Licence.GATED.indexOf(App.current) >= 0 && Licence.locked();
     if (!m && !gated && App.current && App.pages[App.current].onKey) App.pages[App.current].onKey(e);
@@ -984,7 +986,8 @@
       var licMode = window.Licence ? Licence.info().mode : 'ok';
       if (licMode !== 'none' && !setupDone && App.products.length === 0) firstRun();
       App.updateLicenceStatus();
-      if (window.Combo) Combo.init();
+      var combo = window.Combo ? Combo.init() : null;
+      Promise.resolve(combo).then(function () { if (window.Advance) Advance.start(); });
       if (window.Licence) Licence.start();
       if (DB.kind() === 'localstorage') App.toast('Limited browser storage in use. Take a backup regularly.', 'warn');
     }).catch(function (err) {

@@ -20,7 +20,7 @@
     st.products.forEach(function (p) { st.base[p.id] = copy(p); });
     return st.products;
   };
-  DB.forget = function () { st.months = {}; };
+  DB.forget = function () { st.months = {}; st.adv = null; };
 
   function monthKeys(from, to) {
     // the server keeps about a year; older ranges ("all credit bills") start 13 months back
@@ -89,7 +89,14 @@
   DB.get = function (store, key) {
     return Promise.resolve(store === 'products' ? st.products.find(function (p) { return p.id === key; }) : undefined);
   };
-  DB.getKV = function (key, def) { return Promise.resolve(key in st.kv ? st.kv[key] : def); };
+  // the shop's advance orders (Reports: money taken in advance)
+  function advance() {
+    var code = st.code;
+    if (!st.adv || st.adv.code !== code || Date.now() - st.adv.at > LIVE_MS) st.adv = { code: code, at: Date.now(), p: DB.api('advance', { code: code }).then(function (r) { return r.advance || []; }, function () { return []; }) };
+    return st.adv.p;
+  }
+  DB.getKV = function (key, def) {
+    if (key === 'advance') return advance(); return Promise.resolve(key in st.kv ? st.kv[key] : def); };
   DB.setKV = function (key, value) { st.kv[key] = value; return Promise.resolve(value); };
   DB.clear = readOnly;
 

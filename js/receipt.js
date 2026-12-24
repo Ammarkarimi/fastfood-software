@@ -97,21 +97,51 @@
 
     var pm = (o.payment || 'cash').toUpperCase();
     if (o.status === 'due') pm = 'CREDIT (DUE)';
-    h += line('Paid by', esc(pm));
+    var adv = o.advance || 0, bal = Pricing.round2(o.total - adv);
+    if (adv > 0) {
+      h += line('Advance paid', '-' + m(adv));
+      h += line(o.status === 'due' ? 'Balance due' : 'Balance paid', m(bal), 'r-bold');
+    }
+    if (!adv || bal > 0) h += line('Paid by', esc(pm));
     if (o.payment === 'cash' && o.cashReceived > 0) {
       h += line('Cash received', m(o.cashReceived));
       h += line('Change', m(o.change || 0));
     }
     if (o.note) h += '<div class="r-small">Note: ' + u(esc(o.note)) + '</div>';
 
-    if (s.upiId && s.showUpiOnReceipt && (o.payment === 'upi' || o.status === 'due') && o.status !== 'cancelled') {
-      var svg = qrSvg(upiLink(o.total, 'Bill ' + o.billNo));
-      if (svg) h += '<div class="r-qr">' + svg + '<div class="r-small">Scan to pay ' + m(o.total) + ' · ' + u(esc(s.upiId)) + '</div></div>';
+    if (s.upiId && s.showUpiOnReceipt && (o.payment === 'upi' || o.status === 'due') && o.status !== 'cancelled' && bal > 0) {
+      var svg = qrSvg(upiLink(bal, 'Bill ' + o.billNo));
+      if (svg) h += '<div class="r-qr">' + svg + '<div class="r-small">Scan to pay ' + m(bal) + ' · ' + u(esc(s.upiId)) + '</div></div>';
     }
 
     if (hd.footer) h += '<div class="r-center r-foot notranslate">' + esc(hd.footer) + '</div>';
     h += '</div>';
     return h;
+  }
+
+  function deliverBox(at) {
+    return '<div class="r-token r-deliver"><span>ADVANCE ORDER, DELIVER ON</span><b>' + u(esc(App.fmtDate(at)) + '<br>' + esc(App.fmtTime(at))) + '</b></div>';
+  }
+
+  /** Slip for the customer of an advance order: what was ordered, for when, and what is still to pay. */
+  function advanceRaw(e) {
+    var s = App.settings, shop = e.shopName || s.shopName;
+    var m = function (n) { return esc(App.money(n)); };
+    if (window.Combo && Combo.active() && shop.indexOf(' & ') > 0) shop = Combo.header();
+    var h = '<div class="receipt w-' + esc(s.paperWidth) + '"><div class="r-center"><div class="r-shop notranslate">' + esc(shop) + '</div>';
+    if (s.address) h += '<div class="r-small notranslate">' + esc(s.address).replace(/\n/g, '<br>') + '</div>';
+    if (s.phone) h += '<div class="r-small">Ph: ' + u(esc(s.phone)) + '</div>';
+    h += '</div>' + deliverBox(e.dueAt);
+    h += line('Customer', u(esc([e.customerName, e.customerPhone].filter(Boolean).join(' · '))));
+    h += line('Order taken', u(esc(App.fmtDateTime(e.createdAt)))) + '<div class="r-hr"></div>';
+    h += '<table class="r-items"><thead><tr><th class="l">Item</th><th>Qty</th><th>Amt</th></tr></thead><tbody>' + e.items.map(function (it) {
+      return '<tr><td class="l">' + u(esc(it.name)) + '</td><td>' + esc(Pricing.lineQty(it)) + '</td><td>' + m(it.amount) + '</td></tr>' +
+        (it.note ? '<tr><td class="l r-small notranslate" colspan="3">(' + esc(it.note) + ')</td></tr>' : '');
+    }).join('') + '</tbody></table><div class="r-hr"></div>';
+    h += line('TOTAL', m(e.total), 'r-total') + '<div class="r-hr"></div>';
+    h += line('Advance paid', m(e.advance || 0)) + line('Balance at delivery', m(Pricing.round2(e.total - (e.advance || 0))), 'r-bold');
+    if (e.note) h += '<div class="r-small">Note: ' + u(esc(e.note)) + '</div>';
+    return h + '<div class="r-center r-small">This is not a bill.</div></div>';
   }
 
   /** Kitchen order ticket (KOT): what to make and how much. No prices. */
@@ -123,7 +153,8 @@
     h += '<div class="r-center k-title">KOT</div>';
     if (o.status === 'cancelled') h += '<div class="r-center r-cancel">*** CANCELLED ***</div>';
     if (opts.copy) h += '<div class="r-center r-small">(' + esc(opts.copy) + ')</div>';
-    h += '<div class="r-token"><span>TOKEN / BILL NO.</span><b>' + u(esc(pre + o.billNo)) + '</b></div>';
+    // an advance order has no bill number yet: the time it must be ready
+    h += o.deliverAt ? deliverBox(o.deliverAt) : '<div class="r-token"><span>TOKEN / BILL NO.</span><b>' + u(esc(pre + o.billNo)) + '</b></div>';
     h += line(esc(o.orderType || ''), esc(App.fmtDate(o.createdAt)) + ' ' + esc(App.fmtTime(o.createdAt)));
     if (o.customerName) h += line('Customer', u(esc(o.customerName)));
     h += '<div class="r-hr"></div>';
@@ -167,6 +198,7 @@
   }
   var receiptHtml = inBillLang(receiptRaw);
   var kotHtml = inBillLang(kotRaw);
+  var advanceHtml = inBillLang(advanceRaw);
 
   function setPage(width) {
     var st = document.getElementById('print-page-style');
@@ -257,6 +289,8 @@
     print: printOrder,
     printKot: printKot,
     printSaved: printSaved,
+    advanceHtml: advanceHtml,
+    printAdvance: function (e) { return printDocs([advanceHtml(e)]); },
     printHtml: printHtml,
     upiLink: upiLink,
     qrSvg: qrSvg

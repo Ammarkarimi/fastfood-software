@@ -81,6 +81,8 @@
     }, wait);
   }
 
+  S.touch = soon; // something else to send changed (advance orders)
+
   // every change to a bill or expense marks its day, so that day is sent again
   var put = DB.put, putMany = DB.putMany, del = DB.delete, clear = DB.clear;
   DB.put = function (store, value) { markValue(store, value); return put.apply(DB, arguments); };
@@ -121,6 +123,19 @@
       x.expenses.forEach(function (e) { seen[e.date.slice(0, 7)] = 1; });
       return Object.keys(seen).sort();
     });
+  }
+
+  /** Advance orders (advance.js) for the cloud copy: all open ones, and those changed in the last 100 days. */
+  function advances(db) {
+    var old = Date.now() - 100 * 864e5;
+    return (db || DB).getKV('advance', []).then(function (l) {
+      return (Array.isArray(l) ? l : []).filter(function (e) { return e.status === 'open' || (e.updatedAt || 0) > old; }).slice(-2000);
+    });
+  }
+  function liveData(today, r, adv) {
+    var live = { date: today, orders: r.orders, expenses: r.expenses };
+    if (adv.length) live.advance = adv;
+    return live;
   }
 
   function gzip(text) {
@@ -223,10 +238,10 @@
       return (st.initDone ? Promise.resolve([]) : allMonths(today)).then(function (all) {
         all.forEach(function (x) { m[x] = 1; });
         months = Object.keys(m).sort();
-        return daysData(today, today);
+        return Promise.all([daysData(today, today), advances()]);
       });
-    }).then(function (t) {
-      live = { date: today, orders: t.orders, expenses: t.expenses };
+    }).then(function (r) {
+      live = liveData(today, r[0], r[1]);
       liveHash = hash(JSON.stringify(live));
       catalog = { products: App.products, settings: ownerSettings(App.settings), backup: backupSettings(App.settings) };
       catHash = hash(JSON.stringify(catalog));
@@ -311,11 +326,11 @@
       return (st.initDone ? Promise.resolve([]) : allMonths(today, db)).then(function (all) {
         all.forEach(function (x) { m[x] = 1; });
         months = Object.keys(m).sort();
-        return Promise.all([daysData(today, today, db), db.getAll('products'), db.getKV('settings', null)]);
+        return Promise.all([daysData(today, today, db), db.getAll('products'), db.getKV('settings', null), advances(db)]);
       });
     }).then(function (r) {
-      var t = r[0], all = Object.assign({}, App.DEFAULT_SETTINGS, r[2] || {});
-      live = { date: today, orders: t.orders, expenses: t.expenses };
+      var all = Object.assign({}, App.DEFAULT_SETTINGS, r[2] || {});
+      live = liveData(today, r[0], r[3]);
       liveHash = hash(JSON.stringify(live));
       catalog = { products: r[1] || [], settings: ownerSettings(all), backup: backupSettings(all) };
       catHash = hash(JSON.stringify(catalog));
@@ -375,7 +390,7 @@
     return ask({ restore: 'index' }).then(function (x) {
       var items = x.catalog && Array.isArray(x.catalog.products) ? x.catalog.products.length : 0;
       x.itemCount = items;
-      return (x.months && x.months.length) || items ? x : null;
+      return (x.months && x.months.length) || items || (x.advance && x.advance.length) ? x : null;
     });
   };
 
@@ -418,7 +433,16 @@
         products.length ? DB.clear('products').then(function () { return DB.putMany('products', products); }) : null
       ]).then(function () {
         return Object.keys(settings).length ? App.saveSettings(settings) : null;
-      }).then(function () { return nextNumbers(all); });
+      }).then(function () { return nextNumbers(all); }).then(function () {
+        // advance orders: the newer copy of each
+        var got = BackupCheck.advances(index && index.advance);
+        if (!got.length) return;
+        return DB.getKV('advance', []).then(function (mineNow) {
+          var by = {};
+          (mineNow || []).concat(got).forEach(function (e) { if (!by[e.id] || e.updatedAt > by[e.id].updatedAt) by[e.id] = e; });
+          return DB.setKV('advance', Object.keys(by).map(function (k) { return by[k]; }));
+        });
+      });
     }).then(function () {
       return Promise.all([DB.setKV('setupDone', true), load()]);
     }).then(function (r) {

@@ -409,11 +409,11 @@
 
   /** Bills and expenses only (e.g. test bills before a shop starts); items and settings stay. */
   function wipeBills() {
-    App.prompt('All bills, held bills and expenses of this shop on this ' + (window.desktopApp ? 'computer' : 'device') + ' will be deleted. Items and settings stay, and bill numbers start again from 1. Type DELETE to confirm.', { title: 'Delete all bills', placeholder: 'DELETE', ok: 'Delete all bills' }).then(function (v) {
+    App.prompt('All bills, held bills, advance orders and expenses of this shop on this ' + (window.desktopApp ? 'computer' : 'device') + ' will be deleted. Items and settings stay, and bill numbers start again from 1. Type DELETE to confirm.', { title: 'Delete all bills', placeholder: 'DELETE', ok: 'Delete all bills' }).then(function (v) {
       if (v === null) return;
       if (v.trim().toUpperCase() !== 'DELETE') { App.toast('Nothing was deleted'); return; }
       Promise.all([DB.clear('orders'), DB.clear('expenses'), DB.setKV('counter', { day: '', n: 0, total: 0 }),
-        DB.setKV('cart', null), DB.setKV('lastOrderId', ''), DB.setKV('lastComboBill', null)]).then(function () {
+        DB.setKV('cart', null), DB.setKV('held', []), DB.setKV('advance', []), DB.setKV('lastOrderId', ''), DB.setKV('lastComboBill', null)]).then(function () {
         App.toast('All bills deleted', 'ok');
         setTimeout(function () { location.hash = '#billing'; location.reload(); }, 500);
       });

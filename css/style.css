@@ -902,3 +902,27 @@ body.admin { overflow: hidden; }
 .brand-logo { width: 32px; height: 32px; flex: none; border-radius: 8px; display: block; }
 .lead-msg { max-width: 340px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 .empty-box { padding: 18px; border: 1px dashed var(--line-strong); border-radius: var(--r-lg); text-align: center; background: var(--panel); }
+
+/* advance orders */
+.btn-advance { grid-column: 1 / -1; }
+.nav-count { margin-left: auto; min-width: 20px; padding: 0 5px; border-radius: 9px; background: #c2410c; color: #fff; font-size: 11px; line-height: 18px; font-weight: 700; text-align: center; }
+.nav-count[hidden] { display: none; }
+.adv-balance { margin: 14px 0 10px; }
+.nav-item[data-nav="advance"] { gap: 8px 10px; padding-right: 10px; }
+.nav-item[data-nav="advance"] .nav-label { white-space: nowrap; }
+.adv-table td { vertical-align: top; }
+.adv-table td:nth-child(3) { min-width: 170px; }
+.adv-table .badge:not(.good):not(.warn):not(.bad), .adv-row .badge:not(.good):not(.warn):not(.bad) { background: var(--panel-3); }
+.adv-table tr.adv-soon td { background: var(--warn-soft); }
+.adv-table tr.adv-soon .badge.warn { background: var(--panel); }
+.adv-alert { border-top: 5px solid var(--bad); }
+.adv-card { margin-bottom: 12px; }
+.adv-row { padding: 10px 0; margin-top: 10px; border-top: 1px solid var(--line); }
+.adv-card .btn { margin-top: 10px; }
+.pay-adv { margin: -8px 0 14px; }
+.r-bold { font-weight: 700; }
+.r-deliver b { font-size: 1.5em; text-align: center; }
+@media (max-width: 1180px) {
+  .nav-item[data-nav="advance"] { padding-right: 0; }
+  .nav-count { position: absolute; top: 3px; right: 5px; min-width: 16px; padding: 0 3px; font-size: 10px; line-height: 15px; }
+}
