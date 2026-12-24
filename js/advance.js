@@ -140,7 +140,7 @@
     if (ms <= 0) return '<span class="badge bad">Late</span>';
     return '<span class="badge ' + (ms < 1.5 * HOUR ? 'bad' : ms <= DAY ? 'warn' : '') + '">In ' + left(ms) + '</span>';
   };
-  A.itemsText = function (e) { return e.items.map(function (i) { return i.name + ' ' + Pricing.lineQty(i); }).join(', '); };
+  A.itemsText = function (e) { return e.items.map(function (i) { return App.nameCase(i.name) + ' ' + Pricing.lineQty(i); }).join(', '); };
   A.soon = function (list) { return list.filter(function (e) { return e.status === 'open' && e.dueAt - Date.now() <= DAY; }); };
   function byDue(a, b) { return a.dueAt - b.dueAt; }
   function balance(e) { return Pricing.round2(e.total - (e.advance || 0)); }

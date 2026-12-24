@@ -75,7 +75,7 @@
 
     h += '<table class="r-items"><thead><tr><th class="l">Item</th><th>Qty</th><th>Amt</th></tr></thead><tbody>';
     o.items.forEach(function (it) {
-      h += '<tr><td class="l">' + u(esc(it.name)) +
+      h += '<tr><td class="l">' + u(esc(App.nameCase(it.name))) +
         '<div class="r-small">@ ' + esc(App.money(it.price, { auto: true })) + '/' + esc(Pricing.perLabel(it)) + '</div></td>' +
         '<td>' + esc(Pricing.lineQty(it)) + '</td>' +
         '<td>' + m(it.amount) + '</td></tr>';
@@ -135,7 +135,7 @@
     h += line('Customer', u(esc([e.customerName, e.customerPhone].filter(Boolean).join(' · '))));
     h += line('Order taken', u(esc(App.fmtDateTime(e.createdAt)))) + '<div class="r-hr"></div>';
     h += '<table class="r-items"><thead><tr><th class="l">Item</th><th>Qty</th><th>Amt</th></tr></thead><tbody>' + e.items.map(function (it) {
-      return '<tr><td class="l">' + u(esc(it.name)) + '</td><td>' + esc(Pricing.lineQty(it)) + '</td><td>' + m(it.amount) + '</td></tr>' +
+      return '<tr><td class="l">' + u(esc(App.nameCase(it.name))) + '</td><td>' + esc(Pricing.lineQty(it)) + '</td><td>' + m(it.amount) + '</td></tr>' +
         (it.note ? '<tr><td class="l r-small notranslate" colspan="3">(' + esc(it.note) + ')</td></tr>' : '');
     }).join('') + '</tbody></table><div class="r-hr"></div>';
     h += line('TOTAL', m(e.total), 'r-total') + '<div class="r-hr"></div>';
@@ -174,7 +174,7 @@
         lastShop = it.shopName;
         h += '<tr><td class="l k-shop notranslate" colspan="2">' + esc(lastShop || '') + '</td></tr>';
       }
-      h += '<tr><td class="l">' + u(esc(it.name)) + (it.note ? '<div class="k-note notranslate">(' + esc(it.note) + ')</div>' : '') + '</td>' +
+      h += '<tr><td class="l">' + u(esc(App.nameCase(it.name))) + (it.note ? '<div class="k-note notranslate">(' + esc(it.note) + ')</div>' : '') + '</td>' +
         '<td>' + esc(Pricing.lineQty(it)) + '</td></tr>';
     });
     h += '</tbody></table>';

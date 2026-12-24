@@ -34,6 +34,7 @@
     showPhotos: true,            // item photos on the billing screen
     defaultOrderType: 'Takeaway',
     orderTypes: 'Takeaway, Dine-in, Parcel, Delivery',
+    itemCase: '',                // how item names are shown: '' as typed | 'camel' | 'upper' | 'first'
     theme: 'auto',               // 'auto' | 'light' | 'dark'
     pin: '',                     // legacy plain PIN (converted to pinHash at start-up)
     pinHash: '',                 // owner PIN, salted PBKDF2 hash (empty = no lock)
@@ -60,6 +61,17 @@
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  };
+  /** An item or category name in the chosen style (Settings, Appearance). Only for showing: the saved name stays as typed. */
+  App.nameCase = function (name, style) {
+    var s = String(name == null ? '' : name);
+    style = style == null ? App.settings.itemCase : style;
+    if (style === 'upper') return s.toUpperCase();
+    if (style !== 'camel' && style !== 'first') return s;
+    s = s.toLowerCase();
+    // a letter after another letter, a number or an apostrophe is inside a word: "100g", "Haldiram's"
+    return style === 'camel' ? s.replace(/(^|[^\p{L}\p{M}\p{N}'\u2019])(\p{L})/gu, function (m, before, c) { return before + c.toUpperCase(); })
+      : s.replace(/^([^\p{L}\p{N}]*)(\p{L})/u, function (m, before, c) { return before + c.toUpperCase(); });
   };
   App.$ = function (sel, root) { return (root || document).querySelector(sel); };
   App.$$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };

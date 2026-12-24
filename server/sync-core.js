@@ -86,7 +86,7 @@ function readPush(body, now) {
 
 // bill settings the owner's screens need (receipt preview, money format); never the PIN
 const SETTING_KEYS = ['shopName', 'tagline', 'address', 'phone', 'gstin', 'footer', 'currency', 'locale', 'taxEnabled', 'taxRate', 'taxInclusive', 'taxLabel',
-  'rounding', 'upiId', 'upiName', 'showUpiOnReceipt', 'paperWidth', 'billPrefix', 'tokenReset', 'orderTypes', 'defaultOrderType'];
+  'rounding', 'upiId', 'upiName', 'showUpiOnReceipt', 'paperWidth', 'billPrefix', 'tokenReset', 'orderTypes', 'defaultOrderType', 'itemCase'];
 function cleanSettings(s) {
   const out = {};
   if (!isObj(s)) return out;

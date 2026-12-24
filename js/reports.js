@@ -274,7 +274,7 @@
     var pays = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['due', 'Credit (due)'], ['advance', 'Paid in advance']].map(function (x) {
       return { label: x[1], value: r.pay[x[0]] ? r.pay[x[0]].v : 0, sub: plural(r.pay[x[0]] ? r.pay[x[0]].n : 0, 'bill') };
     }).filter(function (x) { return x.value > 0; });
-    var cats = Object.keys(r.cats).map(function (c) { return { label: c, value: r.cats[c] }; }).sort(function (a, b) { return b.value - a.value; });
+    var cats = Object.keys(r.cats).map(function (c) { return { label: c === 'Other' ? c : App.nameCase(c), value: r.cats[c] }; }).sort(function (a, b) { return b.value - a.value; });
     var types = Object.keys(r.types).map(function (c) { return { label: c, value: r.types[c] }; }).sort(function (a, b) { return b.value - a.value; });
     var m = function (v) { return App.money(v); };
     var top = { itemList: r.itemList.slice(0, 8), itemTotal: r.itemTotal };
@@ -360,7 +360,7 @@
    * version (items and total before the edit, and when it was changed). The other reports show the
    * bills as they are now; changes are shown only here.
    */
-  function itemText(it) { return it.name + ' ' + (it.qty != null && typeof it.qty === 'string' ? it.qty : Pricing.lineQty(it)) + ' ' + App.money(it.amount); }
+  function itemText(it) { return App.nameCase(it.name) + ' ' + (it.qty != null && typeof it.qty === 'string' ? it.qty : Pricing.lineQty(it)) + ' ' + App.money(it.amount); }
   function editedCount(r) { return r.all.filter(function (o) { return o.edits; }).length; }
   function history(o) {
     var log = o.editLog || [];
@@ -461,7 +461,7 @@
     return '<div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Item</th><th class="num">Quantity sold</th><th class="num">Bills</th><th class="num">Sales</th><th class="num">Share</th></tr></thead><tbody>' +
       r.itemList.map(function (x, i) {
         var pct = r.itemTotal ? x.amount / r.itemTotal * 100 : 0;
-        return '<tr><td class="muted">' + (i + 1) + '</td><td><b class="notranslate">' + esc(x.name) + '</b></td>' +
+        return '<tr><td class="muted">' + (i + 1) + '</td><td><b class="notranslate">' + esc(App.nameCase(x.name)) + '</b></td>' +
           '<td class="num">' + esc(Pricing.formatQty(x.type, Pricing.round2(x.qty), x.unit)) + '</td>' +
           '<td class="num">' + x.bills + '</td>' +
           '<td class="num"><b>' + esc(App.money(x.amount)) + '</b></td>' +
@@ -617,7 +617,7 @@
     h += '<div class="r-hr"></div>';
     h += '<table class="r-items"><thead><tr><th class="l">Item</th><th>Qty</th><th>Amt</th></tr></thead><tbody>';
     r.itemList.forEach(function (x) {
-      h += '<tr><td class="l">' + esc(x.name) + '</td><td>' + esc(Pricing.formatQty(x.type, Pricing.round2(x.qty), x.unit)) + '</td><td>' + m(x.amount) + '</td></tr>';
+      h += '<tr><td class="l">' + esc(App.nameCase(x.name)) + '</td><td>' + esc(Pricing.formatQty(x.type, Pricing.round2(x.qty), x.unit)) + '</td><td>' + m(x.amount) + '</td></tr>';
     });
     h += '</tbody></table></div>';
     Receipt.printHtml(h, s.paperWidth || '80');
@@ -628,7 +628,7 @@
     var rows = [['Item', 'Quantity', 'Unit', 'Bills', 'Sales']];
     data.itemList.forEach(function (x) {
       var q = Pricing.round2(x.qty);
-      rows.push([x.name, x.type === 'weight' ? Pricing.round2(q / 1000) : x.type === 'volume' ? Pricing.round2(q / 1000) : q,
+      rows.push([App.nameCase(x.name), x.type === 'weight' ? Pricing.round2(q / 1000) : x.type === 'volume' ? Pricing.round2(q / 1000) : q,
         x.type === 'weight' ? 'kg' : x.type === 'volume' ? 'L' : (x.unit || 'piece'), x.bills, Pricing.round2(x.amount)]);
     });
     App.downloadFile('item_sales_' + ui.from + '_to_' + ui.to + '.csv', App.toCsv(rows), 'text/csv;charset=utf-8');
@@ -688,7 +688,7 @@
     r.all.forEach(function (o) {
       var x = o.status === 'cancelled', hs = history(o);
       h += pRow('<b>No. ' + esc(billNo(o)) + '</b>', esc(App.fmtDateTime(o.createdAt)));
-      o.items.forEach(function (it) { h += pRow(esc(it.name + ' ' + Pricing.lineQty(it)), m(it.amount)); });
+      o.items.forEach(function (it) { h += pRow(esc(App.nameCase(it.name) + ' ' + Pricing.lineQty(it)), m(it.amount)); });
       h += pRow('<b>Total</b>' + (x ? ' (CANCELLED)' : ' (' + esc(payName(o).toUpperCase()) + ')'), '<b>' + m(o.total) + '</b>');
       if (x && o.cancelledAt) h += '<div class="r-small">Cancelled ' + esc(App.fmtDateTime(o.cancelledAt)) + '</div>';
       hs.list.forEach(function (v) {

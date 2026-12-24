@@ -16,7 +16,7 @@
   var KEY = 'sync';
   // bill settings the owner's screens need; never the PIN or printer (the cloud copy has all settings, see backupSettings)
   var SETTING_KEYS = ['shopName', 'tagline', 'address', 'phone', 'gstin', 'footer', 'currency', 'locale', 'taxEnabled', 'taxRate', 'taxInclusive', 'taxLabel',
-    'rounding', 'upiId', 'upiName', 'showUpiOnReceipt', 'paperWidth', 'billPrefix', 'tokenReset', 'orderTypes', 'defaultOrderType'];
+    'rounding', 'upiId', 'upiName', 'showUpiOnReceipt', 'paperWidth', 'billPrefix', 'tokenReset', 'orderTypes', 'defaultOrderType', 'itemCase'];
 
   var S = { state: null, running: false };
   var ready = null;

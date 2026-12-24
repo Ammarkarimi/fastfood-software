@@ -98,7 +98,7 @@
   function stockWarning(p) {
     if (!p.trackStock) return;
     var left = (Number(p.stock) || 0) - qtyInCart(p.id);
-    if (left < 0) App.toast(p.name + ': only ' + Pricing.formatQty(p.type, Math.max(0, p.stock), p.unit) + ' in stock', 'warn');
+    if (left < 0) App.toast(App.nameCase(p.name) + ': only ' + Pricing.formatQty(p.type, Math.max(0, p.stock), p.unit) + ' in stock', 'warn');
   }
 
   var flashId = null;
@@ -210,7 +210,7 @@
     var cats = combo() ? categories() : App.categories();
     if (ui.cat !== 'All' && cats.indexOf(ui.cat) < 0) ui.cat = 'All';
     $('#b-cats', root).innerHTML = ['All'].concat(cats).map(function (c) {
-      return '<button class="tab ' + (c === ui.cat ? 'on' : '') + (c === 'All' ? '' : ' notranslate') + '" role="tab" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
+      return '<button class="tab ' + (c === ui.cat ? 'on' : '') + (c === 'All' ? '' : ' notranslate') + '" role="tab" data-cat="' + esc(c) + '">' + esc(c === 'All' ? c : App.nameCase(c)) + '</button>';
     }).join('');
   }
 
@@ -225,7 +225,7 @@
     return '<button class="tile' + (photos ? ' with-photo' : '') + '" data-id="' + esc(p.id) + '" style="--tile:' + App.safeColor(p.color) + '">' +
       (photos ? App.photoHtml(p, 'tile-ph') : '') +
       (p.code ? '<span class="tile-code">' + esc(p.code) + '</span>' : '') +
-      '<span class="tile-name notranslate">' + esc(p.name) + '</span>' +
+      '<span class="tile-name notranslate">' + esc(App.nameCase(p.name)) + '</span>' +
       (combo() && ui.shop === 'all' ? '<span class="tile-shop notranslate">' + esc(shopLabel(p.id)) + '</span>' : '') +
       '<span class="tile-foot">' + (Pricing.asksPrice(p) ? '<span class="tile-unit">Enter price</span>'
         : '<span class="tile-price">' + esc(App.money(p.price, { auto: true })) + '</span><span class="tile-unit">/ ' + esc(Pricing.perLabel(p)) + '</span>') + '</span>' +
@@ -287,7 +287,7 @@
       return '<div class="line ' + (it.lineId === flashId ? 'flash' : '') + '" data-line="' + esc(it.lineId) + '">' +
         '<button class="line-main" data-edit title="Change quantity">' +
           (App.settings.showPhotos !== false ? App.photoHtml(prod(it.productId) || { name: it.name }, 'line-ph') : '') +
-          '<span class="line-text"><span class="line-name notranslate">' + esc(it.name) + '</span>' +
+          '<span class="line-text"><span class="line-name notranslate">' + esc(App.nameCase(it.name)) + '</span>' +
           '<span class="line-meta">' + (combo() ? '<span class="line-shop notranslate">' + esc(shopLabel(it.productId)) + '</span> ' : '') + '@ ' + esc(App.money(it.price, { auto: true })) + ' / ' + esc(Pricing.perLabel(it)) +
             (it.note ? ', ' + esc(it.note) : '') + '</span></span>' +
         '</button>' +
@@ -408,7 +408,7 @@
       body: '<form id="ap" class="qm" autocomplete="off">' +
         '<div class="qm-head" style="--tile:' + App.safeColor(p.color) + '">' +
           (App.settings.showPhotos !== false ? App.photoHtml(p, 'qm-ph') : '') +
-          '<div class="qm-name notranslate">' + esc(p.name) + '</div></div>' +
+          '<div class="qm-name notranslate">' + esc(App.nameCase(p.name)) + '</div></div>' +
         '<label class="field"><span>Price (' + cur + ')</span><div class="qm-input"><span class="cur">' + cur + '</span>' +
           '<input id="ap-price" class="input input-xl" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="' + (line ? esc(line.price) : '') + '" autofocus></div></label>' +
         '<div class="chips ap-chips">' + App.numList(App.settings.quickAmounts).map(function (a) {
@@ -483,7 +483,7 @@
       '<div class="qm">' +
         '<div class="qm-head" style="--tile:' + App.safeColor(p.color) + '">' +
           (App.settings.showPhotos !== false ? App.photoHtml(prod(p.id) || p, 'qm-ph') : '') +
-          '<div><div class="qm-name notranslate">' + esc(p.name) + '</div><div class="muted">Rate ' + esc(App.priceTag(p)) +
+          '<div><div class="qm-name notranslate">' + esc(App.nameCase(p.name)) + '</div><div class="muted">Rate ' + esc(App.priceTag(p)) +
             (measured && Pricing.baseOf(p) !== 100 ? ' (' + esc(App.money(Pricing.amountFor(p, 100))) + ' per 100 ' + small + ')' : '') + '</div></div>' +
         '</div>' +
         (measured ?
@@ -744,7 +744,7 @@
         function draw() {
           if (!App.held.length) { h.close(); return; }
           $('#held-list', el).innerHTML = App.held.slice().reverse().map(function (x) {
-            var items = x.cart.items.map(function (i) { return i.name; }).join(', ');
+            var items = x.cart.items.map(function (i) { return App.nameCase(i.name); }).join(', ');
             return '<div class="held-row" data-id="' + esc(x.id) + '">' +
               '<div class="held-info notranslate"><b>' + esc(x.label) + '</b><span class="muted small">' + esc(App.fmtTime(x.createdAt)) + ' · ' + esc(items) + '</span></div>' +
               '<b class="held-total">' + esc(App.money(x.total)) + '</b>' +

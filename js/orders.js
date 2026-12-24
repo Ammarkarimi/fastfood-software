@@ -144,7 +144,7 @@
     box.innerHTML = '<div class="table-wrap"><table class="table orders-table"><thead><tr>' +
       '<th>Bill No.</th><th>Time</th><th>Items</th><th>Customer</th><th>Payment</th><th class="num">Total</th><th>Status</th></tr></thead><tbody>' +
       all.map(function (o) {
-        var items = o.items.map(function (i) { return i.name + ' ' + Pricing.lineQty(i); }).join(', ');
+        var items = o.items.map(function (i) { return App.nameCase(i.name) + ' ' + Pricing.lineQty(i); }).join(', ');
         var bl = billOf.get(o) || { here: o };
         var shopTag = !pair ? (o.combo ? ' <span class="badge">Combined</span>' : '')
           : bl.both ? ' <span class="badge">Combined</span>'
@@ -295,7 +295,7 @@
     list.slice().reverse().forEach(function (o) {
       var bl = billOf.get(o) || {};
       rows.push([o.day || App.dateKey(o.createdAt), App.fmtTime(o.createdAt), !pair ? (Licence.state && Licence.state.shopName) || App.settings.shopName : bl.both && ui.shop !== 'here' && ui.shop !== 'there' ? pair.here + ' & ' + pair.other : (bl.here && ui.shop !== 'there' ? pair.here : pair.other), o.billNo, o.serial || '', o.status, o.payment, o.orderType, o.customerName, o.customerPhone,
-        o.items.map(function (i) { return i.name + ' ' + Pricing.lineQty(i) + ' = ' + i.amount; }).join('; '),
+        o.items.map(function (i) { return App.nameCase(i.name) + ' ' + Pricing.lineQty(i) + ' = ' + i.amount; }).join('; '),
         o.subtotal, o.discount, o.tax, o.roundOff, o.total, o.note, o.edits ? 'edited ' + App.fmtDateTime(o.editedAt) : '', o.advance || '']);
     });
     App.downloadFile('bills_' + ui.from + '_to_' + ui.to + '.csv', App.toCsv(rows), 'text/csv;charset=utf-8');

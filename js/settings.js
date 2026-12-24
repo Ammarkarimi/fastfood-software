@@ -102,8 +102,12 @@
         (App.hasPin() ? '<label class="check span-2"><input type="checkbox" id="s-open-lock" ' + (App.openLockOn() ? 'checked' : '') + '> <span>Ask for the PIN when Yumtrix opens<small class="muted"> (one PIN for every shop on this device, asked once until Yumtrix is closed)</small></span></label>' : '')) +
 
       section('appearance', 'Appearance', '',
+        '<div class="field span-2" role="radiogroup" aria-labelledby="s-case-t"><span id="s-case-t">Item names</span><div class="case-opts">' +
+          [['', 'As typed', 'sev Khamani'], ['camel', 'Camel Case', 'Sev Khamani'], ['upper', 'ALL CAPITAL', 'SEV KHAMANI'], ['first', 'First letter capital', 'Sev khamani']].map(function (x) {
+            return '<label class="case-opt"><input type="radio" name="itemCase" data-k="itemCase" value="' + x[0] + '"' + ((App.settings.itemCase || '') === x[0] ? ' checked' : '') + '><span class="case-card"><b>' + x[1] + '</b><span class="notranslate">' + x[2] + '</span></span></label>';
+          }).join('') + '</div><small class="muted">How item names are shown on the billing screen, bills, KOT and reports. For names typed in English.</small></div>' +
         '<label class="field"><span class="notranslate">Language / भाषा / ભાષા</span>' + langSelect('id="s-lang"', I18N.lang()) +
-          '<small class="muted">Screen language on this computer or tablet. Item names stay as you typed them.</small></label>' +
+          '<small class="muted">Screen language on this computer or tablet. Item names are not translated.</small></label>' +
         select('theme', 'Theme', [['auto', 'Follow Windows setting'], ['light', 'Light'], ['dark', 'Dark']])) +
 
       section('data', 'Backup and data', '', '<div class="span-2" id="s-data"></div>') +

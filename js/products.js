@@ -46,7 +46,7 @@
     var cats = App.categories();
     if (ui.cat !== 'All' && cats.indexOf(ui.cat) < 0) ui.cat = 'All';
     $('#p-cat', root).innerHTML = ['All'].concat(cats).map(function (c) {
-      return '<option value="' + esc(c) + '" ' + (c === ui.cat ? 'selected' : '') + '>' + (c === 'All' ? 'All categories' : esc(c)) + '</option>';
+      return '<option value="' + esc(c) + '" ' + (c === ui.cat ? 'selected' : '') + '>' + (c === 'All' ? 'All categories' : esc(App.nameCase(c))) + '</option>';
     }).join('');
   }
 
@@ -81,8 +81,8 @@
       '<th>Item</th><th>Category</th><th>Code</th><th>Sold by</th><th class="num">Rate</th><th>Stock</th><th>Active</th><th></th></tr></thead><tbody>' +
       list.map(function (p) {
         return '<tr data-id="' + esc(p.id) + '" class="' + (p.active === false ? 'inactive' : '') + '">' +
-          '<td><button class="item-cell" data-act="edit" title="Edit">' + App.photoHtml(p, 'list-ph') + '<b class="notranslate">' + esc(p.name) + '</b></button></td>' +
-          '<td>' + esc(p.category || '-') + '</td>' +
+          '<td><button class="item-cell" data-act="edit" title="Edit">' + App.photoHtml(p, 'list-ph') + '<b class="notranslate">' + esc(App.nameCase(p.name)) + '</b></button></td>' +
+          '<td>' + esc(App.nameCase(p.category) || '-') + '</td>' +
           '<td>' + esc(p.code || '') + '</td>' +
           '<td>' + (p.type === 'weight' ? 'Weight' : p.type === 'volume' ? 'Volume' : 'Count') + '</td>' +
           '<td class="num"><label class="price-edit"><span>' + cur + '</span><input class="input input-sm" type="number" inputmode="decimal" min="0" step="any" data-price value="' + (Pricing.asksPrice(p) ? '' : esc(p.price)) + '" placeholder="Ask" aria-label="Rate of ' + esc(p.name) + '"><span class="per">/ ' + esc(Pricing.perLabel(p)) + '</span></label></td>' +
@@ -363,7 +363,7 @@
       size: 'sm',
       body: '<form id="bp" class="form-grid">' +
         '<label class="field span-2"><span>Category</span><select class="input" name="cat"><option value="">All items</option>' +
-          cats.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
+          cats.map(function (c) { return '<option value="' + esc(c) + '">' + esc(App.nameCase(c)) + '</option>'; }).join('') + '</select></label>' +
         '<label class="field"><span>Change by (%)</span><input class="input" name="pct" type="number" inputmode="decimal" step="any" placeholder="e.g. 10 or -5" required autofocus></label>' +
         '<label class="field"><span>Round to nearest</span><select class="input" name="round"><option value="1">' + esc(App.settings.currency) + '1</option><option value="5">' + esc(App.settings.currency) + '5</option><option value="10">' + esc(App.settings.currency) + '10</option><option value="0">No rounding</option></select></label>' +
         '<p class="muted small span-2">10 raises ' + esc(App.money(240, { auto: true })) + ' to ' + esc(App.money(264, { auto: true })) + '. Enter a negative number to reduce prices.</p>' +
