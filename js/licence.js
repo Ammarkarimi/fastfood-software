@@ -325,8 +325,35 @@
     };
   };
 
+  /*
+   * The owner dashboard turned on by the seller while this app is open: noticed within about
+   * 3 minutes, and the shop's data then goes out by itself. Only shops without it ask, quietly:
+   * nothing on the screen is drawn again.
+   */
+  var WATCH_MS = 3 * 60e3, watchedAt = 0;
+  function watchSync() {
+    var p = window.Combo && Combo.partner, own = L.state.code && !L.state.sync && !L.locked();
+    var other = p && p.lic && p.lic.code && !p.lic.sync && !p.locked;
+    if (!(own || other) || document.hidden || navigator.onLine === false || Date.now() - watchedAt < 30e3) return;
+    watchedAt = Date.now();
+    var code = L.state.code;
+    if (own) request(code).then(function (res) {
+      if (!res || !res.ok || !res.sync || L.state.code !== code) return;
+      L.state = Object.assign({}, L.state, { sync: true, backup: !!res.backup, ownerRev: Number(res.ownerRev) || 0, syncMinutes: Number(res.syncMinutes) || 60 });
+      return save().then(function () { if (window.Sync) Sync.touch(); });
+    }).catch(function () { /* asked again later */ });
+    if (other) L.checkOther(p.lic).then(function (nl) {
+      if (!nl || !nl.sync || Combo.partner !== p) return;
+      p.lic = nl;
+      p.lastSyncTry = 0; // sent with the next minute's timer
+      return p.db.setKV('licence', nl);
+    }).catch(function () { /* asked again later */ });
+  }
+
   L.start = function () {
     setInterval(function () { L.check(); }, RECHECK_MS);
+    setInterval(watchSync, WATCH_MS);
+    document.addEventListener('visibilitychange', watchSync);
     window.addEventListener('online', function () { L.check(); });
     if (window.Sync) Sync.start();
     return L.check();
