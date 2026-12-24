@@ -320,14 +320,50 @@
       return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: PIN_ITER }, key, 256);
     }).then(hex);
   }
+  /*
+   * Opening lock: the PIN is asked when the app opens, once, until it is closed. It belongs to the
+   * device, so it is kept beside the shop list and one PIN then counts for every shop on the device.
+   */
+  var OPEN_KEY = 'ffpos:openlock', RESET_KEY = 'ffpos:pinreset', SESSION_KEY = 'ffpos-open';
+  var booted = false, opened = false; // the owner dashboard shares this file and never has this lock
+  function openLock() {
+    if (!booted) return null;
+    try { var v = JSON.parse(localStorage.getItem(OPEN_KEY) || 'null'); return v && (v.pinHash || v.pin) ? v : null; } catch (e) { return null; }
+  }
+  App.openLockOn = function () { return !!openLock(); };
+  App.setOpenLock = function (on) {
+    try {
+      if (on && App.hasPin()) {
+        localStorage.setItem(OPEN_KEY, JSON.stringify({ pinHash: App.settings.pinHash, pin: App.settings.pin }));
+        opened = true;
+      } else localStorage.removeItem(OPEN_KEY);
+    } catch (e) { /* storage blocked */ }
+  };
   App.hasPin = function () { return !!(App.settings.pinHash || App.settings.pin); };
   /** Save a new owner PIN (hashed when the browser allows it). */
   App.setPin = function (pin) {
-    if (!canHash()) return App.saveSettings({ pin: String(pin), pinHash: '' });
+    var relock = function () { if (openLock()) App.setOpenLock(true); };
+    if (!canHash()) return App.saveSettings({ pin: String(pin), pinHash: '' }).then(relock);
     var salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-    return pbkdf2(pin, salt).then(function (h) { return App.saveSettings({ pinHash: 'pbkdf2$' + PIN_ITER + '$' + salt + '$' + h, pin: '' }); });
+    return pbkdf2(pin, salt).then(function (h) { return App.saveSettings({ pinHash: 'pbkdf2$' + PIN_ITER + '$' + salt + '$' + h, pin: '' }); }).then(relock);
   };
-  App.clearPin = function () { App.unlocked = false; return App.saveSettings({ pin: '', pinHash: '' }); };
+  App.clearPin = function () {
+    App.unlocked = false;
+    var lock = openLock();
+    if (lock) { // the other shops on this device drop this PIN too, when they are opened next
+      try { localStorage.setItem(RESET_KEY, lock.pinHash || ''); } catch (e) { /* storage blocked */ }
+      App.setOpenLock(false);
+    }
+    return App.saveSettings({ pin: '', pinHash: '' });
+  };
+  /** At start: with the opening lock on, this shop uses the same PIN; a PIN removed in another shop goes here too. */
+  function sharePin() {
+    var lock = openLock(), reset = '';
+    try { reset = localStorage.getItem(RESET_KEY) || ''; } catch (e) { /* storage blocked */ }
+    if (lock && (lock.pinHash !== App.settings.pinHash || lock.pin !== App.settings.pin)) return App.saveSettings({ pinHash: lock.pinHash || '', pin: lock.pin || '' });
+    if (!lock && reset && App.settings.pinHash === reset) return App.saveSettings({ pinHash: '', pin: '' });
+    return Promise.resolve();
+  }
   function checkPin(input) {
     var ph = App.settings.pinHash;
     if (ph && canHash()) {
@@ -347,6 +383,95 @@
     return v || { n: 0, until: 0 };
   }
 
+  /** One try at a PIN or code. verify() -> promise of true or false; shows the error in err. */
+  function guarded(verify, err, wrong) {
+    var say = function (t) { err.textContent = t; err.hidden = false; return false; };
+    var lock = pinLock();
+    if (lock.until > Date.now()) return Promise.resolve(say('Too many wrong PINs. Try again in ' + Math.ceil((lock.until - Date.now()) / 1000) + ' seconds.'));
+    return verify().then(function (ok) {
+      if (ok) { pinLock({ n: 0, until: 0 }); return true; }
+      var n = (lock.n || 0) + 1, wait = n >= PIN_MAX_TRIES;
+      pinLock({ n: wait ? 0 : n, until: wait ? Date.now() + PIN_WAIT_MS : 0 });
+      return say(wait ? 'Too many wrong PINs. Try again in ' + (PIN_WAIT_MS / 1000) + ' seconds.' : wrong);
+    });
+  }
+
+  /** The licence code of any shop on this device opens the app when the PIN is forgotten. */
+  function checkCode(input) {
+    var norm = function (c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }, v = norm(input);
+    return Promise.all([DB.getKV('licence', null), DB.shops.otherCodes()]).then(function (r) {
+      return !!v && [r[0] && r[0].code].concat(r[1].map(function (x) { return x.code; })).some(function (c) { return norm(c) === v; });
+    });
+  }
+
+  // reloading the page or switching shops is not "opening": the page that closes leaves a note for the next one
+  function wasOpen() {
+    try {
+      var v = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
+      sessionStorage.removeItem(SESSION_KEY);
+      return v && Date.now() - v.t < 30000 && Date.now() >= v.t ? v : null;
+    } catch (e) { return null; }
+  }
+  window.addEventListener('pagehide', function () {
+    if (!opened || !openLock()) return;
+    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ t: Date.now(), all: App.unlocked })); } catch (e) { /* storage blocked */ }
+  });
+
+  /** Resolves when the app may open: no opening lock, a page change of an open app, or the right PIN. */
+  function askOpen() {
+    var before = wasOpen();
+    if (!openLock()) return Promise.resolve();
+    if (before) { opened = true; App.unlocked = !!before.all; return Promise.resolve(); }
+    return new Promise(function (resolve) {
+      var app = App.$('.app'), el = document.createElement('div'), forgot = false, busy = false;
+      el.className = 'open-lock';
+      el.innerHTML = '<form class="card open-card"><img src="icons/icon.svg" width="56" height="56" alt="">' +
+        '<h1 class="notranslate">' + App.esc(App.settings.shopName || 'Yumtrix') + '</h1>' +
+        '<p class="muted" data-msg></p>' +
+        '<input class="input input-lg" autocomplete="off">' +
+        '<p class="field-error" hidden></p>' +
+        '<button class="btn btn-primary btn-lg" type="submit">Open</button>' +
+        '<button class="link-btn" type="button" data-forgot></button></form>';
+      var input = el.querySelector('input'), err = el.querySelector('.field-error');
+      function draw() {
+        el.querySelector('[data-msg]').textContent = forgot ? 'Enter the licence code of this shop. The PIN is then removed and you can set a new one.' : 'Enter the PIN to open';
+        el.querySelector('[data-forgot]').textContent = forgot ? 'Back to PIN' : 'Forgot PIN?';
+        input.type = forgot ? 'text' : 'password';
+        input.inputMode = forgot ? 'text' : 'numeric';
+        input.maxLength = forgot ? 24 : 8;
+        input.classList.toggle('pin-input', !forgot);
+        input.setAttribute('aria-label', forgot ? 'Licence code' : 'PIN');
+        input.value = ''; err.hidden = true; input.focus();
+      }
+      // shortcuts of the app do nothing while it is locked
+      function keys(e) { if (/^F\d+$/.test(e.key) && e.key !== 'F5' && e.key !== 'F11' || ((e.ctrlKey || e.altKey) && /^\d$/.test(e.key))) { e.preventDefault(); e.stopImmediatePropagation(); } }
+      window.addEventListener('keydown', keys, true);
+      app.inert = true; app.style.visibility = 'hidden';
+      document.body.appendChild(el);
+      draw();
+      el.querySelector('[data-forgot]').addEventListener('click', function () { forgot = !forgot; draw(); });
+      el.querySelector('form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (busy || !input.value) return;
+        busy = true;
+        var v = input.value, byCode = forgot;
+        guarded(function () { return byCode ? checkCode(v) : checkPin(v); }, err, byCode ? 'Wrong licence code, try again.' : 'Wrong PIN, try again.').then(function (ok) {
+          busy = false;
+          if (!ok) { input.value = ''; input.focus(); return; }
+          return (byCode ? App.clearPin() : Promise.resolve()).then(function () {
+            opened = true;
+            App.unlocked = !byCode;
+            window.removeEventListener('keydown', keys, true);
+            app.inert = false; app.style.visibility = '';
+            el.remove(); updateLockBtn();
+            if (byCode) App.toast('PIN removed. Set a new one in Settings, Owner PIN.', 'warn');
+            resolve();
+          });
+        }).catch(function (x) { busy = false; err.textContent = String(x && x.message || x); err.hidden = false; });
+      });
+    });
+  }
+
   App.requirePin = function (reason) {
     if (!App.hasPin() || App.unlocked) return Promise.resolve(true);
     return new Promise(function (resolve) {
@@ -363,23 +488,11 @@
           function check(e) {
             if (e) e.preventDefault();
             if (busy || done) return;
-            var lock = pinLock();
-            if (lock.until > Date.now()) {
-              err.textContent = 'Too many wrong PINs. Try again in ' + Math.ceil((lock.until - Date.now()) / 1000) + ' seconds.';
-              err.hidden = false; return;
-            }
             busy = true;
-            checkPin(input.value).then(function (ok) {
+            guarded(function () { return checkPin(input.value); }, err, 'Wrong PIN, try again.').then(function (ok) {
               busy = false;
-              if (ok) {
-                pinLock({ n: 0, until: 0 });
-                App.unlocked = true; done = true; h.close(); updateLockBtn(); resolve(true);
-                return;
-              }
-              var n = (lock.n || 0) + 1;
-              pinLock({ n: n >= PIN_MAX_TRIES ? 0 : n, until: n >= PIN_MAX_TRIES ? Date.now() + PIN_WAIT_MS : 0 });
-              err.textContent = n >= PIN_MAX_TRIES ? 'Too many wrong PINs. Try again in ' + (PIN_WAIT_MS / 1000) + ' seconds.' : 'Wrong PIN, try again.';
-              err.hidden = false; input.value = ''; input.focus();
+              if (ok) { App.unlocked = true; done = true; h.close(); updateLockBtn(); resolve(true); return; }
+              input.value = ''; input.focus();
             });
           }
           el.querySelector('[data-ok]').addEventListener('click', check);
@@ -817,6 +930,7 @@
   };
 
   App.boot = function () {
+    booted = true;
     renderNav();
     var shopBtn = App.$('#shop-btn');
     if (shopBtn) { updateShopBtn(); shopBtn.addEventListener('click', App.openShops); }
@@ -839,9 +953,12 @@
       if (App.settings.tagline === 'Fresh & Hot') App.settings.tagline = '';
       // PIN saved by an older version in plain text: store it hashed
       if (App.settings.pin && !App.settings.pinHash && window.crypto && crypto.subtle) App.setPin(App.settings.pin);
+      setupDone = !!r[3];
+      applyTheme();
+      return sharePin().then(askOpen).then(function () { return r; });
+    }).then(function (r) {
       App.products = r[1] || [];
       App.held = r[2] || [];
-      setupDone = !!r[3];
       // items without a photo get the built-in photos once per photo set (2: shop menu photos);
       // items that already have a photo, including the owner's own, are left as they are
       var PHOTO_SET = 2;
@@ -852,7 +969,6 @@
           if (n && App.current === 'billing') App.refresh();
         });
       });
-      applyTheme();
       updateBrand();
       updateLockBtn();
       App.updateStatus();

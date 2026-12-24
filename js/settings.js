@@ -98,7 +98,8 @@
       section('security', 'Owner PIN', 'With a PIN set, Products, Expenses, Reports, Settings and bill cancellation need the PIN. Billing and Orders stay open.',
         '<div class="span-2 btn-row">' + (App.hasPin()
           ? '<button class="btn" id="s-pin">Change PIN</button><button class="btn btn-danger-ghost" id="s-pin-off">Remove PIN</button>'
-          : '<button class="btn btn-primary" id="s-pin">Set PIN</button>') + '</div>') +
+          : '<button class="btn btn-primary" id="s-pin">Set PIN</button>') + '</div>' +
+        (App.hasPin() ? '<label class="check span-2"><input type="checkbox" id="s-open-lock" ' + (App.openLockOn() ? 'checked' : '') + '> <span>Ask for the PIN when Yumtrix opens<small class="muted"> (one PIN for every shop on this device, asked once until Yumtrix is closed)</small></span></label>' : '')) +
 
       section('appearance', 'Appearance', '',
         '<label class="field"><span class="notranslate">Language / भाषा / ભાષા</span>' + langSelect('id="s-lang"', I18N.lang()) +
@@ -123,6 +124,11 @@
     $('#s-test', el).addEventListener('click', testPrint);
     $('#s-test-kot', el).addEventListener('click', function () { Receipt.printKot(demoBill(), { copy: 'Test print' }); });
     $('#s-pin', el).addEventListener('click', setPin);
+    var ol = $('#s-open-lock', el);
+    if (ol) ol.addEventListener('change', function () {
+      App.setOpenLock(ol.checked);
+      App.toast(ol.checked ? 'The PIN is now asked when Yumtrix opens.' : 'Yumtrix now opens without a PIN.', 'ok');
+    });
     var off = $('#s-pin-off', el);
     if (off) off.addEventListener('click', function () {
       App.confirm('Remove the owner PIN? Everyone will be able to open all screens.', { ok: 'Remove PIN', danger: true }).then(function (ok) {
@@ -393,6 +399,7 @@
     App.prompt('All products, bills, expenses and settings on this computer will be deleted. Type DELETE to confirm.', { title: 'Delete all data', placeholder: 'DELETE', ok: 'Delete all data' }).then(function (v) {
       if (v === null) return;
       if (v.trim().toUpperCase() !== 'DELETE') { App.toast('Nothing was deleted'); return; }
+      App.setOpenLock(false);
       Promise.all(DB.STORES.map(function (s) { return DB.clear(s); })).then(function () {
         App.toast('All data deleted');
         setTimeout(function () { location.hash = '#billing'; location.reload(); }, 500);
