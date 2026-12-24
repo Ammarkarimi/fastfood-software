@@ -21,12 +21,12 @@ const BLOB_PATH = 'licences/data.json';
  * Blob API (before and after reading), which is always the exact one.
  */
 const normTag = (t) => String(t || '').replace(/^W\//, '');
-async function blobRead(blob, p, verify) {
+async function blobRead(blob, p, verify, cached) {
   const tagNow = async () => { try { return normTag((await blob.head(p)).etag); } catch (e) { return null; } };
   const before = verify ? await tagNow() : null;
   let r = null;
   try {
-    r = await blob.get(p, { access: 'private', useCache: false, headers: { 'accept-encoding': 'identity' } });
+    r = await blob.get(p, { access: 'private', useCache: !!cached, headers: { 'accept-encoding': 'identity' } });
   } catch (e) {
     if (!(e instanceof blob.BlobNotFoundError)) throw e;
   }
@@ -124,9 +124,15 @@ function blobFiles() {
       const r = await blobRead(blob, p, verify);
       return r && { data: unpack(r.buf), etag: r.etag };
     },
-    async write(p, data, etag) {
+    /** May be up to a minute old, but does not count as a storage read while the CDN has it (see maxAge of write). */
+    async readCached(p) {
       checkPath(p);
-      const opts = { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/gzip', cacheControlMaxAge: 60 };
+      const r = await blobRead(blob, p, false, true);
+      return r && { data: unpack(r.buf) };
+    },
+    async write(p, data, etag, maxAge) {
+      checkPath(p);
+      const opts = { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/gzip', cacheControlMaxAge: maxAge || 60 };
       if (etag) opts.ifMatch = etag;
       try {
         await blob.put(p, pack(data), opts);
@@ -165,6 +171,7 @@ function localFiles(dir) {
       try { b = fs.readFileSync(full(p)); } catch (e) { return null; }
       return { data: unpack(b), etag: tag(b) };
     },
+    readCached(p) { return this.read(p); },
     async write(p, data, etag) {
       const f = full(p);
       if (etag !== undefined && etag !== null) {

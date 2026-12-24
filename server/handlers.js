@@ -5,6 +5,7 @@ const zlib = require('zlib');
 const core = require('./licence-core');
 const sc = require('./sync-core');
 const mc = require('./menu-core');
+const pc = require('./push-core');
 const { update, getStore, getFiles, Conflict, TooLarge } = require('./store');
 
 const MAX_BODY = 16 * 1024;
@@ -326,6 +327,8 @@ async function adminMenu(body) {
     const paths = [];
     for (const dir of ['live/', 'm/']) (await files.list(base + dir)).forEach((p) => paths.push(base + dir + p));
     await files.remove(paths);
+    const push = await readPush();
+    if (push && Object.values(push.owners).some((o) => o.orders[shop.code])) await changePush((p) => Object.values(p.owners).forEach((o) => { delete o.orders[shop.code]; }));
     return { ok: true, removed: paths.length };
   }
   if (body.action === 'menu-clear') {
@@ -364,6 +367,86 @@ async function menu(req, res) {
   } catch (e) {
     console.error(e);
     send(res, 500, { ok: false, error: 'Server error' }, CORS);
+  }
+}
+
+// ---------------------------------------------------------------- owner's phone notifications (push-core.js)
+/*
+ * The file is read through the CDN (up to a minute old, not counted as a storage read), and written only
+ * when an advance order changes, a message is sent or a phone is turned on or off.
+ */
+const PUSH_CACHE_MS = 30e3, PUSH_LEAD_MS = 15 * 60e3;
+let pushCache = null;
+async function readPush() {
+  if (!pushCache || Date.now() - pushCache.at > PUSH_CACHE_MS) {
+    const f = await getFiles().readCached(pc.FILE);
+    pushCache = { data: f && f.data, at: Date.now() };
+  }
+  return pushCache.data;
+}
+/** Changes the file with fn(p), retrying if it changed in between. Saves only when something is different. */
+async function changePush(fn) {
+  const files = getFiles();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let cur;
+    try { cur = await files.read(pc.FILE, attempt >= 1); } catch (e) { if (e instanceof Conflict) continue; throw e; }
+    const p = cur ? cur.data : { keys: pc.newKeys(), owners: {} };
+    const before = cur ? JSON.stringify(p) : '';
+    fn(p);
+    try {
+      if (JSON.stringify(p) !== before) await files.write(pc.FILE, p, cur ? cur.etag : undefined, 3600);
+      pushCache = { data: copy(p), at: Date.now() };
+      return p;
+    } catch (e) { if (!(e instanceof Conflict)) throw e; }
+  }
+  throw new Error('Could not save, please try again.');
+}
+
+/** Notes the advance orders a shop's devices sent: list = [{ shop, dev, advance }]. */
+async function notePush(owner, list, now) {
+  const p = await readPush();
+  if (!p || !p.owners[owner.id]) return;
+  const all = list.map((x) => ({ code: x.shop.code, dev: x.dev, orders: pc.entries(x.advance, x.shop.shopName, now) }));
+  const put = (q) => all.filter((x) => pc.setOrders(q, owner.id, x.code, x.dev, x.orders, now)).length;
+  if (put(copy(p))) await changePush(put);
+}
+
+/** Sends messages to phones; phones that turned notifications off are removed. Returns how many were sent. */
+async function sendPush(keys, jobs) {
+  const got = await Promise.all(jobs.map((j) => pc.send(keys, j.sub, j.msg)));
+  const gone = jobs.filter((j, i) => got[i] === 'gone').map((j) => j.sub.endpoint);
+  if (gone.length) await changePush((p) => { pc.removeSubs(p, gone); });
+  return got.filter((x) => x === 'ok').length;
+}
+
+/** Sends the reminders that are due. They are marked as sent first, so none is sent twice. */
+async function remindDue(now, lead) {
+  const p = await readPush();
+  if (!p || !pc.anyDue(p, now, lead)) return;
+  const data = await readCached();
+  let jobs = [];
+  const saved = await changePush((q) => { jobs = pc.takeDue(q, data, now, lead); });
+  if (jobs.length) await sendPush(saved.keys, jobs);
+}
+
+/** For shop data and the owner's page: notes the orders and sends what is due. Never holds up or fails the request. */
+async function pushQuietly(owner, list, now) {
+  try {
+    await notePush(owner, list, now);
+    await remindDue(now, 0);
+  } catch (e) { console.error(e); }
+}
+
+/** GET /api/remind  - called by the schedule in vercel.json every 15 minutes. Takes and gives no data. */
+async function remind(req, res) {
+  const secret = process.env.CRON_SECRET;
+  if (secret && req.headers.authorization !== 'Bearer ' + secret) return send(res, 401, { ok: false });
+  try {
+    await remindDue(Date.now(), PUSH_LEAD_MS);
+    send(res, 200, { ok: true });
+  } catch (e) {
+    console.error(e);
+    send(res, 500, { ok: false });
   }
 }
 
@@ -418,6 +501,7 @@ async function sync(req, res) {
       const feed = await files.read(base + 'owner.json');
       changes = sc.changesSince(feed && feed.data, applied);
     }
+    if (auth.on && parts.live) await pushQuietly(auth.owner, [{ shop: auth.shop, dev, advance: parts.live.advance }], now);
     const reply = { ok: true, sync: auth.on, backup: true, savedAt: pushedAt };
     if (auth.on) Object.assign(reply, { ownerRev: rev, changes, syncMinutes: core.syncMinutes(data) });
     send(res, 200, reply, CORS);
@@ -469,7 +553,7 @@ async function restore(req, res, auth, body) {
 }
 
 // ---------------------------------------------------------------- owner dashboard: owner side
-const ownerFails = new Map();
+const ownerFails = new Map(), pushTests = new Map();
 function ownerTooMany(key) {
   const f = ownerFails.get(key);
   if (!f) return false;
@@ -550,12 +634,38 @@ async function owner(req, res) {
 
     switch (body.action) {
       case 'overview': {
-        const files = getFiles();
+        const files = getFiles(), seen = [];
         const list = await Promise.all(shops.map(async (shop) => {
-          const lives = await Promise.all(sc.shopDevices(shop).map((d) => files.read('sync/' + shop.code + '/live/' + d + '.json').then((r) => r && r.data)));
+          const devs = sc.shopDevices(shop);
+          const lives = await Promise.all(devs.map((d) => files.read('sync/' + shop.code + '/live/' + d + '.json').then((r) => r && r.data)));
+          devs.forEach((dev, i) => { if (lives[i]) seen.push({ shop, dev, advance: lives[i].advance }); });
           return Object.assign(shopInfo(shop, today), { today: sc.todaySummary(lives, today), advance: sc.openAdvance(lives, now), lastSyncAt: core.lastSyncOf(shop), devices: sc.shopDevices(shop).length });
         }));
-        return send(res, 200, { ok: true, owner: { name: o.name, phone: o.phone }, today, vendor, syncMinutes: core.syncMinutes(data), shops: list });
+        await pushQuietly(o, seen, now);
+        let pushKey = '';
+        try { pushKey = ((await readPush()) || (await changePush(() => {}))).keys.pub; } catch (e) { console.error(e); }
+        return send(res, 200, { ok: true, owner: { name: o.name, phone: o.phone }, today, vendor, syncMinutes: core.syncMinutes(data), shops: list, pushKey });
+      }
+      // phone notifications: this phone on (also sent again when the page opens), off, and a test message
+      case 'push-on': {
+        const sub = pc.cleanSub(body.sub, body.lang);
+        if (!sub) throw new sc.SyncError(400, 'This browser cannot get notifications.');
+        await changePush((p) => { pc.addSub(p, o, sub, now); });
+        return send(res, 200, { ok: true });
+      }
+      case 'push-off': {
+        const at = String(body.endpoint || '');
+        await changePush((p) => { const mine = p.owners[o.id]; if (mine && mine.subs.some((s) => s.endpoint === at)) pc.removeSubs(p, [at]); });
+        return send(res, 200, { ok: true });
+      }
+      case 'push-test': {
+        if (now - (pushTests.get(o.id) || 0) < 5000) throw new sc.SyncError(429, 'Please wait a few seconds and try again.');
+        pushTests.set(o.id, now);
+        const f = await getFiles().read(pc.FILE), mine = f && f.data.owners[o.id];
+        const sub = mine && mine.subs.find((s) => s.endpoint === String(body.endpoint || ''));
+        if (!sub) throw new sc.SyncError(404, 'Notifications are off for this phone. Turn them on again.');
+        if (!(await sendPush(f.data.keys, [{ sub, msg: pc.testMessage(sub.lang) }]))) throw new sc.SyncError(502, 'The message could not be sent. Turn notifications off and on again.');
+        return send(res, 200, { ok: true });
       }
       case 'advance': {
         const shop = pick();
@@ -613,4 +723,4 @@ async function owner(req, res) {
   }
 }
 
-module.exports = { licence, admin, sync, owner, menu, contact };
+module.exports = { licence, admin, sync, owner, menu, contact, remind };

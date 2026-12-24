@@ -6,6 +6,13 @@
   "regions": [
     "bom1"
   ],
+  "schedules": {
+    "advance-reminders": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/remind",
+      "requestMethod": "GET"
+    }
+  },
   "rewrites": [
     {
       "source": "/admin",
@@ -34,7 +41,7 @@
   ],
   "headers": [
     {
-      "source": "/sw.js",
+      "source": "/(sw|owner-sw)\\.js",
       "headers": [
         {
           "key": "Cache-Control",

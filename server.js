@@ -31,7 +31,7 @@ try {
 } catch (e) { /* optional */ }
 
 // from the source folder only the files of the website are served, never the server code or data
-const PUBLIC = /^\/((index|home|admin|owner)\.html|manifest\.webmanifest|sw\.js|(css|js|icons|img)\/.+)$/;
+const PUBLIC = /^\/((index|home|admin|owner)\.html|(manifest|owner)\.webmanifest|(sw|owner-sw)\.js|(css|js|icons|img)\/.+)$/;
 
 http.createServer((req, res) => {
   let p;
@@ -43,6 +43,7 @@ http.createServer((req, res) => {
   if (p === '/api/owner') return api.owner(req, res);
   if (p === '/api/menu') return api.menu(req, res);
   if (p === '/api/contact') return api.contact(req, res);
+  if (p === '/api/remind') return api.remind(req, res);
   if (Object.prototype.hasOwnProperty.call(REDIRECTS, p)) { res.writeHead(302, { Location: REDIRECTS[p] }); return res.end(); }
   if (p === '/admin') p = '/admin.html';
   if (p === '/owner') p = '/owner.html';

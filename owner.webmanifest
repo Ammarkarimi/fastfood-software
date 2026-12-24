@@ -1,0 +1,29 @@
+{
+  "id": "/owner",
+  "name": "Yumtrix Owner",
+  "short_name": "Yumtrix Owner",
+  "description": "Sales, bills and advance orders of all your shops.",
+  "start_url": "/owner",
+  "scope": "/owner",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#efedea",
+  "theme_color": "#1e1b2e",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

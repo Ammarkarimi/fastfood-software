@@ -1081,6 +1081,27 @@
     ['Not printed: no printer found. Connect the receipt printer and select it in Settings, Printing.', 'नहीं छपा: कोई प्रिंटर नहीं मिला। बिल प्रिंटर लगाएँ और सेटिंग्स, प्रिंटिंग में चुनें।', 'છપાયું નહીં: કોઈ પ્રિન્ટર મળ્યું નહીં. બિલ પ્રિન્ટર જોડો અને સેટિંગ્સ, પ્રિન્ટિંગમાં પસંદ કરો.'],
     ['Could not print: {e}', 'छप नहीं सका: {e}', 'છપાઈ શક્યું નહીં: {e}'],
 
+    // ------------------------------------------------------------ owner: phone notifications
+    ['Phone notifications', 'फ़ोन नोटिफिकेशन', 'ફોન નોટિફિકેશન'],
+    ['Get a message on this phone 24 hours, 12 hours and 1 hour before each advance order, even when Yumtrix is closed.', 'हर एडवांस ऑर्डर से 24 घंटे, 12 घंटे और 1 घंटा पहले इस फ़ोन पर मैसेज पाएँ, Yumtrix बंद होने पर भी।', 'દરેક એડવાન્સ ઓર્ડરના 24 કલાક, 12 કલાક અને 1 કલાક પહેલાં આ ફોન પર મેસેજ મેળવો, Yumtrix બંધ હોય તો પણ.'],
+    ['Get a message on this computer 24 hours, 12 hours and 1 hour before each advance order. The browser must be running.', 'हर एडवांस ऑर्डर से 24 घंटे, 12 घंटे और 1 घंटा पहले इस कंप्यूटर पर मैसेज पाएँ। ब्राउज़र चालू होना चाहिए।', 'દરેક એડવાન્સ ઓર્ડરના 24 કલાક, 12 કલાક અને 1 કલાક પહેલાં આ કમ્પ્યુટર પર મેસેજ મેળવો. બ્રાઉઝર ચાલુ હોવું જોઈએ.'],
+    ['Messages come 24 hours, 12 hours and 1 hour before each advance order, even when Yumtrix is closed.', 'हर एडवांस ऑर्डर से 24 घंटे, 12 घंटे और 1 घंटा पहले मैसेज आएगा, Yumtrix बंद होने पर भी।', 'દરેક એડવાન્સ ઓર્ડરના 24 કલાક, 12 કલાક અને 1 કલાક પહેલાં મેસેજ આવશે, Yumtrix બંધ હોય તો પણ.'],
+    ['Notifications are blocked for Yumtrix. Allow them in the site settings of the browser or in the phone settings, then open this page again.', 'Yumtrix के नोटिफिकेशन बंद किए हुए हैं। ब्राउज़र की साइट सेटिंग या फ़ोन की सेटिंग में इन्हें चालू करें, फिर यह पेज दोबारा खोलें।', 'Yumtrix ના નોટિફિકેશન બંધ કરેલા છે. બ્રાઉઝરની સાઇટ સેટિંગ અથવા ફોનની સેટિંગમાં ચાલુ કરો, પછી આ પેજ ફરી ખોલો.'],
+    ['On an iPhone, first add Yumtrix to the Home Screen: tap Share, then Add to Home Screen. Then open it from the new icon, log in and turn on notifications here.', 'iPhone पर पहले Yumtrix को होम स्क्रीन पर जोड़ें: Share दबाएँ, फिर Add to Home Screen। फिर नए आइकन से खोलें, लॉग इन करें और यहाँ नोटिफिकेशन चालू करें।', 'iPhone પર પહેલાં Yumtrix ને હોમ સ્ક્રીન પર ઉમેરો: Share દબાવો, પછી Add to Home Screen. પછી નવા આઇકનથી ખોલો, લૉગ ઇન કરો અને અહીં નોટિફિકેશન ચાલુ કરો.'],
+    ['Notifications need iOS 16.4 or newer. Update the iPhone, then open this page again.', 'नोटिफिकेशन के लिए iOS 16.4 या नया चाहिए। iPhone अपडेट करें, फिर यह पेज दोबारा खोलें।', 'નોટિફિકેશન માટે iOS 16.4 કે નવું જોઈએ. iPhone અપડેટ કરો, પછી આ પેજ ફરી ખોલો.'],
+    ['This browser cannot get notifications. Open this page in Chrome.', 'इस ब्राउज़र में नोटिफिकेशन नहीं आ सकते। यह पेज Chrome में खोलें।', 'આ બ્રાઉઝરમાં નોટિફિકેશન આવી શકતા નથી. આ પેજ Chrome માં ખોલો.'],
+    ['This browser cannot get notifications.', 'इस ब्राउज़र में नोटिफिकेशन नहीं आ सकते।', 'આ બ્રાઉઝરમાં નોટિફિકેશન આવી શકતા નથી.'],
+    ['Turn on for this phone', 'इस फ़ोन पर चालू करें', 'આ ફોન પર ચાલુ કરો'],
+    ['Turn on for this computer', 'इस कंप्यूटर पर चालू करें', 'આ કમ્પ્યુટર પર ચાલુ કરો'],
+    ['Turn off', 'बंद करें', 'બંધ કરો'],
+    ['Send test message', 'टेस्ट मैसेज भेजें', 'ટેસ્ટ મેસેજ મોકલો'],
+    ['Phone notifications are on.', 'फ़ोन नोटिफिकेशन चालू हैं।', 'ફોન નોટિફિકેશન ચાલુ છે.'],
+    ['Test message sent. It comes in a few seconds.', 'टेस्ट मैसेज भेज दिया। कुछ सेकंड में आएगा।', 'ટેસ્ટ મેસેજ મોકલ્યો. થોડી સેકન્ડમાં આવશે.'],
+    ['Could not turn on notifications. Check the internet and try again.', 'नोटिफिकेशन चालू नहीं हो सके। इंटरनेट देखें और फिर कोशिश करें।', 'નોટિફિકેશન ચાલુ થઈ શક્યા નહીં. ઇન્ટરનેટ તપાસો અને ફરી પ્રયાસ કરો.'],
+    ['Notifications are off for this phone. Turn them on again.', 'इस फ़ोन पर नोटिफिकेशन बंद हैं। फिर से चालू करें।', 'આ ફોન પર નોટિફિકેશન બંધ છે. ફરી ચાલુ કરો.'],
+    ['The message could not be sent. Turn notifications off and on again.', 'मैसेज नहीं भेजा जा सका। नोटिफिकेशन बंद करके फिर चालू करें।', 'મેસેજ મોકલી શકાયો નહીં. નોટિફિકેશન બંધ કરીને ફરી ચાલુ કરો.'],
+    ['Please wait a few seconds and try again.', 'कुछ सेकंड रुककर फिर कोशिश करें।', 'થોડી સેકન્ડ રાહ જોઈને ફરી પ્રયાસ કરો.'],
+
     // ------------------------------------------------------------ bills and KOT
     ['Ph:', 'फ़ोन:', 'ફોન:'],
     ['GSTIN:', 'GSTIN:', 'GSTIN:'],

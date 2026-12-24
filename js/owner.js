@@ -86,6 +86,7 @@
     if (loggedOut) return;
     loggedOut = true;
     o.token = '';
+    OwnerPush.reset();
     try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
     location.hash = '';
     loginView(msg);
@@ -156,6 +157,7 @@
           '<div class="kpi"><span>Expenses today</span><b>' + esc(money(all.expenses)) + '</b></div>' +
           '<div class="kpi' + (all.due > 0 ? ' warn' : '') + '"><span>Credit given today</span><b>' + esc(money(all.due)) + '</b></div>' +
         '</div>' : '') +
+      OwnerPush.card() +
       advanceCard(list) +
       (list.length ? '<div class="ov-grid">' + list.map(shopCard).join('') + '</div>' :
         '<div class="empty"><h2>No shops yet</h2><p class="muted">Ask your software provider to add your shops to your login.</p></div>') +
@@ -273,9 +275,23 @@
       var words = String(r.owner.name || '').split(/\s+/).filter(Boolean);
       $('#o-mark').textContent = ((words[0] || 'F')[0] + (words[1] ? words[1][0] : '')).toUpperCase();
       drawSwitch();
+      OwnerPush.start(r);
       return r;
     });
   }
+
+  /** An order from a tapped notification: its details over the list. */
+  function openOrder(id) {
+    if (!o.token || !routerOn) return;
+    App.go('advance');
+    loadOverview().then(function () {
+      var e = openAdvance().find(function (x) { return x.id === id; });
+      return e || Advance.get(id);
+    }).then(function (e) {
+      if (e) Advance.open(e); else App.toast('This advance order is already billed or cancelled.', 'warn');
+    }).catch(function (e) { App.toast(e.message, 'warn'); });
+  }
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.order) openOrder(String(e.data.order)); });
 
   // ---------------------------------------------------------------- start
   var routerOn = false;
@@ -295,6 +311,8 @@
       return r.shops.length ? selectShop(o.shop) : null;
     }).then(function () {
       if (!routerOn) { routerOn = true; App.startRouter(); } else App.refresh();
+      var id = new URLSearchParams(location.search).get('order');
+      if (id) { history.replaceState(null, '', location.pathname + location.hash); openOrder(id); }
     }).catch(function (e) {
       if (!o.token) return;
       $('#page').innerHTML = '<div class="empty"><h2>Could not load</h2><p class="muted">' + esc(e.message) + '</p><p><button class="btn btn-primary" id="o-retry">Try again</button></p></div>';
@@ -307,7 +325,7 @@
       if (App.current === 'overview') App.go('reports'); else App.refresh();
     }, function (err) { App.toast(err.message, 'warn'); });
   });
-  $('#o-logout').addEventListener('click', function () { logout(); });
+  $('#o-logout').addEventListener('click', function () { OwnerPush.off().then(function () { logout(); }); });
   // All shops: updated every 30 seconds while the page is in view, and at once when it comes back into view
   var LIVE_MS = 30e3, lastLoad = 0, loading = false;
   // Reports and Orders of one shop: today's new bills appear by themselves too
