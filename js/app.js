@@ -695,7 +695,8 @@
       // Combined billing: the partner shop's tab shows the same billing screen, which runs in the main tab.
       if (window.Combo && Combo.active() && Combo.partner.id === id) {
         App.comboView(id);
-        if (App.current === 'billing') updateShopBtn(); else App.go('billing');
+        updateShopBtn();
+        if (App.current !== 'billing') App.go('billing');
       } else if (view !== null && id === DB.shops.current()) updateShopBtn();
       else DB.shops.switchTo(id);
     });
