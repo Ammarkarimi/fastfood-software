@@ -10,7 +10,7 @@
   var installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   var can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   var touch = matchMedia('(pointer: coarse)').matches;
-  var P = {}, reg = null, sub = null, owner = '', key = '', state = '', busy = false;
+  var P = {}, reg = null, sub = null, owner = '', key = '', state = '', busy = false, told = false;
 
   function flag(v) {
     try {
@@ -21,9 +21,11 @@
   }
   function set(s) { state = s; draw(); }
 
-  /** After the first page is loaded. r: the server's overview reply. */
-  P.start = function (r) {
+  /** After the first page is loaded. r: the server's overview reply. fresh: read from the server just now. */
+  P.start = function (r, fresh) {
     owner = String(r.owner.phone || ''); key = r.pushKey || '';
+    // once per visit, and not when the page is shown from the copy on this device
+    if (state === 'on' && fresh && !told) { told = true; subscribe().catch(function (e) { console.error(e); }); }
     if (state || !key) return;
     if (!can) { set(ios ? (installed ? 'old' : 'home') : 'none'); return; }
     navigator.serviceWorker.register('/owner-sw.js', { scope: '/owner' }).then(function (x) {
@@ -35,6 +37,8 @@
       if (Notification.permission !== 'granted' || flag() !== owner) return set('off');
       set('on');
       // told to the server again: it may have been turned off there, or the browser may have changed its address
+      if (!fresh) return;
+      told = true;
       return subscribe();
     }).catch(function (e) { console.error(e); if (!state) set('none'); });
   };
@@ -85,7 +89,7 @@
   };
 
   /** After a logout: looked at again at the next login (another owner, or a changed password). */
-  P.reset = function () { state = ''; };
+  P.reset = function () { state = ''; told = false; };
 
   // ---------------------------------------------------------------- the card
   function html() {

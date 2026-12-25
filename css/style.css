@@ -812,7 +812,10 @@ body.admin { overflow: hidden; }
 @media (max-width: 640px) {
   .owner-bar { padding: 8px 12px; }
   .owner-switch select { min-width: 0; flex: 1; }
-  .owner-switch { flex: 1 1 100%; }
+  .owner-switch { flex: 1 1 180px; }
+  .owner-switch > span { display: none; }
+  .owner-note { order: 1; flex: 1 1 0; }
+  .owner-lang { order: 2; }
   .ov-grid { grid-template-columns: 1fr; }
   .form-grid, .form-grid.cols-4 { grid-template-columns: 1fr; }
   .span-2 { grid-column: auto; }

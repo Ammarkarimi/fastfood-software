@@ -3,13 +3,16 @@
  * "All shops" shows today's figures of every shop side by side; choosing a shop opens that
  * shop's Reports, Orders, Expenses and Products (the same screens as in the shop's app).
  * Bills and expenses are view only; items and rates can be changed and reach the shop when it is online.
+ *
+ * Every read is counted by the server's storage. What was read is kept on this device and read again
+ * only after the next of the CHECKS times, or when the owner presses Refresh.
  */
 (function () {
   'use strict';
   var esc = App.esc, $ = App.$;
-  var KEY = 'ffp-owner-token', SHOP_KEY = 'ffp-owner-shop';
-  var o = { token: '', overview: null, shop: '', month: {} };
-  try { o.token = localStorage.getItem(KEY) || ''; o.shop = localStorage.getItem(SHOP_KEY) || ''; } catch (e) { /* private mode */ }
+  var KEY = 'ffp-owner-token', SHOP_KEY = 'ffp-owner-shop', FRESH_KEY = 'ffp-owner-fresh';
+  var o = { token: '', overview: null, shop: '', month: {}, freshAt: 0 };
+  try { o.token = localStorage.getItem(KEY) || ''; o.shop = localStorage.getItem(SHOP_KEY) || ''; o.freshAt = Number(localStorage.getItem(FRESH_KEY)) || 0; } catch (e) { /* private mode */ }
 
   App.ownerMode = true;
   App.homePage = 'overview';
@@ -41,7 +44,80 @@
       });
     }, function () { throw new Error('No internet connection.'); });
   }
-  DB.api = api;
+
+  // ---------------------------------------------------------------- what was read, kept on this device
+  // [hour, minute] in India: five minutes after the shops send (TIMES in sync.js)
+  var CHECKS = [[15, 35], [23, 5]], IST = 330 * 60e3;
+  function lastCheck(now) {
+    var day = Math.floor((now + IST) / 864e5) * 864e5 - IST, best = 0;
+    CHECKS.forEach(function (c) {
+      var t = day + (c[0] * 60 + c[1]) * 60e3;
+      best = Math.max(best, t <= now ? t : t - 864e5);
+    });
+    return best;
+  }
+  /** Small key-value store in IndexedDB; in memory where the browser has none. */
+  var Kept = (function () {
+    var mem = {}, db = null;
+    function open() {
+      return db || (db = new Promise(function (ok) {
+        try {
+          var q = indexedDB.open('yumtrix-owner', 1);
+          q.onupgradeneeded = function () { q.result.createObjectStore('kept'); };
+          q.onsuccess = function () { ok(q.result); };
+          q.onerror = q.onblocked = function () { ok(null); };
+        } catch (e) { ok(null); }
+      }));
+    }
+    function run(mode, job) {
+      return open().then(function (d) {
+        return d && new Promise(function (ok) {
+          var t = d.transaction('kept', mode), q = job(t.objectStore('kept'));
+          t.oncomplete = function () { ok(q.result); };
+          t.onerror = t.onabort = function () { ok(undefined); };
+        });
+      }).catch(function () { /* the copy in memory is used */ });
+    }
+    return {
+      get: function (k) { return mem[k] ? Promise.resolve(mem[k]) : run('readonly', function (s) { return s.get(k); }).then(function (v) { if (v && !mem[k]) mem[k] = v; return mem[k]; }); },
+      set: function (k, v) { mem[k] = v; return run('readwrite', function (s) { return s.put(v, k); }); },
+      del: function (k) { delete mem[k]; return run('readwrite', function (s) { return s.delete(k); }); },
+      clear: function () { mem = {}; return run('readwrite', function (s) { return s.clear(); }); }
+    };
+  })();
+  var READS = ['overview', 'month', 'catalog', 'advance'], asking = {};
+  function keyOf(action, payload) { return action + JSON.stringify(payload || {}); }
+  function isNew(v) { var now = Date.now(); return !!v && v.at <= now && v.at >= Math.max(lastCheck(now), o.freshAt); }
+
+  /** The kept reply while it is new enough, otherwise from the server. force: always from the server. */
+  function read(action, payload, force) {
+    var k = keyOf(action, payload), token = o.token;
+    if (asking[k] && !force) return asking[k].then(JSON.parse);
+    var p = Kept.get(k).then(function (v) {
+      if (!force && isNew(v)) return v.r;
+      var at = Date.now();
+      return api(action, payload).then(function (j) {
+        j.readAt = at;
+        var r = JSON.stringify(j);
+        return (token === o.token ? Kept.set(k, { at: at, r: r }) : Promise.resolve()).then(function () { return r; });
+      }, function (e) {
+        // no internet or the server is busy: the older copy is better than nothing
+        if (!force && v && (!e.status || e.status >= 500)) return v.r;
+        throw e;
+      });
+    });
+    asking[k] = p;
+    var done = function () { if (asking[k] === p) delete asking[k]; };
+    p.then(done, done);
+    return p.then(JSON.parse);
+  }
+  DB.api = function (action, payload) {
+    if (READS.indexOf(action) >= 0) return read(action, payload);
+    if (action !== 'items') return api(action, payload);
+    // the item list has changed at the server: read again when it is needed
+    var drop = function () { return Kept.del(keyOf('catalog', { code: payload.code })); };
+    return api(action, payload).then(function (r) { return drop().then(function () { return r; }); }, function (e) { return drop().then(function () { throw e; }); });
+  };
 
   // ---------------------------------------------------------------- login
   function loginView(msg) {
@@ -73,7 +149,7 @@
         if (!j.ok) throw new Error(j.error || 'Could not log in');
         o.token = j.token;
         try { localStorage.setItem(KEY, o.token); } catch (e2) { /* ignore */ }
-        start();
+        return Kept.clear().then(start);
       }).catch(function (e2) {
         btn.disabled = false;
         var err = $('#o-err'); err.textContent = e2.message === 'Failed to fetch' ? 'No internet connection.' : e2.message; err.hidden = false;
@@ -87,6 +163,8 @@
     loggedOut = true;
     o.token = '';
     OwnerPush.reset();
+    Kept.clear();
+    DB.forget(); o.overview = null; o.month = {};
     try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
     location.hash = '';
     loginView(msg);
@@ -101,6 +179,9 @@
     sel.innerHTML = shops().map(function (s) {
       return '<option value="' + esc(s.code) + '"' + (s.code === o.shop ? ' selected' : '') + '>' + esc(s.shopName) + '</option>';
     }).join('');
+    drawNote();
+  }
+  function drawNote() {
     var s = curShop();
     $('#o-shop-note').innerHTML = s ? statusBadge(s) + ' <span class="muted">' + esc(updatedText(s)) + '</span>' : '';
   }
@@ -125,7 +206,7 @@
     App.settings = Object.assign({}, App.DEFAULT_SETTINGS, { shopName: s ? s.shopName : '' });
     App.products = DB.setShop(code, null);
     App.applyLook();
-    return api('catalog', { code: code }).then(function (c) {
+    return read('catalog', { code: code }).then(function (c) {
       if (code !== o.shop) return;
       App.settings = Object.assign({}, App.DEFAULT_SETTINGS, c.settings || {}, { shopName: (c.settings && c.settings.shopName) || (s && s.shopName) || '' });
       App.products = DB.setShop(code, c);
@@ -140,6 +221,12 @@
   // ---------------------------------------------------------------- all shops
   function money(n) { return App.money(n || 0); }
 
+  /** The day of the figures when it is not today (last night's check, seen in the morning). */
+  function oldDay() {
+    var d = o.overview && o.overview.today;
+    return d && d < App.dateKey() ? new Date(d + 'T12:00:00').getTime() : 0;
+  }
+
   function overviewPage(el) {
     var list = shops();
     var all = list.reduce(function (a, s) {
@@ -147,25 +234,23 @@
       a.sales += t.sales || 0; a.bills += t.bills || 0; a.expenses += t.expenses || 0; a.due += (t.pay && t.pay.due) || 0;
       return a;
     }, { sales: 0, bills: 0, expenses: 0, due: 0 });
+    var old = oldDay();
+    drawNote();
     el.innerHTML =
-      '<div class="page-head"><div><h1>All shops</h1><p class="muted small">' + esc(App.fmtDate(Date.now())) + (o.overview && o.overview.owner ? ', ' + esc(o.overview.owner.name) : '') + '</p></div>' +
-        '<div class="head-actions"><button class="btn" id="ov-refresh">' + Icons.svg('reprint') + 'Refresh</button></div></div>' +
+      '<div class="page-head"><div><h1>All shops</h1><p class="muted small">' + esc(App.fmtDate(old || Date.now())) + (o.overview && o.overview.owner ? ', ' + esc(o.overview.owner.name) : '') + '</p></div></div>' +
+      (old ? '<p class="notice">These are the sales of ' + esc(App.fmtDate(old)) + '. The sales of today come after 3:30 pm.</p>' : '') +
       (list.length > 1 ?
         '<div class="kpis ov-total">' +
-          '<div class="kpi"><span>Sales today, all shops</span><b>' + esc(money(all.sales)) + '</b></div>' +
-          '<div class="kpi"><span>Bills today</span><b>' + all.bills + '</b></div>' +
-          '<div class="kpi"><span>Expenses today</span><b>' + esc(money(all.expenses)) + '</b></div>' +
-          '<div class="kpi' + (all.due > 0 ? ' warn' : '') + '"><span>Credit given today</span><b>' + esc(money(all.due)) + '</b></div>' +
+          '<div class="kpi"><span>' + (old ? 'Sales, all shops' : 'Sales today, all shops') + '</span><b>' + esc(money(all.sales)) + '</b></div>' +
+          '<div class="kpi"><span>' + (old ? 'Bills' : 'Bills today') + '</span><b>' + all.bills + '</b></div>' +
+          '<div class="kpi"><span>' + (old ? 'Expenses' : 'Expenses today') + '</span><b>' + esc(money(all.expenses)) + '</b></div>' +
+          '<div class="kpi' + (all.due > 0 ? ' warn' : '') + '"><span>' + (old ? 'Credit (due)' : 'Credit given today') + '</span><b>' + esc(money(all.due)) + '</b></div>' +
         '</div>' : '') +
       OwnerPush.card() +
       advanceCard(list) +
       (list.length ? '<div class="ov-grid">' + list.map(shopCard).join('') + '</div>' :
         '<div class="empty"><h2>No shops yet</h2><p class="muted">Ask your software provider to add your shops to your login.</p></div>') +
-      '<p class="muted small ov-note">Each shop sends its bills at 3:30 pm and 11:00 pm, and advance orders within about a minute, while its billing app is open and online. This page updates itself every 30 seconds. Figures are from the time shown on each shop.</p>';
-    $('#ov-refresh', el).addEventListener('click', function (e) {
-      e.currentTarget.disabled = true;
-      loadOverview().then(function () { DB.forget(); o.month = {}; App.refresh(); });
-    });
+      '<p class="muted small ov-note">Each shop sends its bills at 3:30 pm and 11:00 pm, and advance orders within about a minute, while its billing app is open and online. This page checks for new bills at 3:35 pm and 11:05 pm. At any other time, press Refresh. Figures are from the time shown on each shop.</p>';
     el.addEventListener('click', function (e) {
       if (e.target.closest('[data-all-adv]')) return App.go('advance');
       var b = e.target.closest('[data-open]');
@@ -201,27 +286,27 @@
   // the page of the shop app, for all shops: the open orders of the overview, the others when asked for
   Advance.load = function () {
     return Promise.all(shops().map(function (s) {
-      return api('advance', { code: s.code }).then(function (r) {
+      return read('advance', { code: s.code }).then(function (r) {
         return (r.advance || []).map(function (e) { return Object.assign({ shopName: s.shopName }, e); });
       });
     })).then(function (x) { return x.reduce(function (a, y) { return a.concat(y); }, []); });
   };
 
   function shopCard(s) {
-    var t = s.today || { pay: {} };
+    var t = s.today || { pay: {} }, old = oldDay();
     var pay = t.pay || {};
     return '<section class="card ov-card">' +
       '<div class="ov-head"><h2>' + esc(s.shopName) + '</h2>' + statusBadge(s) + '</div>' +
       '<p class="muted small">' + esc(updatedText(s)) + '</p>' +
-      '<div class="ov-big"><span>Sales today</span><b>' + esc(money(t.sales)) + '</b></div>' +
+      '<div class="ov-big"><span>' + (old ? 'Sales' : 'Sales today') + '</span><b>' + esc(money(t.sales)) + '</b></div>' +
       '<div class="ov-row"><span>Bills</span><b>' + (t.bills || 0) + '</b></div>' +
       '<div class="ov-row"><span>Cash</span><b>' + esc(money(pay.cash)) + '</b></div>' +
       '<div class="ov-row"><span>UPI</span><b>' + esc(money(pay.upi)) + '</b></div>' +
       '<div class="ov-row"><span>Card</span><b>' + esc(money(pay.card)) + '</b></div>' +
       '<div class="ov-row"><span>Credit (due)</span><b>' + esc(money(pay.due)) + '</b></div>' +
       (pay.advance ? '<div class="ov-row"><span>Paid in advance</span><b>' + esc(money(pay.advance)) + '</b></div>' : '') +
-      (t.advanceTaken ? '<div class="ov-row"><span>Advance taken today</span><b>' + esc(money(t.advanceTaken)) + '</b></div>' : '') +
-      '<div class="ov-row"><span>Expenses today</span><b>' + esc(money(t.expenses)) + '</b></div>' +
+      (t.advanceTaken ? '<div class="ov-row"><span>' + (old ? 'Advance taken' : 'Advance taken today') + '</span><b>' + esc(money(t.advanceTaken)) + '</b></div>' : '') +
+      '<div class="ov-row"><span>' + (old ? 'Expenses' : 'Expenses today') + '</span><b>' + esc(money(t.expenses)) + '</b></div>' +
       (t.cancelled ? '<div class="ov-row"><span>Cancelled bills</span><b class="warn-text">' + t.cancelled + '</b></div>' : '') +
       '<div class="ov-row ov-month" data-month="' + esc(s.code) + '"><span>Sales this month</span><b class="muted">...</b></div>' +
       '<div class="btn-row ov-actions">' +
@@ -237,7 +322,7 @@
     var mo = App.dateKey().slice(0, 7);
     var key = code + '|' + mo;
     if (!o.month[key] || Date.now() - o.month[key].at > 5 * 60e3) {
-      o.month[key] = { at: Date.now(), p: api('month', { code: code, month: mo }) };
+      o.month[key] = { at: Date.now(), p: read('month', { code: code, month: mo }) };
       o.month[key].p.catch(function () { delete o.month[key]; });
     }
     o.month[key].p.then(function (r) {
@@ -261,21 +346,21 @@
     var render = page.render;
     page.render = function (el) {
       if (!curShop()) { el.innerHTML = '<div class="empty"><h2>No shop selected</h2></div>'; return; }
+      drawNote();
       render(el);
     };
   });
 
-  function loadOverview() {
-    return api('overview').then(function (r) {
+  function loadOverview(force) {
+    return read('overview', null, force).then(function (r) {
       o.overview = r;
-      lastLoad = Date.now();
       App.syncMinutes = r.syncMinutes;
       if (!curShop() && r.shops.length) o.shop = r.shops[0].code;
       $('#o-owner').textContent = r.owner.name;
       var words = String(r.owner.name || '').split(/\s+/).filter(Boolean);
       $('#o-mark').textContent = ((words[0] || 'F')[0] + (words[1] ? words[1][0] : '')).toUpperCase();
       drawSwitch();
-      OwnerPush.start(r);
+      OwnerPush.start(r, r.readAt > openedAt);
       return r;
     });
   }
@@ -284,17 +369,16 @@
   function openOrder(id) {
     if (!o.token || !routerOn) return;
     App.go('advance');
-    loadOverview().then(function () {
-      var e = openAdvance().find(function (x) { return x.id === id; });
-      return e || Advance.get(id);
-    }).then(function (e) {
+    var find = function () { return openAdvance().find(function (x) { return x.id === id; }); };
+    // an order taken after the last check is read now
+    (find() ? Promise.resolve() : loadOverview(true)).then(function () { return find() || Advance.get(id); }).then(function (e) {
       if (e) Advance.open(e); else App.toast('This advance order is already billed or cancelled.', 'warn');
     }).catch(function (e) { App.toast(e.message, 'warn'); });
   }
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.order) openOrder(String(e.data.order)); });
 
   // ---------------------------------------------------------------- start
-  var routerOn = false;
+  var routerOn = false, openedAt = Date.now();
   function start() {
     loggedOut = false;
     if (!o.token) return loginView();
@@ -326,11 +410,8 @@
     }, function (err) { App.toast(err.message, 'warn'); });
   });
   $('#o-logout').addEventListener('click', function () { OwnerPush.off().then(function () { logout(); }); });
-  // All shops: updated every 30 seconds while the page is in view, and at once when it comes back into view
-  var LIVE_MS = 30e3, lastLoad = 0, loading = false;
-  // Reports and Orders of one shop: today's new bills appear by themselves too
-  var LIVE_PAGES = ['reports', 'orders', 'expenses'];
-  var lastCheck = 0;
+  // ---------------------------------------------------------------- new data: at the CHECKS times, or by Refresh
+  var DATA_PAGES = ['overview', 'advance', 'reports', 'orders', 'expenses'], loading = false, triedAt = 0;
   function typing() {
     var a = document.activeElement;
     return !!(a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.closest('#page'));
@@ -348,28 +429,34 @@
       }, ms);
     });
   }
-  function liveUpdate() {
-    if (!o.token || document.hidden || App.topModal() || loading) return;
-    var page = App.current;
-    if (page === 'overview' || page === 'advance') {
-      if (Date.now() - lastLoad < LIVE_MS - 1000) return;
-      loading = true;
-      loadOverview().then(function () { if (App.current === page && !App.topModal()) redraw(page); }).catch(function () {}).then(function () { loading = false; lastLoad = Date.now(); });
-      return;
-    }
-    if (LIVE_PAGES.indexOf(page) < 0 || typing() || Date.now() - lastCheck < LIVE_MS - 1000) return;
-    loading = true;
-    var code = o.shop;
-    DB.checkLive().then(function (changed) {
-      if (!changed || code !== o.shop) return;
-      // the "Data up to" time under the shop name
-      return loadOverview().catch(function () {}).then(function () {
-        if (App.current === page && code === o.shop && !App.topModal() && !typing() && !document.hidden) redraw(page);
-      });
-    }).catch(function () {}).then(function () { loading = false; lastCheck = Date.now(); });
+  /** Forgets what was read before the time at; the open page reads what it needs. */
+  function renew(at) {
+    o.freshAt = at; o.month = {};
+    try { localStorage.setItem(FRESH_KEY, String(at)); } catch (e) { /* ignore */ }
+    DB.forget();
   }
-  setInterval(liveUpdate, LIVE_MS);
-  document.addEventListener('visibilitychange', liveUpdate);
+  $('#o-refresh').addEventListener('click', function (e) {
+    var btn = e.currentTarget, at = Date.now();
+    if (loading || !o.token || !routerOn) return;
+    loading = btn.disabled = true;
+    loadOverview(true).then(function () {
+      renew(at);
+      return App.current === 'products' && !App.topModal() ? selectShop(o.shop) : null;
+    }).then(function () { if (!App.topModal()) redraw(App.current); }).catch(function (e2) { if (o.token) App.toast(e2.message, 'warn'); })
+      .then(function () { loading = btn.disabled = false; });
+  });
+  function check() {
+    var now = Date.now(), page = App.current;
+    if (!o.token || !routerOn || !o.overview || document.hidden || loading || App.topModal() || typing() || DATA_PAGES.indexOf(page) < 0) return;
+    if (o.overview.readAt >= lastCheck(now) || now - triedAt < 10 * 60e3) return;
+    loading = true; triedAt = now;
+    loadOverview(true).then(function () {
+      renew(now);
+      if (App.current === page && !App.topModal() && !typing()) redraw(page);
+    }).catch(function () { /* tried again in 10 minutes */ }).then(function () { loading = false; });
+  }
+  setInterval(check, 60e3);
+  document.addEventListener('visibilitychange', check);
 
   App.applyLook();
   start();
