@@ -5,6 +5,8 @@
  *
  * Stores: products, orders, expenses, kv (settings, counters, held bills ...)
  *
+ * Bills are also written to a second file on this device (copy.js, through DB.wrote).
+ *
  * One device can hold several shops (DB.shops): each shop has its own database, so its
  * licence, items, bills, settings and PIN are separate. The first shop keeps the original name.
  */
@@ -44,7 +46,14 @@
   };
   IdbBackend.prototype.getAll = function (store) { return promisify(this.tx(store).getAll()); };
   IdbBackend.prototype.get = function (store, key) { return promisify(this.tx(store).get(key)); };
-  IdbBackend.prototype.put = function (store, value) { return promisify(this.tx(store, 'readwrite').put(value)).then(function () { return value; }); };
+  // written through to the disk before it counts as saved, so a power cut cannot take it back
+  // (the open cart changes with every tap and is written the quick way)
+  var STRICT = { durability: 'strict' }, STRICT_KV = ['licence', 'settings', 'counter', 'held', 'advance'];
+  function isStrict(store, v) { return store === 'orders' || store === 'expenses' || (store === 'kv' && STRICT_KV.indexOf(v.key) >= 0); }
+  IdbBackend.prototype.put = function (store, value) {
+    if (isStrict(store, value)) return this.putMany(store, [value]).then(function () { return value; });
+    return promisify(this.tx(store, 'readwrite').put(value)).then(function () { return value; });
+  };
   IdbBackend.prototype.delete = function (store, key) { return promisify(this.tx(store, 'readwrite').delete(key)); };
   IdbBackend.prototype.clear = function (store) { return promisify(this.tx(store, 'readwrite').clear()); };
   IdbBackend.prototype.range = function (store, index, lower, upper) {
@@ -53,7 +62,7 @@
   IdbBackend.prototype.putMany = function (store, values) {
     var db = this.db;
     return new Promise(function (resolve, reject) {
-      var tx = db.transaction(store, 'readwrite');
+      var tx = store === 'products' ? db.transaction(store, 'readwrite') : db.transaction(store, 'readwrite', STRICT);
       var os = tx.objectStore(store);
       values.forEach(function (v) { os.put(v); });
       tx.oncomplete = function () { resolve(); };
@@ -130,19 +139,24 @@
 
   var backend = null;
 
+  /** Tells the second copy (copy.js) about a change. db: null for the open shop. */
+  function wrote(db, op, store, v) { return DB.wrote ? DB.wrote(db, op, store, v) : Promise.resolve(); }
+  function both(saved, copied) { return saved.then(function (r) { return copied.then(function () { return r; }); }); }
+
   /** The same API as DB, on one backend (used for another shop on this device). */
   function api(b) {
-    return {
+    var me = {
       kind: function () { return b.kind; },
       getAll: function (s) { return b.getAll(s); },
       get: function (s, k) { return b.get(s, k); },
-      put: function (s, v) { return b.put(s, v); },
-      putMany: function (s, vs) { return b.putMany(s, vs); },
-      delete: function (s, k) { return b.delete(s, k); },
+      put: function (s, v) { wrote(me, 'put', s, s === 'kv' ? v : [v]); return b.put(s, v); },
+      putMany: function (s, vs) { if (s !== 'kv') wrote(me, 'put', s, vs); return b.putMany(s, vs); },
+      delete: function (s, k) { return both(b.delete(s, k), wrote(me, 'delete', s, k)); },
       range: function (s, i, lo, hi) { return b.range(s, i, lo, hi); },
       getKV: function (key, fallback) { return b.get('kv', key).then(function (r) { return r ? r.value : fallback; }); },
-      setKV: function (key, value) { return b.put('kv', { key: key, value: value }); }
+      setKV: function (key, value) { return me.put('kv', { key: key, value: value }); }
     };
+    return me;
   }
 
   var DB = {
@@ -158,15 +172,18 @@
     kind: function () { return backend ? backend.kind : 'none'; },
     getAll: function (s) { return backend.getAll(s); },
     get: function (s, k) { return backend.get(s, k); },
-    put: function (s, v) { return backend.put(s, v); },
-    putMany: function (s, vs) { return backend.putMany(s, vs); },
-    delete: function (s, k) { return backend.delete(s, k); },
-    clear: function (s) { return backend.clear(s); },
+    put: function (s, v) { wrote(null, 'put', s, s === 'kv' ? v : [v]); return backend.put(s, v); },
+    putMany: function (s, vs) { if (s !== 'kv') wrote(null, 'put', s, vs); return backend.putMany(s, vs); },
+    delete: function (s, k) { return both(backend.delete(s, k), wrote(null, 'delete', s, k)); },
+    clear: function (s) { return s === 'kv' ? backend.clear(s) : both(backend.clear(s), wrote(null, 'clear', s)); },
     range: function (s, i, lo, hi) { return backend.range(s, i, lo, hi); },
     getKV: function (key, fallback) {
       return backend.get('kv', key).then(function (r) { return r ? r.value : fallback; });
     },
-    setKV: function (key, value) { return backend.put('kv', { key: key, value: value }); }
+    setKV: function (key, value) {
+      var v = { key: key, value: value }, copied = wrote(null, 'put', 'kv', v), saved = backend.put('kv', v);
+      return key === 'advance' && Array.isArray(value) && !value.length ? both(saved, copied) : saved;
+    }
   };
 
   DB.shops = {

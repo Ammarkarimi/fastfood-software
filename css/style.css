@@ -205,9 +205,10 @@ kbd {
 .btn-danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 .btn-danger:hover { filter: brightness(.95); background: var(--bad); }
 .btn-danger:disabled { opacity: 1; filter: none; background: var(--panel-3); border-color: var(--line-strong); color: var(--muted); }
-.setup-del { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; }
-.setup-del h2 { margin: 0 0 6px; }
-.setup-del p { margin: 0 0 12px; }
+.second-copy:empty { display: none; }
+.setup-del, .second-copy { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; }
+.setup-del h2, .second-copy h2 { margin: 0 0 6px; }
+.setup-del p, .second-copy p { margin: 0 0 12px; }
 .setup-shops + [data-more] { margin-top: 12px; }
 .setup-shops + [data-more] form { margin-top: 12px; }
 .btn-danger-ghost { color: var(--bad); }

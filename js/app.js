@@ -936,10 +936,12 @@
   App.afterActivation = function (res) {
     App.updateLicenceStatus();
     App.refresh();
+    if (window.Copy && (setupDone || App.products.length)) Copy.start();
     if (setupDone || App.products.length) return;
     // a new or replaced device: the shop's cloud copy first, if there is one
     var offer = window.Sync && Sync.offerRestore ? Sync.offerRestore() : Promise.resolve(false);
     offer.catch(function () { return false; }).then(function (restored) {
+      if (!restored && window.Copy) Copy.start();
       if (!restored && !setupDone && App.products.length === 0) firstRun(res || {});
     });
   };
@@ -1001,6 +1003,7 @@
       var combo = window.Combo ? Combo.init() : null;
       Promise.resolve(combo).then(function () { if (window.Advance) Advance.start(); });
       if (window.Licence) Licence.start();
+      if (window.Copy) Copy.start();
       if (DB.kind() === 'localstorage') App.toast('Limited browser storage in use. Take a backup regularly.', 'warn');
     }).catch(function (err) {
       console.error(err);

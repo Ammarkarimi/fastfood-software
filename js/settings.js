@@ -346,9 +346,11 @@
           '<button class="btn btn-danger-ghost" id="s-wipe-bills">Delete all bills</button>' +
         '</div>' +
         '<p class="muted small">Storage: ' + esc(DB.kind() === 'indexeddb' ? 'IndexedDB' : 'localStorage (limited)') + '</p>' +
+        (window.Copy ? Copy.html() : '') +
         '<div class="setup-del"><h2>Delete the setup</h2>' +
           '<p class="muted small">Removes all shops, bills, items and settings from this device only. Use it when you stop using Yumtrix on this device. The cloud copy and your other devices stay as they are.</p>' +
           '<button class="btn btn-danger-ghost" id="s-setup-del">Delete the setup</button></div>';
+      if (window.Copy) Copy.draw($('#s-copy', box));
       $('#s-backup', box).addEventListener('click', backup);
       $('#s-restore', box).addEventListener('change', restore);
       if ($('#s-cloud', box)) $('#s-cloud', box).addEventListener('click', Sync.askRestore);

@@ -100,6 +100,21 @@
     return db.getKV(KEY, null).then(function (s) { return db.setKV(KEY, Object.assign(blank(), s || {}, { touched: Date.now(), lastError: '' })); });
   };
 
+  /** Bills put back from the second copy (copy.js) go to the cloud with the next minute's timer. db: null for the open shop. */
+  S.sendSoon = function (db, days) {
+    var set = function (st) { days.forEach(function (d) { st.dirty[d] = 1; }); st.doneAt = 0; st.lastError = ''; return st; };
+    if (!db) return load().then(function (st) { set(st); return save(); });
+    return db.getKV(KEY, null).then(function (s) { return db.setKV(KEY, set(Object.assign(blank(), s || {}))); });
+  };
+  /**
+   * The app was just opened, e.g. after a power cut: bills not sent yet go at once instead of at
+   * the next fixed time. Not within an hour of the last send, so opening it often costs nothing.
+   */
+  function afterOpening(st) {
+    if (Object.keys(st.dirty).length && Date.now() - st.doneAt > 3600e3) st.doneAt = 0;
+    return st;
+  }
+
   // every change to a bill or expense marks its day, so that day is sent again
   var put = DB.put, putMany = DB.putMany, del = DB.delete, clear = DB.clear;
   DB.put = function (store, value) { markValue(store, value); return put.apply(DB, arguments); };
@@ -504,7 +519,8 @@
   };
 
   /** The bill and token counter continues after the restored bills, so no number is used twice. */
-  function nextNumbers(orders) {
+  function nextNumbers(orders, db) {
+    db = db || DB;
     var today = App.dateKey(), maxSerial = 0, maxNo = 0, maxToday = 0;
     orders.forEach(function (o) {
       var n = Number(o.billNo) || 0;
@@ -512,15 +528,18 @@
       maxNo = Math.max(maxNo, n);
       if ((o.day || App.dateKey(o.createdAt)) === today) maxToday = Math.max(maxToday, n);
     });
-    return DB.getKV('counter', { day: '', n: 0, total: 0 }).then(function (c) {
+    return Promise.all([db.getKV('counter', null), db === DB ? App.settings : db.getKV('settings', null)]).then(function (r) {
+      var c = r[0], set = Object.assign({}, App.DEFAULT_SETTINGS, r[1] || {});
       c = Object.assign({ day: '', n: 0, total: 0 }, c || {});
       c.total = Math.max(c.total || 0, maxSerial);
-      if (App.settings.tokenReset === 'daily') {
+      if (set.tokenReset === 'daily') {
         if (maxToday) { c.n = c.day === today ? Math.max(c.n, maxToday) : maxToday; c.day = today; }
       } else c.n = Math.max(c.n || 0, maxNo);
-      return DB.setKV('counter', c);
+      return db.setKV('counter', c);
     });
   }
+  S.stamp = stamp;
+  S.nextNumbers = nextNumbers;
 
   function monthsText(x) { return x.months.length === 1 ? '1 month' : x.months.length + ' months'; }
 
@@ -712,7 +731,8 @@
   // ---------------------------------------------------------------- timer
   S.start = function () {
     load().then(function () {
-      var askedAt = 0;
+      var askedAt = 0, otherOpened = false;
+      afterOpening(S.state);
       function mine() {
         if (!on()) return Promise.resolve();
         var w = wanted(S.state, Date.now());
@@ -727,8 +747,9 @@
         var c = window.Combo && Combo.partner;
         if (!c) return Promise.resolve();
         return c.db.getKV(KEY, null).then(function (s) {
-          var w = wanted(Object.assign(blank(), s || {}), Date.now());
-          return w ? S.runOther(c.db, c.lic, w === 'advance') : null;
+          var st = Object.assign(blank(), s || {}), w = wanted(otherOpened ? st : afterOpening(st), Date.now());
+          if (!w) { if (!st.lastError) otherOpened = true; return null; }
+          return S.runOther(c.db, c.lic, w === 'advance').then(function (r) { if (r && !r.error && !r.skipped) otherOpened = true; });
         });
       }
       var ticking = null;
