@@ -65,7 +65,7 @@
 
   // the day's sends [hour, minute], this device's clock. A time missed (computer off or no
   // internet) is made up as soon as the app is open and online again.
-  var TIMES = [[15, 30], [22, 0]];
+  var TIMES = [[15, 30], [23, 0]];
   var RETRY_GAP = 600e3, TOUCH_GAP = 60e3, touchTimer = null;
 
   /** The last of the fixed times that has passed. */
@@ -695,7 +695,7 @@
       '</table>' +
       '<div class="btn-row"><button class="btn" data-sync-now>' + Icons.svg('upload') + 'Send now</button>' +
         '<button class="btn" data-sync-restore>' + Icons.svg('download') + 'Restore from cloud</button></div>' +
-      '<p class="muted small">Bills, expenses, items and settings of this shop are copied to the cloud at 3:30 pm and 10:00 pm, while this app is open and online. If it is closed at that time, they are copied when it is opened next. To copy them at once, press Send now.</p>' +
+      '<p class="muted small">Bills, expenses, items and settings of this shop are copied to the cloud at 3:30 pm and 11:00 pm, while this app is open and online. If it is closed at that time, they are copied when it is opened next. To copy them at once, press Send now.</p>' +
       '<p class="muted small">Advance orders are copied within about a minute.</p>' +
       '<p class="muted small">If this device breaks or is replaced, enter the same licence code on the new device and restore everything from the cloud. The PIN is not copied.</p>' +
       (dash ? '<p class="muted small">Item and rate changes made by the owner arrive here about every ' + every + ' minutes.</p>' : '');

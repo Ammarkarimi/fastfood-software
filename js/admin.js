@@ -233,7 +233,7 @@
             '<button class="icon-btn" data-o="del" title="Delete">' + Icons.svg('trash') + '</button>' +
           '</div></td></tr>';
       }).join('') + '</tbody></table></div>' +
-      '<p class="muted small table-note">With the dashboard on, the owner\'s shops send their bills, expenses and items to the server at 3:30 pm and 10:00 pm, and advance orders within about a minute. The owner sees reports of each shop and can change items and rates; the shops get the changes when online.</p>';
+      '<p class="muted small table-note">With the dashboard on, the owner\'s shops send their bills, expenses and items to the server at 3:30 pm and 11:00 pm, and advance orders within about a minute. The owner sees reports of each shop and can change items and rates; the shops get the changes when online.</p>';
   }
 
   // ------------------------------------------------------------------ enquiries (landing page contact form)
@@ -667,8 +667,8 @@
           '<label class="field span-2"><span>Phone / WhatsApp</span><input class="input" name="phone" inputmode="tel" value="' + esc(v.phone || '') + '"></label>' +
           '<label class="field span-2"><span>Owner dashboard: shops get the owner\'s item changes every</span><select class="input" name="syncMinutes">' +
             [15, 30, 60, 120].map(function (m) { return '<option value="' + m + '"' + (m === ((st.data.settings || {}).syncMinutes || 60) ? ' selected' : '') + '>' + m + ' minutes</option>'; }).join('') +
-          '</select><small class="muted">Bills are sent at 3:30 pm and 10:00 pm, advance orders within about a minute.</small></label>' +
-          '<label class="check span-2"><input type="checkbox" name="backupAll" ' + ((st.data.settings || {}).backupAll ? 'checked' : '') + '> <span><b>Cloud copy for every shop</b><br><span class="muted small">Every shop sends a copy of its bills, items and settings to the server at 3:30 pm and 10:00 pm, so a new or replaced device can restore everything. Shops with the owner dashboard always have it. Each copy is a write to Vercel Blob: on the free Hobby plan the monthly limit is small, so turn this on with the Pro plan.</span></span></label>' +
+          '</select><small class="muted">Bills are sent at 3:30 pm and 11:00 pm, advance orders within about a minute.</small></label>' +
+          '<label class="check span-2"><input type="checkbox" name="backupAll" ' + ((st.data.settings || {}).backupAll ? 'checked' : '') + '> <span><b>Cloud copy for every shop</b><br><span class="muted small">Every shop sends a copy of its bills, items and settings to the server at 3:30 pm and 11:00 pm, so a new or replaced device can restore everything. Shops with the owner dashboard always have it. Each copy is a write to Vercel Blob: on the free Hobby plan the monthly limit is small, so turn this on with the Pro plan.</span></span></label>' +
         '</form>' +
         '<p style="margin-top:12px"><button type="button" class="btn" id="a-2fa">Set up 2-step login</button></p>',
       footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="a-vs">Save</button>',
