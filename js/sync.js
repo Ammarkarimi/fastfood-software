@@ -3,11 +3,12 @@
  *
  * Every shop with a licence keeps a copy of its bills, expenses, items and settings on the server,
  * so a new or replaced device can get everything back (S.restore). Data is sent only when something
- * changed: within about 3 minutes of a change, and only when online. Billing never waits for it:
- * all data stays on this device and without internet everything works as before.
+ * changed, at the fixed times of the day in TIMES, and only when online. Every send is a paid write
+ * at the server's storage, so there are few of them. Billing never waits for it: all data stays on
+ * this device and without internet everything works as before.
  *
- * Shops whose owner has the dashboard turned on send within about a minute, and apply the item
- * and rate changes made by the owner at /owner.
+ * Advance orders go within about a minute, as the owner's phone reminders need them. Shops whose
+ * owner has the dashboard also apply the item and rate changes made by the owner at /owner.
  */
 (function () {
   'use strict';
@@ -18,10 +19,10 @@
   var SETTING_KEYS = ['shopName', 'tagline', 'address', 'phone', 'gstin', 'footer', 'currency', 'locale', 'taxEnabled', 'taxRate', 'taxInclusive', 'taxLabel',
     'rounding', 'upiId', 'upiName', 'showUpiOnReceipt', 'paperWidth', 'billPrefix', 'tokenReset', 'orderTypes', 'defaultOrderType', 'itemCase'];
 
-  var S = { state: null, running: false };
+  var S = { state: null, running: false, tick: function () { return Promise.resolve(); } };
   var ready = null;
 
-  function blank() { return { dirty: {}, ownerRev: -1, initDone: false, liveHash: '', liveDate: '', catalogHash: '', lastSentAt: 0, lastTryAt: 0, lastError: '' }; }
+  function blank() { return { dirty: {}, ownerRev: -1, initDone: false, liveHash: '', liveDate: '', catalogHash: '', lastSentAt: 0, lastTryAt: 0, lastError: '', doneAt: 0, touched: 0 }; }
   function load() {
     if (!ready) ready = DB.getKV(KEY, null).then(function (s) { S.state = Object.assign(blank(), s || {}); return S.state; });
     return ready;
@@ -60,28 +61,44 @@
     if (!v) return;
     if (store === 'orders') mark(v.day || App.dateKey(v.createdAt));
     else if (store === 'expenses') mark(v.date);
-    if (store === 'orders' || store === 'expenses' || store === 'products') soon();
   }
 
-  /*
-   * A new bill, expense or item change is sent within about 3 minutes (at most one send in
-   * 3 minutes); with the owner dashboard within about a minute, so the dashboard is nearly live.
-   */
-  var LIVE_GAP = 60e3, COPY_GAP = 180e3, soonTimer = null;
-  function soon() {
-    if (soonTimer || !on()) return;
-    var gap = dashboard() ? LIVE_GAP : COPY_GAP;
-    var last = (S.state && S.state.lastTryAt) || 0;
-    var wait = Math.max(5000, Math.min(gap, last + gap - Date.now()));
-    soonTimer = setTimeout(function () {
-      soonTimer = null;
-      if (!navigator.onLine || !on()) return;
-      if (S.running) { soon(); return; }
-      S.run(false); // if it fails, the normal timer and "back online" send it later
-    }, wait);
+  // the day's sends [hour, minute], this device's clock. A time missed (computer off or no
+  // internet) is made up as soon as the app is open and online again.
+  var TIMES = [[15, 30], [22, 0]];
+  var RETRY_GAP = 600e3, TOUCH_GAP = 60e3, touchTimer = null;
+
+  /** The last of the fixed times that has passed. */
+  function lastTime(now) {
+    var best = 0;
+    [0, -1].forEach(function (back) {
+      TIMES.forEach(function (t) {
+        var d = new Date(now); d.setDate(d.getDate() + back); d.setHours(t[0], t[1], 0, 0);
+        if (d.getTime() <= now) best = Math.max(best, d.getTime());
+      });
+    });
+    return best;
+  }
+  /** What a shop should send now: 'all', 'advance' (an advance order changed) or ''. */
+  function wanted(st, now) {
+    if (st.lastError && st.lastTryAt <= now && now - st.lastTryAt < RETRY_GAP) return '';
+    // (a time in the future: the clock was moved back)
+    if (!(st.doneAt >= lastTime(now)) || st.doneAt > now) return 'all';
+    return st.touched ? 'advance' : '';
   }
 
-  S.touch = soon; // something else to send changed (advance orders)
+  /** An advance order changed, or the owner dashboard was just turned on: sent within about a minute. */
+  S.touch = function () {
+    return load().then(function (st) { st.touched = Date.now(); return save(); }).then(function () {
+      if (touchTimer || !on()) return;
+      touchTimer = setTimeout(function () { touchTimer = null; if (navigator.onLine) S.tick(); },
+        Math.max(5000, Math.min(TOUCH_GAP, S.state.lastTryAt + TOUCH_GAP - Date.now())));
+    });
+  };
+  /** The same for another shop's data (combined billing); goes out with the next minute's timer. */
+  S.touchOther = function (db) {
+    return db.getKV(KEY, null).then(function (s) { return db.setKV(KEY, Object.assign(blank(), s || {}, { touched: Date.now(), lastError: '' })); });
+  };
 
   // every change to a bill or expense marks its day, so that day is sent again
   var put = DB.put, putMany = DB.putMany, del = DB.delete, clear = DB.clear;
@@ -220,15 +237,19 @@
   }
 
   // ---------------------------------------------------------------- send
-  /** Sends what changed. force: also ask for owner changes when nothing changed here. */
-  S.run = function (force) {
+  /**
+   * Sends what changed. force: also ask for owner changes when nothing changed here.
+   * advanceOnly: for an advance order; the item list waits for the next fixed time.
+   */
+  S.run = function (force, advanceOnly) {
     // a new device sends nothing until it is set up (or restored), so its empty item list
     // never replaces the shop's items in the cloud copy
     if (S.stopped || !on() || S.running || (App.isSetUp && !App.isSetUp())) return Promise.resolve({ skipped: true });
     S.running = true;
-    var st, today = App.dateKey(), sentDirty = {}, months, liveHash, catHash, catalog, live;
+    var st, today = App.dateKey(), sentDirty = {}, months, liveHash, catHash, catalog, live, touched;
     return load().then(function (s) {
       st = s;
+      touched = st.touched;
       st.lastTryAt = Date.now();
       Object.keys(st.dirty).forEach(function (d) { sentDirty[d] = 1; });
       // the day the last "today" file was for is now an old day: it goes into its month
@@ -248,7 +269,7 @@
       var dash = dashboard();
       var needLive = liveHash !== st.liveHash || st.liveDate !== today;
       // owner dashboard just turned on: the items go again, marked with the owner's changes so far
-      var needCat = App.products.length > 0 && (catHash !== st.catalogHash || (dash && st.ownerRev < 0));
+      var needCat = App.products.length > 0 && ((!advanceOnly && catHash !== st.catalogHash) || (dash && st.ownerRev < 0));
       var pull = dash && st.ownerRev >= 0 && (Licence.state.ownerRev || 0) > st.ownerRev;
       if (!needLive && !needCat && !months.length && !pull && !force) return { nothing: true };
       var first = { code: Licence.state.code, deviceId: Licence.state.deviceId };
@@ -280,6 +301,11 @@
         st.lastError = '';
         return { sent: true };
       });
+    }).then(function (r) {
+      st.lastError = '';
+      if (!advanceOnly) st.doneAt = Date.now();
+      if (st.touched === touched) st.touched = 0; // not when another one changed meanwhile
+      return r;
     }).catch(function (e) {
       st = st || S.state || blank();
       st.lastError = (e && e.name === 'AbortError') ? 'No reply from the server' : String((e && e.message) || e);
@@ -293,6 +319,15 @@
       });
     });
   };
+
+  /** Asks for item changes made by the owner, without sending anything. */
+  function askOwner() {
+    if (S.stopped || S.running || !(S.state.ownerRev >= 0)) return Promise.resolve();
+    S.running = true;
+    return post({ code: Licence.state.code, deviceId: Licence.state.deviceId, ownerRev: S.state.ownerRev }).then(afterReply).then(function () {
+      return Promise.all([save(), DB.setKV('licence', Licence.state)]);
+    }).catch(function () { /* asked again next time */ }).then(function () { S.running = false; });
+  }
 
   // ---------------------------------------------------------------- the other shop (combined billing)
   /** Marks a day of another shop's data as changed, so it is sent again. */
@@ -312,13 +347,16 @@
    * billing, where that shop's own tab may not be opened for days. The owner's item changes
    * are left to that shop's own tab.
    */
-  S.runOther = function (db, lic) {
+  S.runOther = function (db, lic, advanceOnly) {
     var li = lic && Licence.info(lic).mode;
     if (S.stopped || !db || !lic || !(lic.sync || lic.backup) || !lic.code || li === 'locked' || li === 'none' || otherRunning || !navigator.onLine) return Promise.resolve({ skipped: true });
     otherRunning = true;
-    var st, today = App.dateKey(), sentDirty = {}, months, live, liveHash, catalog, catHash;
+    var st, today = App.dateKey(), sentDirty = {}, months, live, liveHash, catalog, catHash, before = {}, touched;
     return db.getKV(KEY, null).then(function (s) {
       st = Object.assign(blank(), s || {});
+      before = Object.assign({}, st.dirty);
+      touched = st.touched;
+      st.lastTryAt = Date.now();
       Object.keys(st.dirty).forEach(function (d) { sentDirty[d] = 1; });
       if (st.liveDate && st.liveDate !== today) sentDirty[st.liveDate] = 1;
       var m = {};
@@ -336,7 +374,7 @@
       catHash = hash(JSON.stringify(catalog));
       var needLive = liveHash !== st.liveHash || st.liveDate !== today;
       // items only when that shop has some (a shop tab never opened on this device has none)
-      var needCat = catalog.products.length > 0 && catHash !== st.catalogHash;
+      var needCat = catalog.products.length > 0 && catHash !== st.catalogHash && (!advanceOnly || (lic.sync && st.ownerRev < 0));
       if (!needLive && !needCat && !months.length) return { nothing: true };
       var base = { code: lic.code, deviceId: lic.deviceId };
       if (lic.sync && st.ownerRev >= 0) base.ownerRev = st.ownerRev;
@@ -365,12 +403,22 @@
         st.lastError = '';
         return { sent: true };
       });
+    }).then(function (r) {
+      st.lastError = '';
+      if (!advanceOnly) st.doneAt = Date.now();
+      st.touched = 0;
+      return r;
     }).catch(function (e) {
       if (st) st.lastError = (e && e.name === 'AbortError') ? 'No reply from the server' : String((e && e.message) || e);
       return { error: st ? st.lastError : String(e) };
     }).then(function (r) {
-      otherRunning = false;
-      return (st ? db.setKV(KEY, st) : Promise.resolve()).then(function () { return r; });
+      if (!st) { otherRunning = false; return r; }
+      // days and advance orders changed while it was sending stay marked for the next time
+      return db.getKV(KEY, null).then(function (cur) {
+        Object.keys((cur && cur.dirty) || {}).forEach(function (d) { if (!before[d]) st.dirty[d] = 1; });
+        if (cur && cur.touched && cur.touched !== touched) st.touched = cur.touched;
+        return db.setKV(KEY, st);
+      }).then(function () { otherRunning = false; return r; }, function (e) { otherRunning = false; throw e; });
     });
   };
 
@@ -647,7 +695,8 @@
       '</table>' +
       '<div class="btn-row"><button class="btn" data-sync-now>' + Icons.svg('upload') + 'Send now</button>' +
         '<button class="btn" data-sync-restore>' + Icons.svg('download') + 'Restore from cloud</button></div>' +
-      '<p class="muted small">' + (dash ? 'Bills, expenses, items and settings of this shop are copied to the cloud within about a minute of each change when online.' : 'Bills, expenses, items and settings of this shop are copied to the cloud within a few minutes of each change when online.') + '</p>' +
+      '<p class="muted small">Bills, expenses, items and settings of this shop are copied to the cloud at 3:30 pm and 10:00 pm, while this app is open and online. If it is closed at that time, they are copied when it is opened next. To copy them at once, press Send now.</p>' +
+      '<p class="muted small">Advance orders are copied within about a minute.</p>' +
       '<p class="muted small">If this device breaks or is replaced, enter the same licence code on the new device and restore everything from the cloud. The PIN is not copied.</p>' +
       (dash ? '<p class="muted small">Item and rate changes made by the owner arrive here about every ' + every + ' minutes.</p>' : '');
     var b = box.querySelector('[data-sync-now]');
@@ -663,23 +712,35 @@
   // ---------------------------------------------------------------- timer
   S.start = function () {
     load().then(function () {
-      // with the owner dashboard: every 15 to 120 minutes (set by the vendor) also to get the owner's changes;
-      // otherwise every 10 minutes (sends only what changed, so usually nothing)
-      function due() {
-        if (!on() || !navigator.onLine) return;
-        var every = (dashboard() ? (Licence.state.syncMinutes || 60) : 10) * 60e3;
-        if (Date.now() - (S.state.lastTryAt || 0) >= every || S.state.lastTryAt > Date.now()) S.run(false);
+      var askedAt = 0;
+      function mine() {
+        if (!on()) return Promise.resolve();
+        var w = wanted(S.state, Date.now());
+        if (w) return S.run(false, w === 'advance');
+        // owner's item changes: every 15 to 120 minutes (set by the vendor); only a question, nothing is saved
+        if (!dashboard() || Date.now() - askedAt < (Licence.state.syncMinutes || 60) * 60e3) return Promise.resolve();
+        askedAt = Date.now();
+        return askOwner();
       }
-      // combined billing: the other shop's bills go out on the same timer
-      function dueOther() {
+      // combined billing: the other shop's bills go out at the same times
+      function other() {
         var c = window.Combo && Combo.partner;
-        if (!c || !navigator.onLine) return;
-        var every = (c.lic.sync ? Math.min(c.lic.syncMinutes || 60, 15) : 5) * 60e3;
-        if (Date.now() - (c.lastSyncTry || 0) >= every) { c.lastSyncTry = Date.now(); S.runOther(c.db, c.lic); }
+        if (!c) return Promise.resolve();
+        return c.db.getKV(KEY, null).then(function (s) {
+          var w = wanted(Object.assign(blank(), s || {}), Date.now());
+          return w ? S.runOther(c.db, c.lic, w === 'advance') : null;
+        });
       }
-      setTimeout(function () { due(); dueOther(); }, 20000);
-      setInterval(function () { due(); dueOther(); }, 60000);
-      window.addEventListener('online', function () { if (S.state.lastError) setTimeout(function () { S.run(false); }, 5000); });
+      var ticking = null;
+      // one after the other, so the two shops never save at the server at the same moment
+      S.tick = function () {
+        if (!navigator.onLine) return Promise.resolve();
+        if (!ticking) ticking = mine().then(other).catch(function (e) { console.error(e); }).then(function () { ticking = null; });
+        return ticking;
+      };
+      setTimeout(S.tick, 20000);
+      setInterval(S.tick, 60000);
+      window.addEventListener('online', function () { if (S.state.lastError) setTimeout(function () { S.state.lastTryAt = 0; S.tick(); }, 5000); });
     });
   };
 

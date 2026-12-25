@@ -161,7 +161,7 @@
       advanceCard(list) +
       (list.length ? '<div class="ov-grid">' + list.map(shopCard).join('') + '</div>' :
         '<div class="empty"><h2>No shops yet</h2><p class="muted">Ask your software provider to add your shops to your login.</p></div>') +
-      '<p class="muted small ov-note">Shops billing on the website, a tablet or a phone send each bill within about a minute; the Windows app sends about every ' + ((o.overview && o.overview.syncMinutes) || 60) + ' minutes. Only while the billing app is open and online. This page updates itself every 30 seconds. Figures are from the time shown on each shop.</p>';
+      '<p class="muted small ov-note">Each shop sends its bills at 3:30 pm and 10:00 pm, and advance orders within about a minute, while its billing app is open and online. This page updates itself every 30 seconds. Figures are from the time shown on each shop.</p>';
     $('#ov-refresh', el).addEventListener('click', function (e) {
       e.currentTarget.disabled = true;
       loadOverview().then(function () { DB.forget(); o.month = {}; App.refresh(); });

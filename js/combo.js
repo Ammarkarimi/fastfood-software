@@ -99,11 +99,10 @@
       if (!db) { C.partner = null; C.missing = true; return; }
       return Promise.all([db.getKV('licence', null), db.getAll('products')]).then(function (x) {
         var lic = x[0] || {};
-        var old = C.partner && C.partner.id === hit.id ? C.partner : null;
         C.partner = {
           id: hit.id, db: db, lic: lic, raw: x[1] || [], products: markProducts(x[1]),
           name: lic.shopName || (together() || {}).shopName || hit.name || 'Other shop',
-          locked: lockedLic(lic), lastSyncTry: old ? old.lastSyncTry : 0
+          locked: lockedLic(lic)
         };
         // the other shop's licence is checked from here too, as its own tab may stay closed
         // (also once each time the app opens, so a change such as the cloud copy switch arrives at once)
@@ -213,8 +212,7 @@
         });
       });
     }, Promise.resolve()).then(function () {
-      // website: the other shop's bills go to the owner dashboard within a minute too
-      if (theirs.length) { p.products = markProducts(p.raw); if (!window.desktopApp) p.lastSyncTry = 0; }
+      if (theirs.length) p.products = markProducts(p.raw);
       return parts[0];
     });
   };
@@ -242,9 +240,7 @@
           });
         });
       });
-    }, Promise.resolve()).then(function () {
-      if (C.partner && !window.desktopApp) C.partner.lastSyncTry = 0;
-    });
+    }, Promise.resolve());
   };
 
   /** The other shop of a combined pair on this device ({ id, name, db }), or null. */

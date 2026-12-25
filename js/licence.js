@@ -345,8 +345,7 @@
     if (other) L.checkOther(p.lic).then(function (nl) {
       if (!nl || !nl.sync || Combo.partner !== p) return;
       p.lic = nl;
-      p.lastSyncTry = 0; // sent with the next minute's timer
-      return p.db.setKV('licence', nl);
+      return p.db.setKV('licence', nl).then(function () { if (window.Sync) return Sync.touchOther(p.db); });
     }).catch(function () { /* asked again later */ });
   }
 

@@ -38,7 +38,7 @@
     queue = job.catch(function () { /* the caller gets the error */ });
     return job.then(function (out) {
       if (db === DB) { if (window.Sync && Sync.touch) Sync.touch(); }
-      else if (window.Combo && Combo.partner && Combo.partner.db === db) Combo.partner.lastSyncTry = 0;
+      else if (window.Combo && Combo.partner && Combo.partner.db === db) Sync.touchOther(db);
       return out;
     });
   }
