@@ -5,13 +5,13 @@
  * background as a whole and used from the next start; the page switches to it when it is safe
  * (see App.watchUpdates in app.js).
  */
-var CACHE = 'ffpos-v59';
+var CACHE = 'ffpos-v60';
 // './' is the landing page on the website (the app itself when run from the source folder); './app' is the app
 var FILES = [
   './', './app', './css/home.css', './js/home.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './css/style.css',
   './js/vendor/qrcode.js', './js/icons.js', './js/pricing.js', './js/backup-check.js', './js/boot.js', './js/db.js', './js/sample-data.js', './js/photo-library.js', './js/lang-text.js', './js/i18n.js', './js/app.js', './js/licence.js',
   './js/receipt.js', './js/billing.js', './js/products.js', './js/orders.js', './js/expenses.js',
-  './js/reports.js', './js/settings.js', './js/sync.js', './js/copy.js', './js/copy-worker.js', './js/combo.js', './js/advance.js'
+  './js/reports.js', './js/settings.js', './js/sync.js', './js/copy.js', './js/copy-worker.js', './js/beat-worker.js', './js/combo.js', './js/advance.js'
 ];
 
 // built-in item photos are saved too, so the billing screen shows them offline

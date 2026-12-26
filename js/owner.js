@@ -5,13 +5,14 @@
  * Bills and expenses are view only; items and rates can be changed and reach the shop when it is online.
  *
  * Every read is counted by the server's storage. What was read is kept on this device and read again
- * only after the next of the CHECKS times, or when the owner presses Refresh.
+ * only after the next of the CHECKS times, or when the owner presses Refresh. Refresh also asks the
+ * shops' computers for their newest bills (sync.js, "the owner's Refresh") and waits for them.
  */
 (function () {
   'use strict';
   var esc = App.esc, $ = App.$;
   var KEY = 'ffp-owner-token', SHOP_KEY = 'ffp-owner-shop', FRESH_KEY = 'ffp-owner-fresh';
-  var o = { token: '', overview: null, shop: '', month: {}, freshAt: 0 };
+  var o = { token: '', overview: null, shop: '', month: {}, freshAt: 0, missed: [] };
   try { o.token = localStorage.getItem(KEY) || ''; o.shop = localStorage.getItem(SHOP_KEY) || ''; o.freshAt = Number(localStorage.getItem(FRESH_KEY)) || 0; } catch (e) { /* private mode */ }
 
   App.ownerMode = true;
@@ -227,6 +228,11 @@
     return d && d < App.dateKey() ? new Date(d + 'T12:00:00').getTime() : 0;
   }
 
+  /** The shops that did not answer the last Refresh. */
+  function missedText() {
+    return 'No reply from the billing computer of ' + o.missed.join(', ') + '. The newest bills may be missing here. Open Yumtrix there with the internet on, then press Refresh again.';
+  }
+
   function overviewPage(el) {
     var list = shops();
     var all = list.reduce(function (a, s) {
@@ -238,7 +244,8 @@
     drawNote();
     el.innerHTML =
       '<div class="page-head"><div><h1>All shops</h1><p class="muted small">' + esc(App.fmtDate(old || Date.now())) + (o.overview && o.overview.owner ? ', ' + esc(o.overview.owner.name) : '') + '</p></div></div>' +
-      (old ? '<p class="notice">These are the sales of ' + esc(App.fmtDate(old)) + '. The sales of today come after 3:30 pm.</p>' : '') +
+      (old ? '<p class="notice">These are the sales of ' + esc(App.fmtDate(old)) + '. The sales of today come after 3:30 pm, or when you press Refresh.</p>' : '') +
+      (o.missed.length ? '<p class="notice">' + esc(missedText()) + '</p>' : '') +
       (list.length > 1 ?
         '<div class="kpis ov-total">' +
           '<div class="kpi"><span>' + (old ? 'Sales, all shops' : 'Sales today, all shops') + '</span><b>' + esc(money(all.sales)) + '</b></div>' +
@@ -250,7 +257,7 @@
       advanceCard(list) +
       (list.length ? '<div class="ov-grid">' + list.map(shopCard).join('') + '</div>' :
         '<div class="empty"><h2>No shops yet</h2><p class="muted">Ask your software provider to add your shops to your login.</p></div>') +
-      '<p class="muted small ov-note">Each shop sends its bills at 3:30 pm and 11:00 pm, and advance orders within about a minute, while its billing app is open and online. This page checks for new bills at 3:35 pm and 11:05 pm. At any other time, press Refresh. Figures are from the time shown on each shop.</p>';
+      '<p class="muted small ov-note">Each shop sends its bills at 3:30 pm and 11:00 pm, and advance orders within about a minute, while its billing app is open and online. This page checks for new bills at 3:35 pm and 11:05 pm. To get the newest bills at any other time, press Refresh: the shop sends them within about half a minute. Figures are from the time shown on each shop.</p>';
     el.addEventListener('click', function (e) {
       if (e.target.closest('[data-all-adv]')) return App.go('advance');
       var b = e.target.closest('[data-open]');
@@ -435,15 +442,52 @@
     try { localStorage.setItem(FRESH_KEY, String(at)); } catch (e) { /* ignore */ }
     DB.forget();
   }
+  var ASK_GAP = 2500, ASK_WAIT = 45e3;
+  function pause(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  /** Reads the first page again and draws the open page. quiet: not over something the owner is doing. */
+  function reload(quiet) {
+    var at = Date.now();
+    return loadOverview(true).then(function () {
+      renew(at);
+      if (App.current !== 'products') return true;
+      return quiet || App.topModal() ? false : selectShop(o.shop).then(function () { return true; });
+    }).then(function (draw) {
+      if (!draw) return;
+      (function wait(n) {
+        if (App.topModal() || (quiet && typing())) { if (n && quiet) setTimeout(function () { wait(n - 1); }, 1000); return; }
+        redraw(App.current);
+      })(60);
+    });
+  }
+  /** Waits for the bills of the shops that were asked; shows each shop's as they come. Resolves the codes that did not answer. */
+  function waitForShops(ask) {
+    var end = Date.now() + ASK_WAIT, left = ask.shops;
+    function next() {
+      if (!left.length || Date.now() > end || !o.token) return left;
+      return pause(ASK_GAP).then(function () { return api('asked', { at: ask.at, shops: left }); }).then(function (r) {
+        var now = left.filter(function (c) { return r.answered.indexOf(c) < 0; });
+        if (now.length === left.length) return;
+        return reload(true).then(function () { left = now; });
+      }).catch(function () { /* asked again */ }).then(next);
+    }
+    return Promise.resolve(next());
+  }
   $('#o-refresh').addEventListener('click', function (e) {
-    var btn = e.currentTarget, at = Date.now();
+    var btn = e.currentTarget, label = btn.querySelector('span');
     if (loading || !o.token || !routerOn) return;
     loading = btn.disabled = true;
-    loadOverview(true).then(function () {
-      renew(at);
-      return App.current === 'products' && !App.topModal() ? selectShop(o.shop) : null;
-    }).then(function () { if (!App.topModal()) redraw(App.current); }).catch(function (e2) { if (o.token) App.toast(e2.message, 'warn'); })
-      .then(function () { loading = btn.disabled = false; });
+    label.textContent = 'Getting bills...';
+    o.missed = [];
+    api('ask').then(function (ask) {
+      // what is in the cloud already is shown while the shops send
+      return reload().then(function () { return waitForShops(ask); }).then(function (left) {
+        if (!o.token) return;
+        o.missed = shops().filter(function (s) { return left.indexOf(s.code) >= 0; }).map(function (s) { return s.shopName; });
+        if (!o.missed.length) return App.toast(ask.shops.length ? 'The newest bills are here.' : 'Updated.', 'ok');
+        if (App.current === 'overview' && !App.topModal()) redraw('overview'); else App.toast(missedText(), 'warn');
+      });
+    }).catch(function (e2) { if (o.token) App.toast(e2.message, 'warn'); })
+      .then(function () { loading = btn.disabled = false; label.textContent = 'Refresh'; });
   });
   function check() {
     var now = Date.now(), page = App.current;

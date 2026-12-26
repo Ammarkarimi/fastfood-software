@@ -219,3 +219,36 @@ test('bad pushes are refused', () => {
   const ok = sc.readPush({ catalog: { products: [{ id: 'p', name: 'X' }], settings: { shopName: 'S', pinHash: 'h', printerName: 'P' } } });
   assert.deepEqual(ok.catalog.settings, { shopName: 'S' });
 });
+
+test("the owner's Refresh: the shop's computer is asked, and the answer is recognised", async () => {
+  const code = (await admin('create', { shopName: 'Ask Shop', paidUntil: '2099-12-31' })).body.created;
+  const none = (await admin('create', { shopName: 'Never Used', paidUntil: '2099-12-31' })).body.created;
+  await admin('owner-save', { name: 'Asker', phone: '9700000001', password: 'khaman123', shops: [code, none], dashboard: true });
+  const pc = 'devpc' + 'a'.repeat(15), laptop = 'devlap' + 'b'.repeat(15);
+  for (const deviceId of [pc, laptop]) assert.equal((await post('/api/licence', { code, deviceId, platform: 'browser' })).status, 200);
+  const live = (deviceId, orders, x) => post('/api/sync', { code, deviceId, live: Object.assign({ date: today(), orders, expenses: [] }, x) });
+  const look = async () => (await post('/api/sync', { code, deviceId: pc, look: true })).body.ask;
+  await live(pc, [order('a1', 100)], { made: Date.now(), asked: 0 });
+  await live(laptop, [order('a1', 100)], { made: 0, asked: 0 });
+  assert.equal(await look(), 0, 'nothing asked yet');
+
+  const token = (await post('/api/owner', { action: 'login', phone: '9700000001', password: 'khaman123' })).body.token;
+  const own = (b) => post('/api/owner', b, { Authorization: 'Bearer ' + token });
+  assert.equal((await post('/api/owner', { action: 'ask' })).status, 401);
+  const ask = (await own({ action: 'ask' })).body;
+  assert.deepEqual(ask.shops, [code], 'a shop that never sent anything is not waited for');
+  assert.equal(await look(), ask.at);
+  const done = async () => (await own({ action: 'asked', at: ask.at, shops: ask.shops })).body.answered;
+  assert.deepEqual(await done(), []);
+  await live(laptop, [order('a1', 100)], { made: 0, asked: ask.at });
+  assert.deepEqual(await done(), [], 'a laptop that only looks does not count for the billing computer');
+  await live(pc, [order('a1', 100), order('a2', 50)], { made: Date.now(), asked: ask.at });
+  assert.deepEqual(await done(), [code]);
+  assert.equal((await own({ action: 'overview' })).body.shops.find((s) => s.code === code).today.sales, 150);
+
+  // a future time from a wrong clock is not kept; other values are ignored
+  const now = Date.now(), p = sc.readPush({ live: { date: today(), asked: now + 864e5, made: 'x', orders: [], expenses: [] } }, now).live;
+  assert.equal(p.asked, now);
+  assert.equal(p.made, undefined);
+  assert.equal((await post('/api/sync', { code, deviceId: 'unknown' + 'c'.repeat(12), look: true })).status, 403);
+});

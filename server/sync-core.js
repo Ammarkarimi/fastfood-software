@@ -7,6 +7,7 @@
  *   sync/<CODE>/m/<YYYY-MM>/<device>.json  one month of one device (days before "today" when sent)
  *   sync/<CODE>/catalog/<device>.json      items and bill settings of one device
  *   sync/<CODE>/owner.json                 item changes made by the owner, for the shop's devices to apply
+ *   sync/<CODE>/ask.json                   when the owner last pressed Refresh; the shop's devices then send at once
  * Each device writes only its own files, so two devices of a shop never overwrite each other.
  */
 'use strict';
@@ -66,6 +67,8 @@ function readPush(body, now) {
     // advance orders: the device's whole list goes with every live file
     const adv = cleanList(l.advance, MAX_ADVANCE, 'advance orders', okAdvance);
     if (adv.length) out.live.advance = adv;
+    // the owner's Refresh this file answers, and when a bill was last made on this device
+    for (const k of ['asked', 'made']) if (l[k] > 0 && Number.isFinite(l[k])) out.live[k] = Math.min(l[k], now);
   }
   if (body.months != null) {
     if (!Array.isArray(body.months) || body.months.length > 3) throw new SyncError(400, 'Send at most 3 months at a time.');
@@ -256,6 +259,15 @@ function openAdvance(lives, now) {
   return mergeAdvance(lives).filter((e) => e.status === 'open' && e.dueAt > now - 7 * 864e5);
 }
 
+/**
+ * Has the shop answered the owner's Refresh of the time at? Every device that made a bill in the
+ * last day must have; a device that only looks (a restored laptop) does not count for them.
+ */
+function answered(lives, at, now) {
+  const all = lives.filter(Boolean), yes = (l) => (l.asked || 0) >= at;
+  return all.some(yes) && all.filter((l) => now - (l.made || 0) < 864e5).every(yes);
+}
+
 /** Today's figures of a shop from its devices' live files. */
 function todaySummary(lives, today) {
   const parts = lives.filter((l) => l && l.date === today);
@@ -327,5 +339,5 @@ function readSession(data, token, now) {
 module.exports = {
   SyncError, authShop, readPush, cleanSettings, cleanBackupSettings, BACKUP_SKIP, noteDevice, shopDevices, catalogDevice,
   cleanChange, addChanges, changesSince, ownerCatalog, applyChange,
-  mergeParts, mergeAdvance, openAdvance, todaySummary, monthsBetween, signSession, readSession, MONTH_RE
+  mergeParts, mergeAdvance, openAdvance, answered, todaySummary, monthsBetween, signSession, readSession, MONTH_RE
 };

@@ -980,6 +980,7 @@
         order.editLog = (ed.log || []).concat(ed.before ? [Object.assign({ at: now }, ed.before)] : []).slice(-20);
         if (order.status === 'paid' && ed.status === 'paid' && ed.paidAt) order.paidAt = ed.paidAt;
       }
+      Sync.made();
       var save = function () {
         return others
           ? Combo.saveBill(order, ed && ed.keep)

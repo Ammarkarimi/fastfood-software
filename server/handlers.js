@@ -451,6 +451,8 @@ async function remind(req, res) {
 }
 
 // ---------------------------------------------------------------- owner dashboard: shop side
+const ASK_MS = 10 * 60e3; // an older Refresh of the owner is not answered any more
+const askFile = (shop) => 'sync/' + shop.code + '/ask.json';
 const SYNC_MAX_BODY = 4 * 1024 * 1024; // as sent (usually gzip); Vercel accepts up to 4.5 MB
 
 /** Shop data at the server. A shop's device sends changed data and gets the owner's item changes. */
@@ -472,6 +474,12 @@ async function sync(req, res) {
     // restore works for every shop that has a copy (one may be there from earlier)
     if (body.restore) return restore(req, res, auth, body);
     if (!auth.backup) return send(res, 200, { ok: true, sync: false, backup: false }, CORS);
+    // asked every few seconds by the shop's billing computer: did the owner press Refresh?
+    if (body.look) {
+      const ask = auth.on ? await getFiles().read(askFile(auth.shop)) : null;
+      const at = (ask && Number(ask.data.at)) || 0;
+      return send(res, 200, { ok: true, ask: now - at < ASK_MS ? at : 0 }, CORS);
+    }
     // cloud copy; owner item changes only with the owner dashboard (auth.on)
     const code = auth.shop.code, dev = auth.deviceId;
     const parts = sc.readPush(body, now);
@@ -645,6 +653,23 @@ async function owner(req, res) {
         let pushKey = '';
         try { pushKey = ((await readPush()) || (await changePush(() => {}))).keys.pub; } catch (e) { console.error(e); }
         return send(res, 200, { ok: true, owner: { name: o.name, phone: o.phone }, today, vendor, syncMinutes: core.syncMinutes(data), shops: list, pushKey });
+      }
+      // Refresh: the shops' computers see it within seconds and send their bills (sync, look) ...
+      case 'ask': {
+        const list = shops.filter((s) => core.statusOf(s, today) === 'active' && sc.shopDevices(s).length);
+        await Promise.all(list.map((s) => getFiles().write(askFile(s), { at: now })));
+        return send(res, 200, { ok: true, at: now, shops: list.map((s) => s.code) });
+      }
+      // ... and the page asks which of them have answered
+      case 'asked': {
+        const at = Number(body.at);
+        if (!(at > 0)) throw new sc.SyncError(400, 'Bad request');
+        const want = shops.filter((s) => Array.isArray(body.shops) && body.shops.includes(s.code));
+        const got = await Promise.all(want.map(async (s) => {
+          const lives = await Promise.all(sc.shopDevices(s).map((d) => getFiles().read('sync/' + s.code + '/live/' + d + '.json').then((r) => r && r.data)));
+          return sc.answered(lives, at, now) ? s.code : null;
+        }));
+        return send(res, 200, { ok: true, answered: got.filter(Boolean) });
       }
       // phone notifications: this phone on (also sent again when the page opens), off, and a test message
       case 'push-on': {

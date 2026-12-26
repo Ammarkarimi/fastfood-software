@@ -115,6 +115,52 @@
     return st;
   }
 
+  // ---------------------------------------------------------------- the owner's Refresh
+  // The computer that makes the bills asks every LOOK_MS whether the owner pressed Refresh on the
+  // owner dashboard. If so, the bills of every shop on this computer are sent at once.
+  var MADE = 'ffp-made', LOOK_MS = 15e3, LOOK_DAYS = 7, asked = 0, looking = false;
+  /** A bill was made on this device: it is a billing computer, not one that only looks at the bills. */
+  S.made = function () { try { localStorage.setItem(MADE, String(Date.now())); } catch (e) { /* ignore */ } };
+  function madeAt() { try { return Number(localStorage.getItem(MADE)) || 0; } catch (e) { return 0; } }
+  /** Today's file as it is sent: with the Refresh it answers. */
+  function liveFile(live, at) { return Object.assign({ asked: Math.max(at || 0, asked), made: madeAt() }, live); }
+
+  function answer(at) {
+    var step = function (free, job) {
+      return until(free).then(function () {
+        if (!free()) throw new Error('busy');
+        return job();
+      }).then(function (r) { if (r && r.error) throw new Error(r.error); });
+    };
+    return step(function () { return !S.running; }, function () { return S.run(true, false, at); }).then(function () {
+      return DB.shops.list().filter(function (x) { return !x.current; }).reduce(function (chain, x) {
+        return chain.then(function () { return DB.shops.openOther(x.id); }).then(function (db) {
+          return db && db.getKV('licence', null).then(function (lic) {
+            return step(function () { return !otherRunning; }, function () { return S.runOther(db, lic, false, at); });
+          });
+        });
+      }, Promise.resolve());
+    }).then(function () { asked = at; });
+  }
+  function look() {
+    if (looking || S.stopped || !navigator.onLine || !on() || !dashboard() || Date.now() - madeAt() > LOOK_DAYS * 864e5) return;
+    looking = true;
+    post({ code: Licence.state.code, deviceId: Licence.state.deviceId, look: true }).then(function (r) {
+      return r.ask > asked ? answer(r.ask) : null;
+    }).catch(function () { /* asked again in a few seconds */ }).then(function () { looking = false; });
+  }
+  /** The browser slows down the timers of a page that is behind other windows, but not those of a worker. */
+  function startLooking() {
+    var plain = function () { setInterval(look, LOOK_MS); };
+    if (!/^https?:$/.test(location.protocol) || !window.Worker) return plain();
+    try {
+      var w = new Worker('js/beat-worker.js');
+      w.onmessage = look;
+      w.onerror = function () { w.terminate(); plain(); };
+      w.postMessage(LOOK_MS);
+    } catch (e) { plain(); }
+  }
+
   // every change to a bill or expense marks its day, so that day is sent again
   var put = DB.put, putMany = DB.putMany, del = DB.delete, clear = DB.clear;
   DB.put = function (store, value) { markValue(store, value); return put.apply(DB, arguments); };
@@ -255,8 +301,9 @@
   /**
    * Sends what changed. force: also ask for owner changes when nothing changed here.
    * advanceOnly: for an advance order; the item list waits for the next fixed time.
+   * at: answers the owner's Refresh of that time; today's bills go even when nothing changed.
    */
-  S.run = function (force, advanceOnly) {
+  S.run = function (force, advanceOnly, at) {
     // a new device sends nothing until it is set up (or restored), so its empty item list
     // never replaces the shop's items in the cloud copy
     if (S.stopped || !on() || S.running || (App.isSetUp && !App.isSetUp())) return Promise.resolve({ skipped: true });
@@ -282,14 +329,14 @@
       catalog = { products: App.products, settings: ownerSettings(App.settings), backup: backupSettings(App.settings) };
       catHash = hash(JSON.stringify(catalog));
       var dash = dashboard();
-      var needLive = liveHash !== st.liveHash || st.liveDate !== today;
+      var needLive = !!at || liveHash !== st.liveHash || st.liveDate !== today;
       // owner dashboard just turned on: the items go again, marked with the owner's changes so far
       var needCat = App.products.length > 0 && ((!advanceOnly && catHash !== st.catalogHash) || (dash && st.ownerRev < 0));
       var pull = dash && st.ownerRev >= 0 && (Licence.state.ownerRev || 0) > st.ownerRev;
       if (!needLive && !needCat && !months.length && !pull && !force) return { nothing: true };
       var first = { code: Licence.state.code, deviceId: Licence.state.deviceId };
       if (dash && st.ownerRev >= 0) first.ownerRev = st.ownerRev;
-      if (needLive) first.live = live;
+      if (needLive) first.live = liveFile(live, at);
       if (needCat) first.catalog = Object.assign({ ownerRev: Math.max(0, st.ownerRev) }, catalog);
       return post(first).then(function (res) {
         if (needLive) { st.liveHash = liveHash; st.liveDate = today; }
@@ -362,7 +409,7 @@
    * billing, where that shop's own tab may not be opened for days. The owner's item changes
    * are left to that shop's own tab.
    */
-  S.runOther = function (db, lic, advanceOnly) {
+  S.runOther = function (db, lic, advanceOnly, at) {
     var li = lic && Licence.info(lic).mode;
     if (S.stopped || !db || !lic || !(lic.sync || lic.backup) || !lic.code || li === 'locked' || li === 'none' || otherRunning || !navigator.onLine) return Promise.resolve({ skipped: true });
     otherRunning = true;
@@ -387,14 +434,14 @@
       liveHash = hash(JSON.stringify(live));
       catalog = { products: r[1] || [], settings: ownerSettings(all), backup: backupSettings(all) };
       catHash = hash(JSON.stringify(catalog));
-      var needLive = liveHash !== st.liveHash || st.liveDate !== today;
+      var needLive = !!at || liveHash !== st.liveHash || st.liveDate !== today;
       // items only when that shop has some (a shop tab never opened on this device has none)
       var needCat = catalog.products.length > 0 && catHash !== st.catalogHash && (!advanceOnly || (lic.sync && st.ownerRev < 0));
       if (!needLive && !needCat && !months.length) return { nothing: true };
       var base = { code: lic.code, deviceId: lic.deviceId };
       if (lic.sync && st.ownerRev >= 0) base.ownerRev = st.ownerRev;
       var first = Object.assign({}, base);
-      if (needLive) first.live = live;
+      if (needLive) first.live = liveFile(live, at);
       if (needCat) first.catalog = Object.assign({ ownerRev: Math.max(0, st.ownerRev) }, catalog);
       return (needLive || needCat ? post(first) : Promise.resolve()).then(function (res) {
         if (needLive) { st.liveHash = liveHash; st.liveDate = today; }
@@ -716,6 +763,7 @@
         '<button class="btn" data-sync-restore>' + Icons.svg('download') + 'Restore from cloud</button></div>' +
       '<p class="muted small">Bills, expenses, items and settings of this shop are copied to the cloud at 3:30 pm and 11:00 pm, while this app is open and online. If it is closed at that time, they are copied when it is opened next. To copy them at once, press Send now.</p>' +
       '<p class="muted small">Advance orders are copied within about a minute.</p>' +
+      (dash ? '<p class="muted small">When the owner presses Refresh on the owner dashboard, the bills of all shops on this computer are sent at once.</p>' : '') +
       '<p class="muted small">If this device breaks or is replaced, enter the same licence code on the new device and restore everything from the cloud. The PIN is not copied.</p>' +
       (dash ? '<p class="muted small">Item and rate changes made by the owner arrive here about every ' + every + ' minutes.</p>' : '');
     var b = box.querySelector('[data-sync-now]');
@@ -761,6 +809,7 @@
       };
       setTimeout(S.tick, 20000);
       setInterval(S.tick, 60000);
+      startLooking();
       window.addEventListener('online', function () { if (S.state.lastError) setTimeout(function () { S.state.lastTryAt = 0; S.tick(); }, 5000); });
     });
   };
