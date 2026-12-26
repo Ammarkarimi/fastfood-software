@@ -230,7 +230,7 @@
 
   /** The shops that did not answer the last Refresh. */
   function missedText() {
-    return 'No reply from the billing computer of ' + o.missed.join(', ') + '. The newest bills may be missing here. Open Yumtrix there with the internet on, then press Refresh again.';
+    return 'No reply from the billing device of ' + o.missed.join(', ') + '. The newest bills may be missing here. Open Yumtrix there with the internet on, then press Refresh again.';
   }
 
   function overviewPage(el) {

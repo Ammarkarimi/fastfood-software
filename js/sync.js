@@ -108,24 +108,49 @@
   };
   /**
    * The app was just opened, e.g. after a power cut: bills not sent yet go at once instead of at
-   * the next fixed time. Not within an hour of the last send, so opening it often costs nothing.
+   * the next fixed time. Not within 5 minutes of the last send.
    */
   function afterOpening(st) {
-    if (Object.keys(st.dirty).length && Date.now() - st.doneAt > 3600e3) st.doneAt = 0;
+    if (Object.keys(st.dirty).length && Date.now() - st.doneAt > 300e3) st.doneAt = 0;
     return st;
   }
 
   // ---------------------------------------------------------------- the owner's Refresh
-  // The computer that makes the bills asks every LOOK_MS whether the owner pressed Refresh on the
-  // owner dashboard. If so, the bills of every shop on this computer are sent at once.
-  var MADE = 'ffp-made', LOOK_MS = 15e3, LOOK_DAYS = 7, asked = 0, looking = false;
-  /** A bill was made on this device: it is a billing computer, not one that only looks at the bills. */
-  S.made = function () { try { localStorage.setItem(MADE, String(Date.now())); } catch (e) { /* ignore */ } };
-  function madeAt() { try { return Number(localStorage.getItem(MADE)) || 0; } catch (e) { return 0; } }
+  // The device that makes the bills asks every LOOK_MS whether the owner pressed Refresh on the
+  // owner dashboard. If so, the bills of every shop on this device are sent at once.
+  var MADE = 'ffp-made', MAIN = 'ffp-main', LOOK_MS = 15e3, LOOK_DAYS = 7, asked = 0, looking = false, told = 0;
+  function ls(key, value) {
+    try {
+      if (value === undefined) return JSON.parse(localStorage.getItem(key));
+      if (value) localStorage.setItem(key, JSON.stringify(value)); else localStorage.removeItem(key);
+    } catch (e) { return null; }
+  }
+  function madeAt() { return Number(ls(MADE)) || 0; }
+  /** The device chosen for billing, as last heard from the server: { me, at } or null. */
+  function mainNow() { var m = ls(MAIN); return m && m.at ? m : null; }
+  /** Is this the billing device? Chosen in Settings; while none is chosen, the one where bills are made. */
+  function isMain() { var m = mainNow(); return m ? !!m.me : Date.now() - madeAt() < LOOK_DAYS * 864e5; }
+  /** A bill was made on this device: it is a billing device, not one that only looks at the bills. */
+  S.made = function () {
+    ls(MADE, Date.now());
+    var m = mainNow();
+    if (!dashboard() || !m || m.me || told === m.at) return;
+    told = m.at;
+    App.toast('Billing is set to another device. If billing is back here, turn on "This is the billing device" in Settings, Licence.', 'warn');
+  };
   /** Today's file as it is sent: with the Refresh it answers. */
   function liveFile(live, at) { return Object.assign({ asked: Math.max(at || 0, asked), made: madeAt() }, live); }
 
-  function answer(at) {
+  /** Runs job(db, lic) for the other shops on this device, one after the other. */
+  function eachOther(job) {
+    return DB.shops.list().filter(function (x) { return !x.current; }).reduce(function (chain, x) {
+      return chain.then(function () { return DB.shops.openOther(x.id); }).then(function (db) {
+        return db && db.getKV('licence', null).then(function (lic) { return lic && lic.code ? job(db, lic, x.id) : null; });
+      });
+    }, Promise.resolve());
+  }
+  /** Sends today's bills of every shop on this device now, also when nothing changed. */
+  function sendAll(at) {
     var step = function (free, job) {
       return until(free).then(function () {
         if (!free()) throw new Error('busy');
@@ -133,22 +158,132 @@
       }).then(function (r) { if (r && r.error) throw new Error(r.error); });
     };
     return step(function () { return !S.running; }, function () { return S.run(true, false, at); }).then(function () {
-      return DB.shops.list().filter(function (x) { return !x.current; }).reduce(function (chain, x) {
-        return chain.then(function () { return DB.shops.openOther(x.id); }).then(function (db) {
-          return db && db.getKV('licence', null).then(function (lic) {
-            return step(function () { return !otherRunning; }, function () { return S.runOther(db, lic, false, at); });
-          });
-        });
-      }, Promise.resolve());
-    }).then(function () { asked = at; });
+      return eachOther(function (db, lic) {
+        return step(function () { return !otherRunning; }, function () { return S.runOther(db, lic, false, at); });
+      });
+    });
+  }
+  function askServer(lic, more) { return post(Object.assign({ code: lic.code, deviceId: lic.deviceId }, more)); }
+  /** Asks the server; draws the switch again when another device was chosen meanwhile. */
+  function lookNow() {
+    return askServer(Licence.state, { look: true }).then(function (r) {
+      var was = JSON.stringify(mainNow());
+      ls(MAIN, r.main || null);
+      var box = document.getElementById('s-sync');
+      if (box && was !== JSON.stringify(mainNow())) S.renderStatus(box);
+      return r;
+    });
   }
   function look() {
-    if (looking || S.stopped || !navigator.onLine || !on() || !dashboard() || Date.now() - madeAt() > LOOK_DAYS * 864e5) return;
+    if (looking || S.stopped || !navigator.onLine || !on() || !dashboard()) return;
+    if (!isMain() && Date.now() - madeAt() > LOOK_DAYS * 864e5) return;
     looking = true;
-    post({ code: Licence.state.code, deviceId: Licence.state.deviceId, look: true }).then(function (r) {
-      return r.ask > asked ? answer(r.ask) : null;
+    lookNow().then(function (r) {
+      return r.ask > asked ? sendAll(r.ask).then(function () { asked = r.ask; }) : null;
     }).catch(function () { /* asked again in a few seconds */ }).then(function () { looking = false; });
   }
+
+  // ---------------------------------------------------------------- "This is the billing device"
+  /** Tells the server for every shop on this device. */
+  function tellMain(yes) {
+    return askServer(Licence.state, { main: yes }).then(function (r) {
+      return eachOther(function (db, lic) { return lic.sync ? askServer(lic, { main: yes }) : null; }).then(function () { ls(MAIN, r.main || null); });
+    });
+  }
+  /**
+   * The bill number to go on with here: after the last one in the cloud copy and on this device.
+   * Combined bills are numbered in the main shop's tab, whatever shop they belong to.
+   */
+  function numbering() {
+    var combo = window.Combo && (Combo.active() ? Combo.partner.id : Combo.mainTab ? Combo.mainTab.id : null);
+    var home = { db: DB, set: App.settings }, lics = [Licence.state];
+    return (combo == null ? Promise.resolve() : eachOther(function (db, lic, id) {
+      if (id !== combo) return;
+      lics.push(lic);
+      if (Combo.mainTab) return db.getKV('settings', null).then(function (s) { home = { db: db, set: Object.assign({}, App.DEFAULT_SETTINGS, s || {}) }; });
+    })).then(function () {
+      var mo = App.dateKey().slice(0, 7), daily = home.set.tokenReset === 'daily';
+      var months = daily ? [mo] : [App.addDays(mo + '-01', -1).slice(0, 7), mo];
+      var jobs = [];
+      lics.forEach(function (lic) { if (lic.sync || lic.backup) months.forEach(function (m) { jobs.push(ask({ restore: 'month', month: m }, lic)); }); });
+      return Promise.all([home.db.getKV('counter', null)].concat(jobs)).then(function (r) {
+        var c = r[0] || {}, today = App.dateKey(), last = daily && c.day !== today ? 0 : c.n || 0, orders = [];
+        r.slice(1).forEach(function (x) { orders = orders.concat(x.orders || []); });
+        orders.forEach(function (o) { if (!daily || dayOf(o) === today) last = Math.max(last, Number(o.billNo) || 0); });
+        return { db: home.db, orders: orders, next: last + 1 };
+      });
+    });
+  }
+  function useNumber(n, next) {
+    return nextNumbers(n.orders, n.db).then(function () { return n.db.getKV('counter', null); }).then(function (c) {
+      return n.db.setKV('counter', Object.assign({ total: 0 }, c || {}, { day: App.dateKey(), n: next - 1 }));
+    });
+  }
+
+  /** Resolves true when it was turned on. */
+  function turnOn() {
+    return numbering().then(function (n) {
+      return new Promise(function (resolve) {
+        var done = false;
+        App.modal({
+          title: 'Bill from this device',
+          size: 'sm',
+          body: '<p>The owner dashboard now takes the new bills from this device.</p>' +
+            '<label class="field"><span>Next bill number</span><input class="input input-lg" id="mb-no" type="number" inputmode="numeric" min="' + n.next + '" step="1" value="' + n.next + '"></label>' +
+            '<p class="muted small">Look at the last printed bill. If its number is higher, enter the number after it here, so no number is used twice.</p>' +
+            '<p class="field-error" id="mb-err" hidden></p>',
+          footer: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="mb-ok">Start billing here</button>',
+          onOpen: function (el, h) {
+            var btn = el.querySelector('#mb-ok'), err = el.querySelector('#mb-err');
+            var fail = function (t) { err.textContent = t; err.hidden = false; btn.disabled = false; };
+            btn.addEventListener('click', function () {
+              var no = Number(el.querySelector('#mb-no').value);
+              if (!(no >= n.next && no < 1e7 && no % 1 === 0)) return fail('Enter ' + n.next + ' or a higher number.');
+              btn.disabled = true;
+              tellMain(true).then(function () {
+                ls(MADE, Date.now());
+                return useNumber(n, no);
+              }).then(function () {
+                done = true;
+                h.close();
+                App.toast('Billing is now on this device.', 'ok');
+                sendAll(asked || 1).catch(function () { /* goes with the next send */ });
+              }, function (e) { fail('Could not save: ' + ((e && e.message) || e)); });
+            });
+          },
+          onClose: function () { resolve(done); }
+        });
+      });
+    });
+  }
+  /** Bills not sent yet go first, so none stays behind on a phone that is put away. */
+  function turnOff() {
+    var was = madeAt();
+    ls(MADE, 0);
+    return sendAll(asked || 1).then(function () { return tellMain(false); }).then(function () {
+      App.toast('The bills of this device are in the cloud. Billing is off here.', 'ok');
+    }, function (e) { ls(MADE, was); throw e; });
+  }
+  function mainHtml() {
+    var yes = isMain(), m = mainNow();
+    return '<label class="check"><input type="checkbox" data-main' + (yes ? ' checked' : '') + '> <span><b>This is the billing device</b><br><span class="muted small">' +
+      (yes ? 'When the owner presses Refresh, the bills of all shops on this device are sent at once. If billing moves to another device, turn this off first: the bills made here are then sent.' :
+        'If the shop\'s computer is off, for example when there is no light, turn this on on the phone or laptop you bill from. When the computer is back, turn it off on the phone or laptop first, then turn it on on the computer.') + '</span>' +
+      (m && !m.me ? '<br><span class="small">' + App.esc('Billing is on another device since ' + App.fmtDateTime(m.at) + '.') + '</span>' : '') + '</span></label>';
+  }
+  function bindMain(box) {
+    var c = box.querySelector('[data-main]');
+    if (!c) return;
+    c.onchange = function () {
+      var yes = c.checked;
+      c.checked = !yes; // shown as changed only when it is done
+      if (!navigator.onLine) { App.toast('No internet connection.', 'warn'); return; }
+      c.disabled = true;
+      (yes ? turnOn() : turnOff()).catch(function (e) { App.toast('Could not reach the cloud copy: ' + ((e && e.message) || e), 'warn'); })
+        .then(function () { var b = document.getElementById('s-sync'); if (b) S.renderStatus(b); });
+    };
+  }
+
   /** The browser slows down the timers of a page that is behind other windows, but not those of a worker. */
   function startLooking() {
     var plain = function () { setInterval(look, LOOK_MS); };
@@ -746,6 +881,7 @@
   };
 
   // ---------------------------------------------------------------- settings
+  var statusAt = 0;
   S.renderStatus = function (box) {
     if (!box) return;
     if (!on()) { box.hidden = true; box.innerHTML = ''; return; }
@@ -753,6 +889,7 @@
     var every = (Licence.state.syncMinutes || 60);
     box.hidden = false;
     box.innerHTML =
+      (dash ? '<div style="margin-bottom:12px">' + mainHtml() + '</div>' : '') +
       '<table class="kv-table">' +
         '<tr><th>Cloud copy</th><td><span class="badge good">On</span></td></tr>' +
         (dash ? '<tr><th>Owner dashboard</th><td><span class="badge good">On</span></td></tr>' : '') +
@@ -763,7 +900,6 @@
         '<button class="btn" data-sync-restore>' + Icons.svg('download') + 'Restore from cloud</button></div>' +
       '<p class="muted small">Bills, expenses, items and settings of this shop are copied to the cloud at 3:30 pm and 11:00 pm, while this app is open and online. If it is closed at that time, they are copied when it is opened next. To copy them at once, press Send now.</p>' +
       '<p class="muted small">Advance orders are copied within about a minute.</p>' +
-      (dash ? '<p class="muted small">When the owner presses Refresh on the owner dashboard, the bills of all shops on this computer are sent at once.</p>' : '') +
       '<p class="muted small">If this device breaks or is replaced, enter the same licence code on the new device and restore everything from the cloud. The PIN is not copied.</p>' +
       (dash ? '<p class="muted small">Item and rate changes made by the owner arrive here about every ' + every + ' minutes.</p>' : '');
     var b = box.querySelector('[data-sync-now]');
@@ -774,6 +910,9 @@
       });
     };
     box.querySelector('[data-sync-restore]').onclick = S.askRestore;
+    bindMain(box);
+    // has another device been chosen meanwhile? (asked at most once in 10 seconds)
+    if (dash && navigator.onLine && Date.now() - statusAt > 10e3) { statusAt = Date.now(); lookNow().catch(function () { /* shown as last known */ }); }
   };
 
   // ---------------------------------------------------------------- timer

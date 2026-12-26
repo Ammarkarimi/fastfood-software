@@ -246,6 +246,26 @@ test("the owner's Refresh: the shop's computer is asked, and the answer is recog
   assert.deepEqual(await done(), [code]);
   assert.equal((await own({ action: 'overview' })).body.shops.find((s) => s.code === code).today.sales, 150);
 
+  // light goes: billing moves to the laptop ("This is the billing device"); the computer is not waited for
+  const as = (deviceId, more) => post('/api/sync', Object.assign({ code, deviceId }, more));
+  const on = (await as(laptop, { main: true })).body.main;
+  assert.equal(on.me, true);
+  assert.deepEqual((await as(pc, { look: true })).body.main, { me: false, at: on.at });
+  const ask2 = (await own({ action: 'ask' })).body;
+  const done2 = async () => (await own({ action: 'asked', at: ask2.at, shops: [code] })).body.answered;
+  assert.deepEqual((await as(laptop, { look: true })).body, { ok: true, ask: ask2.at, main: { me: true, at: on.at } }, 'a Refresh keeps the choice');
+  assert.deepEqual(await done2(), []);
+  await live(laptop, [order('a3', 70)], { made: Date.now(), asked: ask2.at });
+  assert.deepEqual(await done2(), [code]);
+  // the computer is back and makes a bill: it counts too, although nobody turned it on there
+  await live(pc, [order('a1', 100), order('a2', 50), order('a4', 10)], { made: on.at + 1000, asked: ask.at });
+  assert.deepEqual(await done2(), []);
+  // turned off on the laptop; only the device itself can do that
+  await as(pc, { main: false });
+  assert.equal((await as(laptop, { look: true })).body.main.me, true);
+  await as(laptop, { main: false });
+  assert.equal((await as(laptop, { look: true })).body.main, null);
+
   // a future time from a wrong clock is not kept; other values are ignored
   const now = Date.now(), p = sc.readPush({ live: { date: today(), asked: now + 864e5, made: 'x', orders: [], expenses: [] } }, now).live;
   assert.equal(p.asked, now);

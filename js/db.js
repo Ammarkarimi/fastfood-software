@@ -287,7 +287,7 @@
         });
       }, Promise.resolve()).then(function () {
         // the screen language stays; it is not shop data
-        [SHOPS_KEY, CUR_KEY, 'ffpos:setup', 'ffpos:openlock', 'ffpos:pinreset', 'ffpos:pinlock', 'ffpos-tally'].forEach(function (k) {
+        [SHOPS_KEY, CUR_KEY, 'ffpos:setup', 'ffpos:openlock', 'ffpos:pinreset', 'ffpos:pinlock', 'ffpos-tally', 'ffp-made', 'ffp-main'].forEach(function (k) {
           try { localStorage.removeItem(k); } catch (e) { /* storage blocked */ }
         });
         ['ffpos-open', 'ffpos-combo-view', 'ffpos-advance-go'].forEach(function (k) {

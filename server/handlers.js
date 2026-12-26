@@ -453,6 +453,16 @@ async function remind(req, res) {
 // ---------------------------------------------------------------- owner dashboard: shop side
 const ASK_MS = 10 * 60e3; // an older Refresh of the owner is not answered any more
 const askFile = (shop) => 'sync/' + shop.code + '/ask.json';
+/** Changes the shop's ask.json: { at: the owner's last Refresh, main: { dev, at } the device chosen for billing }. */
+async function changeAsk(shop, fn) {
+  for (let i = 0; ; i++) {
+    try {
+      const cur = await getFiles().read(askFile(shop), i > 0), d = (cur && cur.data) || {};
+      fn(d);
+      return await getFiles().write(askFile(shop), d, cur ? cur.etag : undefined);
+    } catch (e) { if (!(e instanceof Conflict) || i >= 5) throw e; }
+  }
+}
 const SYNC_MAX_BODY = 4 * 1024 * 1024; // as sent (usually gzip); Vercel accepts up to 4.5 MB
 
 /** Shop data at the server. A shop's device sends changed data and gets the owner's item changes. */
@@ -477,8 +487,16 @@ async function sync(req, res) {
     // asked every few seconds by the shop's billing computer: did the owner press Refresh?
     if (body.look) {
       const ask = auth.on ? await getFiles().read(askFile(auth.shop)) : null;
-      const at = (ask && Number(ask.data.at)) || 0;
-      return send(res, 200, { ok: true, ask: now - at < ASK_MS ? at : 0 }, CORS);
+      const at = (ask && Number(ask.data.at)) || 0, main = ask && ask.data.main;
+      return send(res, 200, { ok: true, ask: now - at < ASK_MS ? at : 0, main: main ? { me: main.dev === auth.deviceId, at: main.at } : null }, CORS);
+    }
+    // "This is the billing device" turned on or off on a device
+    if (typeof body.main === 'boolean') {
+      if (auth.on) await changeAsk(auth.shop, (d) => {
+        if (body.main) d.main = { dev: auth.deviceId, at: now };
+        else if (d.main && d.main.dev === auth.deviceId) delete d.main;
+      });
+      return send(res, 200, { ok: true, main: body.main ? { me: true, at: now } : null }, CORS);
     }
     // cloud copy; owner item changes only with the owner dashboard (auth.on)
     const code = auth.shop.code, dev = auth.deviceId;
@@ -657,7 +675,7 @@ async function owner(req, res) {
       // Refresh: the shops' computers see it within seconds and send their bills (sync, look) ...
       case 'ask': {
         const list = shops.filter((s) => core.statusOf(s, today) === 'active' && sc.shopDevices(s).length);
-        await Promise.all(list.map((s) => getFiles().write(askFile(s), { at: now })));
+        await Promise.all(list.map((s) => changeAsk(s, (d) => { d.at = now; })));
         return send(res, 200, { ok: true, at: now, shops: list.map((s) => s.code) });
       }
       // ... and the page asks which of them have answered
@@ -666,8 +684,9 @@ async function owner(req, res) {
         if (!(at > 0)) throw new sc.SyncError(400, 'Bad request');
         const want = shops.filter((s) => Array.isArray(body.shops) && body.shops.includes(s.code));
         const got = await Promise.all(want.map(async (s) => {
-          const lives = await Promise.all(sc.shopDevices(s).map((d) => getFiles().read('sync/' + s.code + '/live/' + d + '.json').then((r) => r && r.data)));
-          return sc.answered(lives, at, now) ? s.code : null;
+          const [ask, lives] = await Promise.all([getFiles().read(askFile(s)),
+            Promise.all(sc.shopDevices(s).map((dev) => getFiles().read('sync/' + s.code + '/live/' + dev + '.json').then((r) => ({ dev, live: r && r.data }))))]);
+          return sc.answered(lives, ask && ask.data.main, at, now) ? s.code : null;
         }));
         return send(res, 200, { ok: true, answered: got.filter(Boolean) });
       }

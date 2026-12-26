@@ -7,7 +7,8 @@
  *   sync/<CODE>/m/<YYYY-MM>/<device>.json  one month of one device (days before "today" when sent)
  *   sync/<CODE>/catalog/<device>.json      items and bill settings of one device
  *   sync/<CODE>/owner.json                 item changes made by the owner, for the shop's devices to apply
- *   sync/<CODE>/ask.json                   when the owner last pressed Refresh; the shop's devices then send at once
+ *   sync/<CODE>/ask.json                   when the owner last pressed Refresh; the shop's devices then send at once.
+ *                                          Also the device chosen for billing: main { dev, at }
  * Each device writes only its own files, so two devices of a shop never overwrite each other.
  */
 'use strict';
@@ -262,10 +263,15 @@ function openAdvance(lives, now) {
 /**
  * Has the shop answered the owner's Refresh of the time at? Every device that made a bill in the
  * last day must have; a device that only looks (a restored laptop) does not count for them.
+ * main: the device chosen for billing. The others then count only for bills made after that, so a
+ * computer without power is not waited for. lives: [{ dev, live }]
  */
-function answered(lives, at, now) {
-  const all = lives.filter(Boolean), yes = (l) => (l.asked || 0) >= at;
-  return all.some(yes) && all.filter((l) => now - (l.made || 0) < 864e5).every(yes);
+function answered(lives, main, at, now) {
+  const all = lives.filter((x) => x.live), yes = (x) => (x.live.asked || 0) >= at;
+  const since = (main && main.at) || 0, day = (t) => now - t < 864e5;
+  if (since && day(since) && !all.some((x) => x.dev === main.dev)) return false;
+  const made = (x) => { const t = x.live.made || 0; return since && x.dev === main.dev ? Math.max(t, since) : t > since ? t : 0; };
+  return all.some(yes) && all.filter((x) => day(made(x))).every(yes);
 }
 
 /** Today's figures of a shop from its devices' live files. */
