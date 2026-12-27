@@ -25,6 +25,7 @@
     paperWidth: '80',            // '58' | '80' | 'a4'
     billLang: 'en',
     kotCopies: 2,                // KOTs printed for each saved bill (1 to 3)              // language on bills and KOTs: 'en' | 'hi' | 'gu'
+    kotShopNames: true,          // combined bills: each shop's name above its items on the KOT
     printTokenBig: true,
     tokenReset: 'daily',         // 'daily' | 'never'
     billPrefix: '',

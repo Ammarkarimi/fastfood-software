@@ -170,7 +170,7 @@
     groups.forEach(function (k) { items = items.concat(byShop[k]); });
     var lastShop = null;
     items.forEach(function (it) {
-      if (groups.length > 1 && it.shopName !== lastShop) {
+      if (groups.length > 1 && s.kotShopNames !== false && it.shopName !== lastShop) {
         lastShop = it.shopName;
         h += '<tr><td class="l k-shop notranslate" colspan="2">' + esc(lastShop || '') + '</td></tr>';
       }

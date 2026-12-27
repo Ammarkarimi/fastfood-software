@@ -92,6 +92,7 @@
           check('directPrint', 'Print straight to the printer, without the print dialog', 'recommended') : '') +
         check('printKot', 'Print a KOT (kitchen order ticket) when a bill is saved', 'item names and quantities, no prices') +
         select('kotCopies', 'KOT copies for each bill', [[1, '1 KOT'], [2, '2 KOTs (customer and kitchen)'], [3, '3 KOTs']], 'Every KOT and the bill show the same token / bill number.') +
+        (window.Combo && (Combo.partner || Combo.mainTab) ? check('kotShopNames', 'Print the shop names on the KOT', 'when off, the KOT of a combined bill shows only the items') : '') +
         check('printTokenBig', 'Print the bill number in large type') +
         (desk ? '' : webDirectPrint())) +
 

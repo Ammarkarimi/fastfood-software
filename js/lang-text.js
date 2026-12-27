@@ -493,6 +493,8 @@
     ['Running no.', 'क्रम नं.', 'ક્રમ નં.'],
     ['KOT copies for each bill', 'हर बिल पर KOT की कॉपी', 'દરેક બિલ પર KOTની કૉપી'],
     ['1 KOT', '1 KOT', '1 KOT'],
+    ['Print the shop names on the KOT', 'KOT पर दुकानों के नाम छापें', 'KOT પર દુકાનોના નામ છાપો'],
+    ['(when off, the KOT of a combined bill shows only the items)', '(बंद होने पर दोनों दुकानों के साझा बिल के KOT में सिर्फ़ आइटम आते हैं)', '(બંધ હોય ત્યારે બંને દુકાનોના ભેગા બિલના KOT પર ફક્ત આઇટમ આવે છે)'],
     ['2 KOTs (customer and kitchen)', '2 KOT (ग्राहक और रसोई)', '2 KOT (ગ્રાહક અને રસોડું)'],
     ['3 KOTs', '3 KOT', '3 KOT'],
     ['Every KOT and the bill show the same token / bill number.', 'हर KOT और बिल पर एक ही टोकन / बिल नंबर छपता है।', 'દરેક KOT અને બિલ પર એક જ ટોકન / બિલ નંબર છપાય છે.'],
