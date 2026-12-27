@@ -3,7 +3,7 @@
  *
  * Every shop with a licence keeps a copy of its bills, expenses, items and settings on the server,
  * so a new or replaced device can get everything back (S.restore). Data is sent only when something
- * changed, once every hour (lastTime), and only when online. Every send is a paid write at the
+ * changed, every hour from 9 am to 11 pm (lastTime), and only when online. Every send is a paid write at the
  * server's storage, so it is not sent more often. Billing never waits for it: all data stays on
  * this device and without internet everything works as before.
  *
@@ -63,12 +63,17 @@
     else if (store === 'expenses') mark(v.date);
   }
 
-  // Sent once every hour, on the hour of this device's clock, when something changed. An hour missed
-  // (computer off or no internet) is made up as soon as the app is open and online again.
+  // Sent every hour from OPEN to CLOSE, on the hour of this device's clock, when something changed. An
+  // hour missed (computer off or no internet) is made up as soon as the app is open and online again.
+  var OPEN = 9, CLOSE = 23;
   var RETRY_GAP = 600e3, TOUCH_GAP = 60e3, touchTimer = null;
 
-  /** The start of the present hour. */
-  function lastTime(now) { return new Date(now).setMinutes(0, 0, 0); }
+  /** The last of the hourly times that has passed; at night the CLOSE of the evening before. */
+  function lastTime(now) {
+    var d = new Date(now);
+    if (d.getHours() < OPEN) { d.setDate(d.getDate() - 1); d.setHours(CLOSE); }
+    return d.setMinutes(0, 0, 0);
+  }
   /** What a shop should send now: 'all', 'advance' (an advance order changed) or ''. */
   function wanted(st, now) {
     if (st.lastError && st.lastTryAt <= now && now - st.lastTryAt < RETRY_GAP) return '';
@@ -888,7 +893,7 @@
       '</table>' +
       '<div class="btn-row"><button class="btn" data-sync-now>' + Icons.svg('upload') + 'Send now</button>' +
         '<button class="btn" data-sync-restore>' + Icons.svg('download') + 'Restore from cloud</button></div>' +
-      '<p class="muted small">Bills, expenses, items and settings of this shop are copied to the cloud every hour, while this app is open and online. If it is closed at that time, they are copied when it is opened next. To copy them at once, press Send now.</p>' +
+      '<p class="muted small">Bills, expenses, items and settings of this shop are copied to the cloud every hour from 9:00 am to 11:00 pm, while this app is open and online. If it is closed at that time, they are copied when it is opened next. To copy them at once, press Send now.</p>' +
       '<p class="muted small">Advance orders are copied within about a minute.</p>' +
       '<p class="muted small">If this device breaks or is replaced, enter the same licence code on the new device and restore everything from the cloud. The PIN is not copied.</p>' +
       (dash ? '<p class="muted small">Item and rate changes made by the owner arrive here about every ' + every + ' minutes.</p>' : '');
