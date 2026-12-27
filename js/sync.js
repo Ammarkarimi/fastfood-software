@@ -635,14 +635,21 @@
     });
   };
 
+  /** The item lists other devices of this shop have sent, for "Bring back items". */
+  S.itemLists = function () {
+    if (!on() || !navigator.onLine) return Promise.resolve([]);
+    return ask({ restore: 'items' }).then(function (x) { return Array.isArray(x.lists) ? x.lists : []; });
+  };
+
   function stamp(o) { return Math.max(Number(o.editedAt) || 0, Number(o.cancelledAt) || 0, Number(o.paidAt) || 0, Number(o.createdAt) || 0); }
 
   /**
    * Brings the cloud copy to this device. Bills and expenses are added (a bill on both keeps the
-   * newer copy); items and settings are replaced by the cloud copy when it has them. The PIN,
-   * printer and licence of this device stay as they are. progress(done, total) per month.
+   * newer copy); items and settings are replaced by the cloud copy when it has them. keepItems: items
+   * that are only on this device stay. The PIN, printer and licence of this device stay as they are.
+   * progress(done, total) per month.
    */
-  S.restore = function (index, progress) {
+  S.restore = function (index, progress, keepItems) {
     var months = (index && index.months) || [], orders = [], expenses = [];
     var chain = Promise.resolve();
     months.forEach(function (mo, i) {
@@ -658,8 +665,15 @@
     BACKUP_SKIP.forEach(function (k) { delete settings[k]; });
     var added = { bills: 0, expenses: 0, items: products.length };
     return chain.then(function () {
-      return Promise.all([DB.getAll('orders'), DB.getAll('expenses')]);
+      return products.length ? Lost.keep() : null;
+    }).then(function () {
+      return Promise.all([DB.getAll('orders'), DB.getAll('expenses'), DB.getAll('products')]);
     }).then(function (r) {
+      if (keepItems && products.length) {
+        var had = {};
+        products.forEach(function (p) { had[p.id] = had['n:' + p.name.toLowerCase()] = 1; });
+        products = products.concat(r[2].filter(function (p) { return !had[p.id] && !had['n:' + String(p.name).trim().toLowerCase()]; }));
+      }
       var mine = {}, myExp = {};
       r[0].forEach(function (o) { mine[o.id] = o; });
       r[1].forEach(function (e) { myExp[e.id] = 1; });
@@ -721,7 +735,7 @@
   function monthsText(x) { return x.months.length === 1 ? '1 month' : x.months.length + ' months'; }
 
   /** Runs a restore with a progress window, then reloads the app. */
-  function runRestore(x) {
+  function runRestore(x, keepItems) {
     var h = App.modal({
       title: 'Restoring from the cloud',
       size: 'sm',
@@ -729,7 +743,7 @@
       body: '<p id="rs-msg">Getting bills from the cloud...</p><p class="muted small">Keep this screen open.</p>'
     });
     var msg = function (t) { var el = document.getElementById('rs-msg'); if (el) el.textContent = t; };
-    return S.restore(x, function (done, total) { msg('Getting bills from the cloud: ' + done + ' of ' + total + ' months'); }).then(function (r) {
+    return S.restore(x, function (done, total) { msg('Getting bills from the cloud: ' + done + ' of ' + total + ' months'); }, keepItems).then(function (r) {
       h.close();
       App.toast('Restored: ' + r.bills + ' bills, ' + r.expenses + ' expenses, ' + r.items + ' items', 'ok');
       setTimeout(function () { location.hash = '#billing'; location.reload(); }, 900);
@@ -764,8 +778,8 @@
     if (!navigator.onLine) { App.toast('No internet connection.', 'warn'); return; }
     S.findCopy().then(function (x) {
       if (!x) { App.toast('There is no cloud copy of this shop yet.', 'warn'); return; }
-      return App.confirm('Restore bills of ' + monthsText(x) + ' and ' + x.itemCount + ' items from the cloud copy? Bills on this device are kept and missing bills are added. Items and settings are replaced by the cloud copy. The PIN and printer of this device stay as they are.',
-        { title: 'Restore from the cloud', ok: 'Restore' }).then(function (ok) { if (ok) return runRestore(x); });
+      return App.confirm('Restore bills of ' + monthsText(x) + ' and ' + x.itemCount + ' items from the cloud copy? Bills on this device are kept and missing bills are added. Items that are only on this device stay in the list; the other items and the settings come from the cloud copy. The PIN and printer of this device stay as they are.',
+        { title: 'Restore from the cloud', ok: 'Restore' }).then(function (ok) { if (ok) return runRestore(x, true); });
     }).catch(function (e) { App.toast('Could not reach the cloud copy: ' + ((e && e.message) || e), 'warn'); });
   };
 

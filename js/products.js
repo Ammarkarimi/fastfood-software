@@ -15,6 +15,7 @@
       '<div class="page-head">' +
         '<div><h1>Products</h1></div>' +
         '<div class="head-actions">' +
+          (App.ownerMode ? '' : '<button class="btn" id="p-lost" title="Find items that are no longer in the list">' + Icons.svg('download') + 'Bring back items</button>') +
           '<button class="btn" id="p-photos" title="Give built-in photos to items that have none">' + Icons.svg('image') + 'Add missing photos</button>' +
           '<button class="btn" id="p-bulk">' + Icons.svg('trend') + 'Revise prices</button>' +
           '<button class="btn btn-primary" id="p-add">' + Icons.svg('plus') + 'New item</button>' +
@@ -27,6 +28,7 @@
       '<div id="p-list"></div>';
     $('#p-add', el).addEventListener('click', function () { openForm(null); });
     $('#p-bulk', el).addEventListener('click', bulkPrice);
+    if ($('#p-lost', el)) $('#p-lost', el).addEventListener('click', function () { Lost.open(drawList); });
     $('#p-q', el).addEventListener('input', function (e) { ui.q = e.target.value; drawList(); });
     $('#p-cat', el).addEventListener('change', function (e) { ui.cat = e.target.value; drawList(); });
     $('#p-photos', el).addEventListener('click', function () {

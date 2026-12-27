@@ -331,6 +331,13 @@
 
     // ------------------------------------------------------------ products
     ['Give built-in photos to items that have none', 'जिन आइटम की फ़ोटो नहीं है उन्हें तैयार फ़ोटो दें', 'જે આઇટમનો ફોટો નથી તેને તૈયાર ફોટો આપો'],
+    ['Bring back items', 'आइटम वापस लाएँ', 'આઇટમ પાછી લાવો'],
+    ['Find items that are no longer in the list', 'जो आइटम अब सूची में नहीं हैं उन्हें ढूँढें', 'જે આઇટમ હવે યાદીમાં નથી તે શોધો'],
+    ['These items are not in the list now. Tick the ones you want back, then check their rates.', 'ये आइटम अभी सूची में नहीं हैं। जो वापस चाहिए उन पर टिक करें, फिर उनके भाव जाँच लें।', 'આ આઇટમ હમણાં યાદીમાં નથી. જે પાછી જોઈએ તેના પર ટિક કરો, પછી તેના ભાવ તપાસી લો.'],
+    ['Add to the list', 'सूची में जोड़ें', 'યાદીમાં ઉમેરો'],
+    ['Items added: {#n}', 'आइटम जोड़े गए: {n}', 'આઇટમ ઉમેરાઈ: {n}'],
+    ['No missing items found.', 'कोई छूटा हुआ आइटम नहीं मिला।', 'કોઈ ખૂટતી આઇટમ મળી નથી.'],
+    ['Last sold', 'आखिरी बिक्री', 'છેલ્લું વેચાણ'],
     ['Add missing photos', 'बाकी फ़ोटो जोड़ें', 'બાકી ફોટા ઉમેરો'],
     ['Revise prices', 'भाव बदलें', 'ભાવ બદલો'],
     ['New item', 'नया आइटम', 'નવી આઇટમ'],
@@ -950,12 +957,12 @@
     ['A cloud copy of this shop was found, with bills of {#m} months and {#n} items. Last copy: {d}. Restore it to this device?',
       'इस दुकान की क्लाउड कॉपी मिली, जिसमें {m} महीनों के बिल और {n} आइटम हैं। पिछली कॉपी: {d}। क्या इसे इस डिवाइस पर वापस लाएँ?',
       'આ દુકાનની ક્લાઉડ કૉપી મળી, જેમાં {m} મહિનાનાં બિલ અને {n} આઇટમ છે. છેલ્લી કૉપી: {d}. શું તેને આ ડિવાઇસ પર પાછી લાવવી છે?'],
-    ['Restore bills of 1 month and {#n} items from the cloud copy? Bills on this device are kept and missing bills are added. Items and settings are replaced by the cloud copy. The PIN and printer of this device stay as they are.',
-      'क्लाउड कॉपी से 1 महीने के बिल और {n} आइटम वापस लाएँ? इस डिवाइस के बिल बने रहेंगे और जो बिल नहीं हैं वे जुड़ जाएँगे। आइटम और सेटिंग्स क्लाउड कॉपी से बदल जाएँगी। इस डिवाइस का PIN और प्रिंटर वैसे ही रहेंगे।',
-      'ક્લાઉડ કૉપીથી 1 મહિનાનાં બિલ અને {n} આઇટમ પાછાં લાવવાં છે? આ ડિવાઇસનાં બિલ રહેશે અને ખૂટતાં બિલ ઉમેરાશે. આઇટમ અને સેટિંગ્સ ક્લાઉડ કૉપીથી બદલાશે. આ ડિવાઇસનો PIN અને પ્રિન્ટર એમ જ રહેશે.'],
-    ['Restore bills of {#m} months and {#n} items from the cloud copy? Bills on this device are kept and missing bills are added. Items and settings are replaced by the cloud copy. The PIN and printer of this device stay as they are.',
-      'क्लाउड कॉपी से {m} महीनों के बिल और {n} आइटम वापस लाएँ? इस डिवाइस के बिल बने रहेंगे और जो बिल नहीं हैं वे जुड़ जाएँगे। आइटम और सेटिंग्स क्लाउड कॉपी से बदल जाएँगी। इस डिवाइस का PIN और प्रिंटर वैसे ही रहेंगे।',
-      'ક્લાઉડ કૉપીથી {m} મહિનાનાં બિલ અને {n} આઇટમ પાછાં લાવવાં છે? આ ડિવાઇસનાં બિલ રહેશે અને ખૂટતાં બિલ ઉમેરાશે. આઇટમ અને સેટિંગ્સ ક્લાઉડ કૉપીથી બદલાશે. આ ડિવાઇસનો PIN અને પ્રિન્ટર એમ જ રહેશે.'],
+    ['Restore bills of 1 month and {#n} items from the cloud copy? Bills on this device are kept and missing bills are added. Items that are only on this device stay in the list; the other items and the settings come from the cloud copy. The PIN and printer of this device stay as they are.',
+      'क्लाउड कॉपी से 1 महीने के बिल और {n} आइटम वापस लाएँ? इस डिवाइस के बिल बने रहेंगे और जो बिल नहीं हैं वे जुड़ जाएँगे। जो आइटम सिर्फ़ इस डिवाइस पर हैं वे सूची में बने रहेंगे; बाकी आइटम और सेटिंग्स क्लाउड कॉपी से आएँगी। इस डिवाइस का PIN और प्रिंटर वैसे ही रहेंगे।',
+      'ક્લાઉડ કૉપીથી 1 મહિનાનાં બિલ અને {n} આઇટમ પાછાં લાવવાં છે? આ ડિવાઇસનાં બિલ રહેશે અને ખૂટતાં બિલ ઉમેરાશે. જે આઇટમ ફક્ત આ ડિવાઇસ પર છે તે યાદીમાં રહેશે; બાકીની આઇટમ અને સેટિંગ્સ ક્લાઉડ કૉપીથી આવશે. આ ડિવાઇસનો PIN અને પ્રિન્ટર એમ જ રહેશે.'],
+    ['Restore bills of {#m} months and {#n} items from the cloud copy? Bills on this device are kept and missing bills are added. Items that are only on this device stay in the list; the other items and the settings come from the cloud copy. The PIN and printer of this device stay as they are.',
+      'क्लाउड कॉपी से {m} महीनों के बिल और {n} आइटम वापस लाएँ? इस डिवाइस के बिल बने रहेंगे और जो बिल नहीं हैं वे जुड़ जाएँगे। जो आइटम सिर्फ़ इस डिवाइस पर हैं वे सूची में बने रहेंगे; बाकी आइटम और सेटिंग्स क्लाउड कॉपी से आएँगी। इस डिवाइस का PIN और प्रिंटर वैसे ही रहेंगे।',
+      'ક્લાઉડ કૉપીથી {m} મહિનાનાં બિલ અને {n} આઇટમ પાછાં લાવવાં છે? આ ડિવાઇસનાં બિલ રહેશે અને ખૂટતાં બિલ ઉમેરાશે. જે આઇટમ ફક્ત આ ડિવાઇસ પર છે તે યાદીમાં રહેશે; બાકીની આઇટમ અને સેટિંગ્સ ક્લાઉડ કૉપીથી આવશે. આ ડિવાઇસનો PIN અને પ્રિન્ટર એમ જ રહેશે.'],
     ['not known', 'पता नहीं', 'ખબર નથી'],
 
     // ------------------------------------------------------------ owner dashboard

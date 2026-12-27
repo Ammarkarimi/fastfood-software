@@ -542,6 +542,7 @@ async function sync(req, res) {
 /*
  * Restore from the cloud copy, for a new or replaced device of the shop:
  *   { restore: 'index' }             months that hold bills or expenses, and the latest items and settings
+ *   { restore: 'items' }             the item lists of all devices of the shop ("Bring back items", lost.js)
  *   { restore: 'month', month }      one month of bills and expenses, from all devices of the shop
  */
 async function restore(req, res, auth, body) {
@@ -550,6 +551,10 @@ async function restore(req, res, auth, body) {
   if (body.restore === 'month') {
     if (!sc.MONTH_RE.test(String(body.month || ''))) return send(res, 400, { ok: false, error: 'Bad month.' }, CORS);
     return sendBig(req, res, Object.assign({ ok: true }, await monthData(shop, body.month)), CORS);
+  }
+  if (body.restore === 'items') {
+    const lists = await Promise.all(sc.shopDevices(shop).map((d) => files.read(base + 'catalog/' + d + '.json').then((r) => (r && r.data && r.data.products) || [])));
+    return sendBig(req, res, { ok: true, lists: lists.filter((l) => l.length) }, CORS);
   }
   if (body.restore !== 'index') return send(res, 400, { ok: false, error: 'Bad request.' }, CORS);
   const devs = sc.shopDevices(shop);

@@ -106,6 +106,12 @@ test('every shop keeps a cloud copy; a new device restores it', async () => {
   r = await post('/api/sync', { code, deviceId: devA, restore: 'month', month: today().slice(0, 7) });
   assert.deepEqual(r.body.orders.map((o) => o.id).sort(), ['t1', 't2']);
 
+  // "Bring back items": the item lists of every device, also the one that is not the newest
+  r = await post('/api/sync', { code, deviceId: devB, catalog: { products: [{ id: 'p2', name: 'Samosa', type: 'count', price: 15 }], settings: {} } });
+  assert.equal(r.status, 200);
+  r = await post('/api/sync', { code, deviceId: devB, restore: 'items' });
+  assert.deepEqual(r.body.lists.map((l) => l[0].name).sort(), ['Khaman', 'Samosa']);
+
   // bad requests
   r = await post('/api/sync', { code, deviceId: devB, restore: 'month', month: '2026-13' });
   assert.equal(r.status, 400);

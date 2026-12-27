@@ -586,7 +586,7 @@
         return Object.assign({}, p, { image: p.image || App.libraryMatch(p.name), updatedAt: now });
       });
       if (!list.length) throw new Error('No menu has been set up for this shop.');
-      return DB.clear('products').then(function () { return DB.putMany('products', list); }).then(function () {
+      return Lost.keep().then(function () { return DB.clear('products'); }).then(function () { return DB.putMany('products', list); }).then(function () {
         App.products = list;
         return DB.setKV('menuRev', res.rev || 0);
       }).then(function () {
