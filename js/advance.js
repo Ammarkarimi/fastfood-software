@@ -66,8 +66,8 @@
   };
   A.get = function (id) { return A.load().then(function (l) { return l.find(function (e) { return e.id === id; }) || null; }); };
 
-  /** Changes one order where it is stored. Resolves the changed order, or null when it is not there. */
-  function update(id, fn) {
+  /** Changes one order where it is stored. Resolves the changed order, or null when it is not there. seenOnly: only its reminders. */
+  function update(id, fn, seenOnly) {
     return stores().then(function (list) {
       return list.reduce(function (p, s) {
         return p.then(function (done) {
@@ -79,7 +79,8 @@
               if (!e) return null;
               fn(e);
               e.advance = paidSum(e);
-              e.updatedAt = Date.now();
+              // a reminder seen here says nothing new about the order: another device may have delivered it
+              if (!seenOnly) e.updatedAt = Date.now();
               return e;
             });
           });
@@ -284,6 +285,7 @@
   A.reopen = function (id) {
     return update(id, function (e) {
       if (e.status !== 'delivered') return;
+      e.reopenedAt = Math.max(Date.now(), (e.deliveredAt || 0) + 1);
       e.status = 'open'; delete e.deliveredAt; delete e.billNo;
       e.seen = STAGES.slice();
     });
@@ -526,7 +528,7 @@
           clearInterval(timer);
           h.close();
           // only the reminders reached when this window came up; a later one comes by itself
-          update(e.id, function (x) { x.seen = STAGES.filter(function (k) { return (x.seen || []).indexOf(k) >= 0 || openedAt >= x.dueAt - k * HOUR; }); })
+          update(e.id, function (x) { x.seen = STAGES.filter(function (k) { return (x.seen || []).indexOf(k) >= 0 || openedAt >= x.dueAt - k * HOUR; }); }, true)
             .catch(function (er) { console.error(er); })
             .then(function () { alert = null; setTimeout(A.check, 600); });
         };

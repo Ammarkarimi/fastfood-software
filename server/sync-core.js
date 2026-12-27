@@ -14,6 +14,7 @@
 'use strict';
 const crypto = require('crypto');
 const core = require('./licence-core');
+const { advanceNewer } = require('../js/backup-check');
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -249,10 +250,10 @@ function mergeParts(parts) {
   return { orders: Array.from(orders.values()), expenses: Array.from(expenses.values()) };
 }
 
-/** Advance orders of a shop from its devices' live files (of any date); the newest copy of each. */
+/** Advance orders of a shop from its devices' live files (of any date); the copy of each that counts. */
 function mergeAdvance(lives) {
   const by = new Map();
-  lives.forEach((l) => ((l && l.advance) || []).forEach((e) => { const x = by.get(e.id); if (!x || e.updatedAt > x.updatedAt) by.set(e.id, e); }));
+  lives.forEach((l) => ((l && l.advance) || []).forEach((e) => { const x = by.get(e.id); if (!x || advanceNewer(e, x)) by.set(e.id, e); }));
   return Array.from(by.values()).sort((a, b) => a.dueAt - b.dueAt);
 }
 /** For the owner's first page: orders still to deliver (one long past is left out: its device is no longer used). */

@@ -126,8 +126,19 @@
     out.advance = Pricing.round2(out.pays.reduce(function (s, p) { return s + p.amount; }, 0));
     if (a.deliveredAt) out.deliveredAt = num(a.deliveredAt);
     if (a.cancelledAt) out.cancelledAt = num(a.cancelledAt);
+    if (a.reopenedAt) out.reopenedAt = num(a.reopenedAt);
     if (a.billNo != null) out.billNo = typeof a.billNo === 'number' ? a.billNo : str(a.billNo, 20);
     return out;
+  }
+  /**
+   * Two copies of one advance order from different devices: does a replace b?
+   * A delivered or cancelled order stays so whatever another device did to its own open copy later;
+   * only opening it again (its bill was cancelled) counts more. Otherwise the last change counts.
+   */
+  function advanceNewer(a, b) {
+    function closed(e) { return e.status === 'open' ? 0 : 1; }
+    function since(e) { return Number(closed(e) ? e.deliveredAt || e.cancelledAt || e.updatedAt : e.reopenedAt) || 0; }
+    return (since(a) - since(b) || closed(a) - closed(b) || (a.updatedAt || 0) - (b.updatedAt || 0)) > 0;
   }
   function advances(v) { return Array.isArray(v) ? v.map(advance).filter(Boolean) : []; }
 
@@ -199,5 +210,5 @@
     return { products: products, orders: orders, expenses: expenses, kv: kv, skipped: skipped, licenceCode: lic ? str(lic.value.code, 20) : '' };
   }
 
-  return { clean: clean, advances: advances, order: order, product: product, expense: expense, settings: settings };
+  return { clean: clean, advances: advances, advanceNewer: advanceNewer, order: order, product: product, expense: expense, settings: settings };
 });

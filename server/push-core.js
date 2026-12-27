@@ -15,6 +15,7 @@
 const crypto = require('crypto');
 const core = require('./licence-core');
 const Pricing = require('../js/pricing');
+const { advanceNewer } = require('../js/backup-check');
 
 const FILE = 'sync/PUSH/data.json';
 const STAGES = [24, 12, 1]; // hours before delivery, as in js/advance.js
@@ -84,6 +85,8 @@ function itemText(i) {
 function entries(advance, shopName, now) {
   return (advance || []).filter((e) => e.dueAt > now).sort((a, b) => a.dueAt - b.dueAt).slice(0, MAX_ORDERS).map((e) => {
     const x = { id: String(e.id), u: e.updatedAt, due: e.dueAt, open: e.status === 'open' };
+    const at = x.open ? e.reopenedAt : e.deliveredAt || e.cancelledAt;
+    if (Number(at) > 0) x.at = Number(at); // when it was opened again, delivered or cancelled
     if (!x.open) return x;
     return Object.assign(x, {
       from: Number(e.from) || Number(e.createdAt) || 0,
@@ -105,12 +108,15 @@ function setOrders(p, ownerId, code, dev, list, now) {
   return true;
 }
 
+const full = (e) => ({ status: e.open ? 'open' : 'delivered', updatedAt: e.u, reopenedAt: e.at, deliveredAt: e.at });
+const newer = (a, b) => advanceNewer(full(a), full(b));
+
 /** Messages of one owner that are due: the last stage reached, if none was sent for it yet. */
 function dueOf(o, codes, now, lead) {
   const by = new Map();
   for (const code of Object.keys(o.orders)) {
     if (codes && !codes.includes(code)) continue;
-    for (const list of Object.values(o.orders[code])) for (const e of list) { const x = by.get(e.id); if (!x || e.u > x.u) by.set(e.id, e); }
+    for (const list of Object.values(o.orders[code])) for (const e of list) { const x = by.get(e.id); if (!x || newer(e, x)) by.set(e.id, e); }
   }
   const out = [];
   for (const e of by.values()) {

@@ -685,7 +685,7 @@
         if (!got.length) return;
         return DB.getKV('advance', []).then(function (mineNow) {
           var by = {};
-          (mineNow || []).concat(got).forEach(function (e) { if (!by[e.id] || e.updatedAt > by[e.id].updatedAt) by[e.id] = e; });
+          (mineNow || []).concat(got).forEach(function (e) { if (!by[e.id] || BackupCheck.advanceNewer(e, by[e.id])) by[e.id] = e; });
           return DB.setKV('advance', Object.keys(by).map(function (k) { return by[k]; }));
         });
       });
@@ -812,7 +812,7 @@
       return ask({ restore: 'index' }, lic).then(function (x) {
         var a = {};
         (x.advance || []).forEach(function (v) { a[v.id] = v; });
-        have.advance.forEach(function (v) { if (!a[v.id] || a[v.id].updatedAt < v.updatedAt) { out.others++; out.live = true; } });
+        have.advance.forEach(function (v) { if (!a[v.id] || BackupCheck.advanceNewer(v, a[v.id])) { out.others++; out.live = true; } });
       });
     }).then(function () { return out; });
   }

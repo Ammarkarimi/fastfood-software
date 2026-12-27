@@ -99,11 +99,11 @@
         var kept = { orders: byId(x.orders), expenses: byId(x.expenses), advance: byId(x.advance) };
         r[1].forEach(function (o) { var k = kept.orders[o.id]; if (!k || stamp(o) > stamp(k)) lines.push({ s: 'orders', v: o }); });
         r[2].forEach(function (e) { if (!kept.expenses[e.id]) lines.push({ s: 'expenses', v: e }); });
-        adv.forEach(function (e) { var k = kept.advance[e.id]; if (!k || e.updatedAt > k.updatedAt) lines.push({ s: 'advance', v: e }); });
+        adv.forEach(function (e) { var k = kept.advance[e.id]; if (!k || BackupCheck.advanceNewer(e, k)) lines.push({ s: 'advance', v: e }); });
 
         var orders = x.orders.filter(function (o) { var m = mine.orders[o.id]; return !m || stamp(o) > stamp(m); }).map(BackupCheck.order).filter(Boolean);
         var expenses = x.expenses.filter(function (e) { return !mine.expenses[e.id]; }).map(BackupCheck.expense).filter(Boolean);
-        var advance = BackupCheck.advances(x.advance.filter(function (e) { var m = mine.advance[e.id]; return !m || e.updatedAt > m.updatedAt; }));
+        var advance = BackupCheck.advances(x.advance.filter(function (e) { var m = mine.advance[e.id]; return !m || BackupCheck.advanceNewer(e, m); }));
         back.bills = orders.length; back.others = expenses.length + advance.length;
         return add(db, lines).then(function () {
           if (!back.bills && !back.others) return;
@@ -116,7 +116,7 @@
             if (!advance.length) return;
             return d.getKV('advance', []).then(function (now) {
               var all = byId(Array.isArray(now) ? now : []);
-              advance.forEach(function (e) { if (!all[e.id] || e.updatedAt > all[e.id].updatedAt) all[e.id] = e; });
+              advance.forEach(function (e) { if (!all[e.id] || BackupCheck.advanceNewer(e, all[e.id])) all[e.id] = e; });
               return d.setKV('advance', Object.keys(all).map(function (k) { return all[k]; }));
             });
           }).then(function () { return Sync.nextNumbers(r[1].concat(orders), db); })

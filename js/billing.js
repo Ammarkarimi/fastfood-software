@@ -104,7 +104,15 @@
   var flashId = null;
   function flashLine(id) { flashId = id; }
 
+  /** All items of an advance order removed: the next bill is another customer's, so it does not keep the advance. */
+  function leaveAdvance() {
+    if (!cart.advance || cart.edit || cart.items.length) return;
+    cart = emptyCart();
+    App.toast('The advance order is off this bill. It is still in Advance orders.');
+  }
+
   function changed() {
+    leaveAdvance();
     persist();
     renderCart();
     renderGridBadges();
@@ -1117,7 +1125,7 @@
   // restore an unfinished bill after a refresh
   App.restoreCart = function () {
     return DB.getKV('cart', null).then(function (c) {
-      if (c && c.items) { cart = Object.assign(emptyCart(), c); if (root) changed(); }
+      if (c && c.items) { cart = Object.assign(emptyCart(), c); if (cart.advance && !cart.edit && !cart.items.length) { cart = emptyCart(); persist(); } if (root) changed(); }
     });
   };
 })();

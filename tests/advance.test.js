@@ -36,3 +36,28 @@ test('backup check keeps good advance orders and works the advance out again', (
   const o = BackupCheck.order({ id: 'b1', createdAt: now, items: [item], total: 30, payment: 'cash', status: 'paid', advance: 10, advanceBy: 'upi', advanceId: 'a1' });
   assert.deepEqual([o.advance, o.advanceBy, o.advanceId], [10, 'upi', 'a1']);
 });
+
+test('a delivered order stays delivered, whatever another device does to its own open copy', () => {
+  const pc = require('../server/push-core.js');
+  const one = (...l) => { const r = [l, l.slice().reverse()].map((x) => sc.mergeAdvance(x.map((e) => ({ advance: [e] })))[0]); assert.deepEqual(r[0], r[1]); return r[0]; };
+  const done = adv({ status: 'delivered', deliveredAt: now + 5, updatedAt: now + 5, billNo: 183 });
+  const seen = adv({ updatedAt: now + 9 * H, seen: [24, 12, 1] }); // reminder pressed on the laptop afterwards
+  assert.equal(one(done, seen).status, 'delivered');
+  assert.equal(one(adv({ status: 'cancelled', cancelledAt: now + 5, updatedAt: now + 5 }), seen).status, 'cancelled');
+  // its bill was cancelled: open again, also when the laptop still has the delivered copy
+  const again = adv({ reopenedAt: now + H, updatedAt: now + H });
+  assert.equal(one(done, again, seen).status, 'open');
+  assert.equal(one(done, again, seen).reopenedAt, now + H);
+  assert.equal(one(done, again, seen, adv({ status: 'delivered', deliveredAt: now + 2 * H, updatedAt: now + 2 * H, billNo: 190 })).billNo, 190);
+  // both open: the last change counts, as before
+  assert.equal(one(adv({ note: 'old' }), adv({ note: 'new', updatedAt: now + 1 })).note, 'new');
+  assert.equal(BackupCheck.advances([again])[0].reopenedAt, now + H);
+  // phone messages follow the same rule
+  const p = { keys: null, owners: { o1: { subs: [], since: 0, orders: {}, sent: {} } } };
+  const due = { dueAt: now + 10 * H };
+  pc.setOrders(p, 'o1', 'C1', 'pc', pc.entries([Object.assign({}, done, due)], '', now), now);
+  pc.setOrders(p, 'o1', 'C1', 'laptop', pc.entries([Object.assign({}, seen, due, { from: now })], '', now), now);
+  assert.equal(pc.anyDue(p, now + 9.5 * H, 0), false);
+  pc.setOrders(p, 'o1', 'C1', 'pc', pc.entries([Object.assign({}, again, due, { from: now })], '', now), now);
+  assert.equal(pc.anyDue(p, now + 9.5 * H, 0), true);
+});
