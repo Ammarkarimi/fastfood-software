@@ -5,7 +5,7 @@
  * Bills and expenses are view only; items and rates can be changed and reach the shop when it is online.
  *
  * Every read is counted by the server's storage. What was read is kept on this device and read again
- * only after the next of the CHECKS times, or when the owner presses Refresh. Refresh also asks the
+ * only after the next hourly time (lastCheck), or when the owner presses Refresh. Refresh also asks the
  * shops' computers for their newest bills (sync.js, "the owner's Refresh") and waits for them.
  */
 (function () {
@@ -47,16 +47,9 @@
   }
 
   // ---------------------------------------------------------------- what was read, kept on this device
-  // [hour, minute] in India: five minutes after the shops send (TIMES in sync.js)
-  var CHECKS = [[15, 35], [23, 5]], IST = 330 * 60e3;
-  function lastCheck(now) {
-    var day = Math.floor((now + IST) / 864e5) * 864e5 - IST, best = 0;
-    CHECKS.forEach(function (c) {
-      var t = day + (c[0] * 60 + c[1]) * 60e3;
-      best = Math.max(best, t <= now ? t : t - 864e5);
-    });
-    return best;
-  }
+  /** New data is read at five minutes past every hour in India: the shops send on the hour (lastTime in sync.js). */
+  var HOUR = 36e5, IST = 5.5 * HOUR, AFTER = 5 * 60e3;
+  function lastCheck(now) { return Math.floor((now + IST - AFTER) / HOUR) * HOUR - IST + AFTER; }
   /** Small key-value store in IndexedDB; in memory where the browser has none. */
   var Kept = (function () {
     var mem = {}, db = null;
@@ -275,7 +268,7 @@
     drawNote();
     el.innerHTML =
       '<div class="page-head"><div><h1>All shops</h1><p class="muted small">' + esc(App.fmtDate(old || Date.now())) + (o.overview && o.overview.owner ? ', ' + esc(o.overview.owner.name) : '') + '</p></div></div>' +
-      (old ? '<p class="notice">These are the sales of ' + esc(App.fmtDate(old)) + '. The sales of today come after 3:30 pm, or when you press Refresh.</p>' : '') +
+      (old ? '<p class="notice">These are the sales of ' + esc(App.fmtDate(old)) + '. The sales of today come within about an hour, or when you press Refresh.</p>' : '') +
       (o.missed.length ? '<p class="notice">' + esc(missedText()) + '</p>' : '') +
       (list.length > 1 ?
         '<div class="kpis ov-total">' +
@@ -288,7 +281,7 @@
       advanceCard(list) +
       (list.length ? '<div class="ov-grid">' + list.map(shopCard).join('') + '</div>' :
         '<div class="empty"><h2>No shops yet</h2><p class="muted">Ask your software provider to add your shops to your login.</p></div>') +
-      '<p class="muted small ov-note">Each shop sends its bills at 3:30 pm and 11:00 pm, and advance orders within about a minute, while its billing app is open and online. This page checks for new bills at 3:35 pm and 11:05 pm. To get the newest bills at any other time, press Refresh: the shop sends them within about half a minute. Figures are from the time shown on each shop.</p>';
+      '<p class="muted small ov-note">Each shop sends its bills every hour, and advance orders within about a minute, while its billing app is open and online. This page checks for new bills at five minutes past every hour. To get the newest bills at any other time, press Refresh: the shop sends them within about half a minute. Figures are from the time shown on each shop.</p>';
     el.addEventListener('click', function (e) {
       if (e.target.closest('[data-all-adv]')) return App.go('advance');
       var b = e.target.closest('[data-open]');
@@ -457,7 +450,7 @@
     }, function (err) { App.toast(err.message, 'warn'); });
   });
   $('#o-logout').addEventListener('click', function () { OwnerPush.off().then(function () { logout(); }); });
-  // ---------------------------------------------------------------- new data: at the CHECKS times, or by Refresh
+  // ---------------------------------------------------------------- new data: every hour, or by Refresh
   var DATA_PAGES = ['overview', 'advance', 'reports', 'orders', 'expenses'], loading = false, triedAt = 0;
   function typing() {
     var a = document.activeElement;

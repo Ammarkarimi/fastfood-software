@@ -3,8 +3,8 @@
  *
  * Every shop with a licence keeps a copy of its bills, expenses, items and settings on the server,
  * so a new or replaced device can get everything back (S.restore). Data is sent only when something
- * changed, at the fixed times of the day in TIMES, and only when online. Every send is a paid write
- * at the server's storage, so there are few of them. Billing never waits for it: all data stays on
+ * changed, once every hour (lastTime), and only when online. Every send is a paid write at the
+ * server's storage, so it is not sent more often. Billing never waits for it: all data stays on
  * this device and without internet everything works as before.
  *
  * Advance orders go within about a minute, as the owner's phone reminders need them. Shops whose
@@ -63,22 +63,12 @@
     else if (store === 'expenses') mark(v.date);
   }
 
-  // the day's sends [hour, minute], this device's clock. A time missed (computer off or no
-  // internet) is made up as soon as the app is open and online again.
-  var TIMES = [[15, 30], [23, 0]];
+  // Sent once every hour, on the hour of this device's clock, when something changed. An hour missed
+  // (computer off or no internet) is made up as soon as the app is open and online again.
   var RETRY_GAP = 600e3, TOUCH_GAP = 60e3, touchTimer = null;
 
-  /** The last of the fixed times that has passed. */
-  function lastTime(now) {
-    var best = 0;
-    [0, -1].forEach(function (back) {
-      TIMES.forEach(function (t) {
-        var d = new Date(now); d.setDate(d.getDate() + back); d.setHours(t[0], t[1], 0, 0);
-        if (d.getTime() <= now) best = Math.max(best, d.getTime());
-      });
-    });
-    return best;
-  }
+  /** The start of the present hour. */
+  function lastTime(now) { return new Date(now).setMinutes(0, 0, 0); }
   /** What a shop should send now: 'all', 'advance' (an advance order changed) or ''. */
   function wanted(st, now) {
     if (st.lastError && st.lastTryAt <= now && now - st.lastTryAt < RETRY_GAP) return '';
@@ -108,7 +98,7 @@
   };
   /**
    * The app was just opened, e.g. after a power cut: bills not sent yet go at once instead of at
-   * the next fixed time. Not within 5 minutes of the last send.
+   * the next hour. Not within 5 minutes of the last send.
    */
   function afterOpening(st) {
     if (Object.keys(st.dirty).length && Date.now() - st.doneAt > 300e3) st.doneAt = 0;
@@ -435,7 +425,7 @@
   // ---------------------------------------------------------------- send
   /**
    * Sends what changed. force: also ask for owner changes when nothing changed here.
-   * advanceOnly: for an advance order; the item list waits for the next fixed time.
+   * advanceOnly: for an advance order; the item list waits for the next hour.
    * at: answers the owner's Refresh of that time; today's bills go even when nothing changed.
    */
   S.run = function (force, advanceOnly, at) {
@@ -898,7 +888,7 @@
       '</table>' +
       '<div class="btn-row"><button class="btn" data-sync-now>' + Icons.svg('upload') + 'Send now</button>' +
         '<button class="btn" data-sync-restore>' + Icons.svg('download') + 'Restore from cloud</button></div>' +
-      '<p class="muted small">Bills, expenses, items and settings of this shop are copied to the cloud at 3:30 pm and 11:00 pm, while this app is open and online. If it is closed at that time, they are copied when it is opened next. To copy them at once, press Send now.</p>' +
+      '<p class="muted small">Bills, expenses, items and settings of this shop are copied to the cloud every hour, while this app is open and online. If it is closed at that time, they are copied when it is opened next. To copy them at once, press Send now.</p>' +
       '<p class="muted small">Advance orders are copied within about a minute.</p>' +
       '<p class="muted small">If this device breaks or is replaced, enter the same licence code on the new device and restore everything from the cloud. The PIN is not copied.</p>' +
       (dash ? '<p class="muted small">Item and rate changes made by the owner arrive here about every ' + every + ' minutes.</p>' : '');
