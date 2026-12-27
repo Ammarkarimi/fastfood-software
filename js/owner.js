@@ -174,16 +174,25 @@
   // ---------------------------------------------------------------- shop switcher
   function shops() { return (o.overview && o.overview.shops) || []; }
   function curShop() { return shops().find(function (s) { return s.code === o.shop; }); }
+  var ALL = '*'; // chosen in the shop list: all shops together
+  function together() { return o.shop === ALL && shops().length > 1; }
+  function togetherName() { return shops().length === 2 ? 'Both shops' : 'All shops'; }
 
   function drawSwitch() {
     var sel = $('#o-switch');
-    sel.innerHTML = shops().map(function (s) {
+    sel.innerHTML = (shops().length > 1 ? '<option value="' + ALL + '"' + (o.shop === ALL ? ' selected' : '') + '>' + esc(I18N.t(togetherName())) + '</option>' : '') + shops().map(function (s) {
       return '<option value="' + esc(s.code) + '"' + (s.code === o.shop ? ' selected' : '') + '>' + esc(s.shopName) + '</option>';
     }).join('');
     drawNote();
   }
   function drawNote() {
     var s = curShop();
+    if (together()) {
+      // the older of the times: up to then the figures of every shop are complete
+      var at = shops().map(sentAt).filter(Boolean).sort()[0];
+      $('#o-shop-note').innerHTML = at ? '<span class="muted">' + esc(upTo(at)) + '</span>' : '';
+      return;
+    }
     $('#o-shop-note').innerHTML = s ? statusBadge(s) + ' <span class="muted">' + esc(updatedText(s)) + '</span>' : '';
   }
 
@@ -192,9 +201,9 @@
     if (s.status === 'expired') return '<span class="badge bad">Licence expired</span>';
     return '';
   }
-  function updatedText(s) {
-    var at = (s.today && s.today.updatedAt) || s.lastSyncAt;
-    if (!at) return 'No data received from this shop yet';
+  function sentAt(s) { return (s.today && s.today.updatedAt) || s.lastSyncAt; }
+  function updatedText(s) { return sentAt(s) ? upTo(sentAt(s)) : 'No data received from this shop yet'; }
+  function upTo(at) {
     return 'Data up to ' + (new Date(at).toDateString() === new Date().toDateString() ? App.fmtTime(at) + ' today' : App.fmtDateTime(at));
   }
 
@@ -203,6 +212,7 @@
     o.shop = code;
     try { localStorage.setItem(SHOP_KEY, code); } catch (e) { /* ignore */ }
     drawSwitch();
+    if (together()) return selectAll();
     var s = curShop();
     App.settings = Object.assign({}, App.DEFAULT_SETTINGS, { shopName: s ? s.shopName : '' });
     App.products = DB.setShop(code, null);
@@ -214,6 +224,26 @@
       App.applyLook();
       document.title = 'Owner dashboard - ' + App.settings.shopName;
     });
+  }
+
+  /** All shops together: their bills, expenses and items joined (owner-db.js). */
+  function selectAll() {
+    var list = shops().map(function (s) { return { code: s.code, name: s.shopName }; });
+    var names = list.map(function (s) { return s.name; }).join(' & ');
+    var show = function () {
+      // name and address: of all; tax settings: of the shop with a GSTIN
+      var main = (list.find(function (s) { return s.settings && s.settings.gstin; }) || list[0]).settings || {};
+      var each = function (k) { return list.map(function (s) { return (s.settings && s.settings[k]) || ''; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }); };
+      var pre = each('billPrefix');
+      App.settings = Object.assign({}, App.DEFAULT_SETTINGS, main, { shopName: names, gstin: each('gstin').join(', '), billPrefix: pre.length === 1 ? pre[0] : '' });
+      App.products = DB.setShops(ALL, list);
+      App.applyLook();
+      document.title = 'Owner dashboard - ' + names;
+    };
+    show();
+    return Promise.all(list.map(function (s) {
+      return read('catalog', { code: s.code }).then(function (c) { s.settings = c.settings || {}; s.products = c.products || []; });
+    })).then(function () { if (o.shop === ALL) show(); });
   }
 
   DB.onItemsSaved = function () { App.toast('Saved. It reaches the shop when its billing app is next online.', 'ok'); };
@@ -234,9 +264,10 @@
   }
 
   function overviewPage(el) {
-    var list = shops();
+    var list = shops(), seen = {};
     var all = list.reduce(function (a, s) {
       var t = s.today || {};
+      (t.combined || []).forEach(function (id) { if (seen[id]) a.bills--; seen[id] = 1; }); // a combined bill is one bill
       a.sales += t.sales || 0; a.bills += t.bills || 0; a.expenses += t.expenses || 0; a.due += (t.pay && t.pay.due) || 0;
       return a;
     }, { sales: 0, bills: 0, expenses: 0, due: 0 });
@@ -352,7 +383,16 @@
     var page = App.pages[id];
     var render = page.render;
     page.render = function (el) {
-      if (!curShop()) { el.innerHTML = '<div class="empty"><h2>No shop selected</h2></div>'; return; }
+      if (together() && id === 'products') {
+        el.innerHTML = '<div class="page-head"><div><h1>Products</h1></div></div><div class="empty"><h2>Choose a shop</h2><p class="muted">Each shop has its own items and rates.</p><div class="btn-row" style="justify-content:center">' +
+          shops().map(function (s) { return '<button class="btn notranslate" data-pick="' + esc(s.code) + '">' + esc(s.shopName) + '</button>'; }).join('') + '</div></div>';
+        el.querySelector('.btn-row').addEventListener('click', function (e) {
+          var b = e.target.closest('[data-pick]');
+          if (b) selectShop(b.dataset.pick).then(App.refresh, function (err) { App.toast(err.message, 'warn'); });
+        });
+        return;
+      }
+      if (!curShop() && !together()) { el.innerHTML = '<div class="empty"><h2>No shop selected</h2></div>'; return; }
       drawNote();
       render(el);
     };
@@ -362,7 +402,7 @@
     return read('overview', null, force).then(function (r) {
       o.overview = r;
       App.syncMinutes = r.syncMinutes;
-      if (!curShop() && r.shops.length) o.shop = r.shops[0].code;
+      if (!curShop() && !together() && r.shops.length) o.shop = r.shops[0].code;
       $('#o-owner').textContent = r.owner.name;
       var words = String(r.owner.name || '').split(/\s+/).filter(Boolean);
       $('#o-mark').textContent = ((words[0] || 'F')[0] + (words[1] ? words[1][0] : '')).toUpperCase();

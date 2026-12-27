@@ -273,15 +273,7 @@
   };
 
   /** A combined bill as the customer got it: all items and the full amount, status from this part. */
-  C.whole = function (part) {
-    var f = part.combo && part.combo.full;
-    if (!f) return part;
-    return Object.assign({}, f, {
-      id: part.id, billNo: part.billNo, serial: part.serial, createdAt: part.createdAt, day: part.day,
-      status: part.status, payment: part.payment, paidAt: part.paidAt, cancelledAt: part.cancelledAt,
-      combo: part.combo, edits: part.edits, editedAt: part.editedAt, editLog: part.editLog || f.editLog
-    });
-  };
+  C.whole = Pricing.wholeBill;
 
   /** Item id of the other shop as used in this screen's cart. */
   C.mark = function (id) { return C.isOther(id) ? id : X + id; };

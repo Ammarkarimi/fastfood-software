@@ -146,7 +146,7 @@
       all.map(function (o) {
         var items = o.items.map(function (i) { return App.nameCase(i.name) + ' ' + Pricing.lineQty(i); }).join(', ');
         var bl = billOf.get(o) || { here: o };
-        var shopTag = !pair ? (o.combo ? ' <span class="badge">Combined</span>' : '')
+        var shopTag = !pair ? (o.shopTag ? ' <span class="badge notranslate">' + esc(o.shopTag) + '</span>' : o.combo ? ' <span class="badge">Combined</span>' : '')
           : bl.both ? ' <span class="badge">Combined</span>'
           : ' <span class="badge notranslate">' + esc(bl.here ? pair.here : pair.other) + '</span>';
         var attr = bl.here ? 'data-oid="' + esc(bl.here.id) + '"' : 'data-xid="' + esc(bl.there.id) + '"';
@@ -294,7 +294,7 @@
     var rows = [['Date', 'Time', 'Shop', 'Bill / token no.', 'Running no.', 'Status', 'Payment', 'Order type', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Tax', 'Round off', 'Total', 'Note', 'Edited', 'Paid in advance']];
     list.slice().reverse().forEach(function (o) {
       var bl = billOf.get(o) || {};
-      rows.push([o.day || App.dateKey(o.createdAt), App.fmtTime(o.createdAt), !pair ? (Licence.state && Licence.state.shopName) || App.settings.shopName : bl.both && ui.shop !== 'here' && ui.shop !== 'there' ? pair.here + ' & ' + pair.other : (bl.here && ui.shop !== 'there' ? pair.here : pair.other), o.billNo, o.serial || '', o.status, o.payment, o.orderType, o.customerName, o.customerPhone,
+      rows.push([o.day || App.dateKey(o.createdAt), App.fmtTime(o.createdAt), !pair ? o.shopTag || (window.Licence && Licence.state && Licence.state.shopName) || App.settings.shopName : bl.both && ui.shop !== 'here' && ui.shop !== 'there' ? pair.here + ' & ' + pair.other : (bl.here && ui.shop !== 'there' ? pair.here : pair.other), o.billNo, o.serial || '', o.status, o.payment, o.orderType, o.customerName, o.customerPhone,
         o.items.map(function (i) { return App.nameCase(i.name) + ' ' + Pricing.lineQty(i) + ' = ' + i.amount; }).join('; '),
         o.subtotal, o.discount, o.tax, o.roundOff, o.total, o.note, o.edits ? 'edited ' + App.fmtDateTime(o.editedAt) : '', o.advance || '']);
     });

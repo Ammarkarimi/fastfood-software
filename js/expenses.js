@@ -57,7 +57,7 @@
     $('#e-to', el).addEventListener('change', function (e) { ui.to = e.target.value || ui.to; load(); });
     $('#e-csv', el).addEventListener('click', function () {
       if (!items.length) return App.toast('Nothing to export');
-      var rows = [['Date', 'Type', 'Details', 'Paid by', 'Amount']].concat(items.map(function (x) { return [x.date, x.category, x.note, x.method, x.amount]; }));
+      var rows = [['Date', 'Type', 'Details', 'Paid by', 'Amount'].concat(items.some(function (x) { return x.shopTag; }) ? ['Shop'] : [])].concat(items.map(function (x) { return [x.date, x.category, x.note, x.method, x.amount].concat(x.shopTag || []); }));
       App.downloadFile('expenses_' + ui.from + '_to_' + ui.to + '.csv', App.toCsv(rows), 'text/csv;charset=utf-8');
     });
     $('#e-list', el).addEventListener('click', function (e) {
@@ -87,7 +87,7 @@
         }).join('') + '</div>' +
         '<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Type</th><th>Details</th><th>Paid by</th><th class="num">Amount</th><th></th></tr></thead><tbody>' +
         items.map(function (x) {
-          return '<tr><td class="nowrap">' + esc(App.fmtDate(App.parseDateKey(x.date))) + '</td><td class="notranslate">' + esc(x.category) + '</td><td class="notranslate">' + esc(x.note || '') + '</td><td>' + esc(x.method || '') + '</td>' +
+          return '<tr><td class="nowrap">' + esc(App.fmtDate(App.parseDateKey(x.date))) + '</td><td class="notranslate">' + esc(x.category) + '</td><td class="notranslate">' + esc(x.note || '') + (x.shopTag ? ' <span class="badge">' + esc(x.shopTag) + '</span>' : '') + '</td><td>' + esc(x.method || '') + '</td>' +
             '<td class="num"><b>' + esc(App.money(x.amount)) + '</b></td><td>' + (App.ownerMode ? '' : '<button class="icon-btn" data-del="' + esc(x.id) + '" title="Delete" aria-label="Delete">' + Icons.svg('trash') + '</button>') + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     });

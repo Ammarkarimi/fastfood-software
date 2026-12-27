@@ -291,6 +291,7 @@ function todaySummary(lives, today) {
     sales: r2(ok.reduce((a, o) => a + (Number(o.total) || 0), 0)),
     expenses: r2(m.expenses.reduce((a, x) => a + (Number(x.amount) || 0), 0)),
     cancelled: m.orders.length - ok.length,
+    combined: ok.map((o) => o.combo && o.combo.id).filter(Boolean), // to count a bill of two shops once
     pay,
     advanceTaken,
     lastBillAt: ok.reduce((a, o) => Math.max(a, o.createdAt || 0), 0) || null,

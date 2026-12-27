@@ -1,13 +1,14 @@
 /*
  * Owner dashboard (owner.html): stands in for the shop's DB (db.js), so the shop app's
  * Reports, Orders, Expenses and Products screens work unchanged on one shop's data from the server.
+ * With "Both shops" chosen the bills of all shops are joined; a combined bill is one bill, as the customer got it.
  * Bills and expenses are read only. Item changes are sent to the server for the shop to apply.
  */
 (function () {
   'use strict';
   var FIELDS = ['name', 'category', 'code', 'type', 'per', 'unit', 'price', 'color', 'image', 'active', 'trackStock', 'stock', 'lowStock', 'sort'];
   var LIVE_MS = 60 * 1000, OLD_MS = 10 * 60 * 1000;
-  var st = { code: '', months: {}, products: [], base: {}, kv: {} };
+  var st = { code: '', parts: null, months: {}, products: [], base: {}, kv: {} };
 
   var DB = { api: null };
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
@@ -15,11 +16,38 @@
 
   /** Switch to another shop: forget the previous shop's data. */
   DB.setShop = function (code, catalog) {
-    st.code = code; st.months = {}; st.base = {};
+    st.code = code; st.parts = null; st.months = {}; st.base = {}; st.adv = null;
     st.products = (catalog && catalog.products) || [];
     st.products.forEach(function (p) { st.base[p.id] = copy(p); });
     return st.products;
   };
+  /** All shops together. parts: [{ code, name, settings, products }]. */
+  DB.setShops = function (code, parts) {
+    var seen = {};
+    DB.setShop(code, null);
+    st.parts = parts;
+    st.products = parts.reduce(function (a, s) { return a.concat(s.products || []); }, []).filter(function (p) { return seen[p.id] ? false : (seen[p.id] = true); });
+    return st.products;
+  };
+  function codes() { return st.parts ? st.parts.map(function (s) { return s.code; }) : [st.code]; }
+
+  /** The replies for one month of several shops as one. */
+  function join(replies, parts) {
+    var orders = [], combined = {}, expenses = [];
+    replies.forEach(function (r, i) {
+      var s = parts[i], h = s.settings || {};
+      (r.orders || []).forEach(function (o) {
+        var k = o.combo && o.combo.id;
+        if (k && combined[k]) { orders[combined[k] - 1] = Pricing.wholeBill(combined[k + ':part']); return; }
+        // a bill printed again has the name and address of its own shop
+        orders.push(Object.assign({ head: { shopName: h.shopName || s.name, tagline: h.tagline, address: h.address, phone: h.phone, gstin: h.gstin, footer: h.footer, billPrefix: h.billPrefix } }, o, { shopTag: s.name }));
+        if (k) { combined[k] = orders.length; combined[k + ':part'] = o; }
+      });
+      (r.expenses || []).forEach(function (e) { expenses.push(Object.assign({}, e, { shopTag: s.name })); });
+    });
+    return { orders: orders, expenses: expenses, updatedAt: replies.reduce(function (a, r) { return r.updatedAt && (!a || r.updatedAt > a) ? r.updatedAt : a; }, null) };
+  }
+
   DB.forget = function () { st.months = {}; st.adv = null; };
 
   function monthKeys(from, to) {
@@ -39,7 +67,10 @@
     var c = st.months[mo], cur = mo === App.dateKey().slice(0, 7);
     if (c && Date.now() - c.at < (cur ? LIVE_MS : OLD_MS)) return c.promise;
     var code = st.code;
-    var p = DB.api('month', { code: code, month: mo }).then(function (r) {
+    var parts = st.parts;
+    var p = Promise.all(codes().map(function (c1) { return DB.api('month', { code: c1, month: mo }); })).then(function (r) {
+      return parts ? join(r, parts) : r[0];
+    }).then(function (r) {
       if (code !== st.code) return { orders: [], expenses: [] };
       if (r.updatedAt && (!DB.updatedAt || r.updatedAt > DB.updatedAt)) DB.updatedAt = r.updatedAt;
       return r;
@@ -73,7 +104,7 @@
   // the shop's advance orders (Reports: money taken in advance)
   function advance() {
     var code = st.code;
-    if (!st.adv || st.adv.code !== code || Date.now() - st.adv.at > LIVE_MS) st.adv = { code: code, at: Date.now(), p: DB.api('advance', { code: code }).then(function (r) { return r.advance || []; }, function () { return []; }) };
+    if (!st.adv || st.adv.code !== code || Date.now() - st.adv.at > LIVE_MS) st.adv = { code: code, at: Date.now(), p: Promise.all(codes().map(function (c1) { return DB.api('advance', { code: c1 }).then(function (r) { return r.advance || []; }, function () { return []; }); })).then(function (l) { return [].concat.apply([], l); }) };
     return st.adv.p;
   }
   DB.getKV = function (key, def) {

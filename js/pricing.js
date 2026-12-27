@@ -121,6 +121,17 @@
     return line;
   }
 
+  /** A combined bill as the customer got it: all items and the full amount, status from this shop's part. */
+  function wholeBill(part) {
+    var f = part.combo && part.combo.full;
+    if (!f) return part;
+    return Object.assign({}, f, {
+      id: part.id, billNo: part.billNo, serial: part.serial, createdAt: part.createdAt, day: part.day,
+      status: part.status, payment: part.payment, paidAt: part.paidAt, cancelledAt: part.cancelledAt,
+      combo: part.combo, edits: part.edits, editedAt: part.editedAt, editLog: part.editLog || f.editLog
+    });
+  }
+
   /** "kg", "100 g", "L", "250 ml", "piece": the label after "per". */
   function perLabel(product) {
     var per = baseOf(product);
@@ -197,6 +208,7 @@
     amountFor: amountFor,
     qtyForAmount: qtyForAmount,
     formatQty: formatQty,
+    wholeBill: wholeBill,
     packsOf: packsOf,
     lineQty: lineQty,
     setPacks: setPacks,
