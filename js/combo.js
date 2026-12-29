@@ -152,6 +152,7 @@
       var p = products.find(function (x) { return x.id === it.productId; });
       if (p && p.trackStock) {
         p.stock = round2((Number(p.stock) || 0) + sign * (Number(it.qty) || 0));
+        p.stockAt = Date.now();
         changed.push(p);
       }
     });
@@ -350,7 +351,9 @@
         '<small class="muted">Address, phone, footer, tax and paper size are taken from this shop\'s settings.</small></label>' +
       (p && p.locked ? '<p class="field-warn small">The licence of ' + esc(p.name) + ' is not active, so its items are not shown in billing.</p>' : '');
     function save() {
+      var was = C.conf;
       C.conf = { off: !box.querySelector('#combo-on').checked, header: box.querySelector('#combo-head').value.trim().slice(0, 80) };
+      if (window.Sync) Sync.changed([].concat(was.off !== C.conf.off ? 'comboOff' : [], (was.header || '') !== C.conf.header ? 'comboHeader' : []));
       return DB.setKV('combo', C.conf).then(function () {
         var sv = document.getElementById('s-saved');
         if (sv) { sv.hidden = false; clearTimeout(sv._t); sv._t = setTimeout(function () { sv.hidden = true; }, 1500); }

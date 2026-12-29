@@ -528,7 +528,9 @@
   App.updateLockBtn = updateLockBtn;
 
   // ---------------------------------------------------------------- data
-  App.saveSettings = function (patch) {
+  /** quiet: not a change made by the user here (first setup, or taken from the cloud copy). */
+  App.saveSettings = function (patch, quiet) {
+    if (!quiet && window.Sync) Sync.changed(Object.keys(patch || {}).filter(function (k) { return patch[k] !== App.settings[k]; }));
     Object.assign(App.settings, patch || {});
     moneyFmtCache = {};
     applyTheme();
@@ -544,6 +546,7 @@
     return DB.put('products', p);
   };
   App.deleteProduct = function (id) {
+    if (window.Sync) Sync.deleted(App.products.filter(function (p) { return p.id === id; }), App.products.filter(function (p) { return p.id !== id; }));
     App.products = App.products.filter(function (p) { return p.id !== id; });
     return DB.delete('products', id);
   };
@@ -563,10 +566,11 @@
 
   App.saveHeld = function () { return DB.setKV('held', App.held); };
 
-  App.loadSample = function () {
+  /** first: loaded while setting up a device. Marked as older than any item the shop has on another device. */
+  App.loadSample = function (first) {
     var now = Date.now();
     var list = window.SAMPLE_PRODUCTS.map(function (s, i) {
-      return Object.assign({ id: App.uid() + i, active: true, trackStock: false, stock: 0, lowStock: 0, createdAt: now, updatedAt: now, sort: i, image: App.libraryMatch(s.name) }, s);
+      return Object.assign({ id: App.uid() + i, active: true, trackStock: false, stock: 0, lowStock: 0, createdAt: now, updatedAt: first ? 1 : now, sort: i, image: App.libraryMatch(s.name) }, s);
     });
     App.products = App.products.concat(list);
     return DB.putMany('products', list);
@@ -579,13 +583,14 @@
     return m && m.count > 0 ? m : null;
   };
   /** Replaces the items on this device with the shop's menu. Resolves the number of items. */
-  App.loadShopMenu = function () {
+  App.loadShopMenu = function (first) {
     return Licence.fetchMenu().then(function (res) {
       var now = Date.now();
       var list = (res.products || []).filter(function (p) { return p && p.id && p.name; }).map(function (p) {
-        return Object.assign({}, p, { image: p.image || App.libraryMatch(p.name), updatedAt: now });
+        return Object.assign({}, p, { image: p.image || App.libraryMatch(p.name), updatedAt: first ? 1 : now });
       });
       if (!list.length) throw new Error('No menu has been set up for this shop.');
+      if (window.Sync && !first) Sync.deleted(App.products.filter(function (p) { return !list.some(function (n) { return n.id === p.id; }); }), list);
       return Lost.keep().then(function () { return DB.clear('products'); }).then(function () { return DB.putMany('products', list); }).then(function () {
         App.products = list;
         return DB.setKV('menuRev', res.rev || 0);
@@ -650,6 +655,7 @@
       var p = App.productById(it.productId);
       if (p && p.trackStock) {
         p.stock = Pricing.round2((Number(p.stock) || 0) + sign * (Number(it.qty) || 0));
+        p.stockAt = Date.now();
         changed.push(p);
       }
     });
@@ -901,10 +907,10 @@
           var name = (f.get('shopName') || '').trim();
           if (name) patch.shopName = name;
           setupDone = true;
-          var menu = choice === 'shop' ? App.loadShopMenu().then(function (n) {
+          var menu = choice === 'shop' ? App.loadShopMenu(true).then(function (n) {
             return DB.setKV('menuAsked', shopMenu.rev).then(function () { return n; });
           }, function (err) { return { error: err }; }) : null;
-          Promise.all([App.saveSettings(patch), sample ? App.loadSample() : null, DB.setKV('setupDone', true), menu]).then(function (r) {
+          Promise.all([App.saveSettings(patch, true), sample ? App.loadSample(true) : null, DB.setKV('setupDone', true), menu]).then(function (r) {
             h.close();
             var got = r[3];
             if (choice === 'shop' && typeof got === 'number') { App.toast('Menu loaded: ' + got + ' items', 'ok'); App.go('billing'); return; }

@@ -22,7 +22,7 @@
   var S = { state: null, running: false, tick: function () { return Promise.resolve(); } };
   var ready = null;
 
-  function blank() { return { dirty: {}, ownerRev: -1, initDone: false, liveHash: '', liveDate: '', catalogHash: '', lastSentAt: 0, lastTryAt: 0, lastError: '', doneAt: 0, touched: 0 }; }
+  function blank() { return { dirty: {}, ownerRev: -1, initDone: false, liveHash: '', liveDate: '', catalogHash: '', lastSentAt: 0, lastTryAt: 0, lastError: '', doneAt: 0, touched: 0, itemMark: '', joined: false }; }
   function load() {
     if (!ready) ready = DB.getKV(KEY, null).then(function (s) { S.state = Object.assign(blank(), s || {}); return S.state; });
     return ready;
@@ -33,6 +33,7 @@
   S.enabled = on;
 
   // all settings for the cloud copy; the PIN, printer and direct printing belong to the device
+  // (theme and paper size go to a new device, but are not kept the same: BackupCheck.DEVICE_SETTINGS)
   var BACKUP_SKIP = ['pin', 'pinHash', 'printerName', 'directPrint', 'lastBackupAt'];
   function backupSettings(all) {
     var out = {};
@@ -46,6 +47,106 @@
     var out = {};
     SETTING_KEYS.forEach(function (k) { if (all && k in all) out[k] = all[k]; });
     return out;
+  }
+
+  // ---------------------------------------------------------------- items and settings the same on all devices
+  // Every device of a shop sends its items and settings when they changed (S.run) and takes over what
+  // another device changed later (pull; the rules are in BackupCheck.inStep). For that the time of each
+  // change is kept: items carry it (updatedAt), settings and deleted items have it here.
+  var EDITS = 'edits', editing = Promise.resolve();
+  function readEdits(db) { return (db || DB).getKV(EDITS, null).then(BackupCheck.edits); }
+  function note(fn) {
+    editing = editing.catch(function () { /* the next one still counts */ }).then(function () { return readEdits(); }).then(function (e) { fn(e); return DB.setKV(EDITS, e); });
+    return editing;
+  }
+  /** Settings changed by the user on this device. */
+  S.changed = function (keys) {
+    keys = keys.filter(function (k) { return BackupCheck.DEVICE_SETTINGS.indexOf(k) < 0; });
+    if (keys.length) note(function (e) { keys.forEach(function (k) { e.set[k] = Date.now(); }); });
+  };
+  /** Items deleted on this device. left: the items still there (another one may have the same name). */
+  S.deleted = function (list, left) {
+    if (!list.length) return;
+    var names = {}, now = Date.now();
+    left.forEach(function (p) { names[BackupCheck.nameKey(p.name)] = 1; });
+    note(function (e) {
+      list.forEach(function (p) {
+        var k = BackupCheck.nameKey(p.name);
+        e.gone[p.id] = now;
+        if (!names[k]) e.gone['n:' + k] = now;
+      });
+    });
+  };
+  /** All settings of a shop, with those of combined billing. */
+  function withCombo(all, conf) { return Object.assign({}, App.DEFAULT_SETTINGS, all || {}, { comboHeader: String((conf && conf.header) || ''), comboOff: !!(conf && conf.off) }); }
+  function cleanSettings(s) { return BackupCheck.settings(s || {}, withCombo()); }
+  function catalogOf(products, all, edits) {
+    products = products.slice().sort(function (a, b) { return a.id < b.id ? -1 : 1; }); // the same list always gives the same mark
+    return { products: products, settings: ownerSettings(all), backup: backupSettings(all), edits: { set: edits.set, gone: edits.gone } };
+  }
+  /** As it is sent: with the owner's changes so far, and when a bill was last made on this device. */
+  function catalogFile(c, st) { return Object.assign({ ownerRev: Math.max(0, st.ownerRev) }, c, { edits: Object.assign({ made: madeAt() }, c.edits) }); }
+
+  /**
+   * Takes over what other devices of this shop changed in items and settings. st is saved by the caller.
+   * Resolves the number of changes. A failed question changes nothing and is asked again next time.
+   */
+  function pull(db, lic, st) {
+    var home = db === DB;
+    return editing.catch(function () { /* see note */ }).then(function () { return ask({ restore: 'newer', mark: st.joined ? st.itemMark || '' : '?' }, lic); }).then(function (x) {
+      if (x.same || !Array.isArray(x.lists)) return 0;
+      var lists = x.lists.map(function (l) {
+        return { products: (l.products || []).map(BackupCheck.product).filter(Boolean), settings: cleanSettings(l.settings), edits: BackupCheck.edits(l.edits), ownerRev: Number(l.ownerRev) || 0, made: Number(l.edits && l.edits.made) || 0 };
+      });
+      return Promise.all([db.getAll('products'), home ? App.settings : db.getKV('settings', null), db.getKV('combo', null), readEdits(db)]).then(function (r) {
+        var m = mainNow(), made = madeAt(), all = withCombo(r[1], r[2]);
+        var main = m ? !!m.me : made > lists.reduce(function (a, l) { return Math.max(a, l.made); }, 0);
+        var s = BackupCheck.inStep({ products: r[0], settings: all, edits: r[3] }, lists, { now: Date.now(), join: !st.joined, keep: main });
+        var keys = Object.keys(s.settings), combo = keys.filter(function (k) { return /^combo/.test(k); }).length;
+        Object.assign(all, s.settings);
+        var plain = {};
+        keys.forEach(function (k) { if (!/^combo/.test(k)) plain[k] = s.settings[k]; });
+        return (home && s.del.length ? Lost.keep() : Promise.resolve()).then(function () {
+          return Promise.all([
+            s.put.length ? db.putMany('products', s.put) : null,
+            Promise.all(s.del.map(function (id) { return db.delete('products', id); })),
+            db.setKV(EDITS, s.edits),
+            combo ? db.setKV('combo', { off: all.comboOff, header: all.comboHeader }) : null,
+            !Object.keys(plain).length ? null : home ? App.saveSettings(plain, true) : db.setKV('settings', Object.assign({}, r[1] || {}, plain))
+          ]);
+        }).then(function () {
+          st.itemMark = x.mark;
+          st.joined = true;
+          // the owner's changes already in those items are not applied once more over a newer rate
+          if (st.ownerRev >= 0) lists.forEach(function (l) { st.ownerRev = Math.max(st.ownerRev, l.ownerRev); });
+          if (home) App.products = s.products;
+          if (s.covered) st.catalogHash = hash(JSON.stringify(catalogOf(s.products, all, s.edits)));
+          var n = s.put.length + s.del.length + keys.length;
+          return Promise.resolve(combo && home && window.Combo ? Combo.init() : !home && n && window.Combo ? Combo.reloadProducts() : null).then(function () {
+            if (!n) return 0;
+            App.toast('Items and settings updated from another device of this shop', 'ok');
+            if ((App.current === 'billing' || App.current === 'products') && !App.topModal()) App.refresh();
+            return n;
+          });
+        });
+      });
+    }).catch(function (e) { console.warn('items', e); return 0; });
+  }
+  /** Only asks and takes over; for a device that has nothing to send now. */
+  function pullHome() {
+    if (S.stopped || S.running || !on() || !navigator.onLine || !App.isSetUp()) return Promise.resolve();
+    S.running = true;
+    return load().then(function (st) { return pull(DB, Licence.state, st); }).then(save).then(function () { S.running = false; }, function () { S.running = false; });
+  }
+  function pullOther(db, lic) {
+    if (S.stopped || otherRunning || !lic || !(lic.sync || lic.backup) || !lic.code || !navigator.onLine) return Promise.resolve();
+    otherRunning = true;
+    return db.getKV(KEY, null).then(function (s) {
+      var st = Object.assign(blank(), s || {});
+      return pull(db, lic, st).then(function () { return db.getKV(KEY, null); }).then(function (cur) {
+        return db.setKV(KEY, Object.assign(blank(), cur || {}, { itemMark: st.itemMark, joined: st.joined, ownerRev: st.ownerRev, catalogHash: st.catalogHash }));
+      });
+    }).then(function () { otherRunning = false; }, function () { otherRunning = false; });
   }
 
   // ---------------------------------------------------------------- what changed
@@ -174,7 +275,10 @@
     if (!isMain() && Date.now() - madeAt() > LOOK_DAYS * 864e5) return;
     looking = true;
     lookNow().then(function (r) {
-      return r.ask > asked ? sendAll(r.ask).then(function () { asked = r.ask; }) : null;
+      return (r.ask > asked ? sendAll(r.ask).then(function () { asked = r.ask; }) : Promise.resolve()).then(function () {
+        // another device sent items or settings
+        if (r.items && r.items !== S.state.itemMark) return pullHome();
+      });
     }).catch(function () { /* asked again in a few seconds */ }).then(function () { looking = false; });
   }
 
@@ -217,7 +321,8 @@
 
   /** Resolves true when it was turned on. */
   function turnOn() {
-    return numbering().then(function (n) {
+    // the items and settings of the device used until now
+    return pullHome().then(function () { return eachOther(pullOther); }).then(numbering).then(function (n) {
       return new Promise(function (resolve) {
         var done = false;
         App.modal({
@@ -443,6 +548,9 @@
       st = s;
       touched = st.touched;
       st.lastTryAt = Date.now();
+      // newer items and settings of another device first, so an older list never goes over them
+      return advanceOnly ? 0 : pull(DB, Licence.state, st);
+    }).then(function () {
       Object.keys(st.dirty).forEach(function (d) { sentDirty[d] = 1; });
       // the day the last "today" file was for is now an old day: it goes into its month
       if (st.liveDate && st.liveDate !== today) sentDirty[st.liveDate] = 1;
@@ -451,12 +559,12 @@
       return (st.initDone ? Promise.resolve([]) : allMonths(today)).then(function (all) {
         all.forEach(function (x) { m[x] = 1; });
         months = Object.keys(m).sort();
-        return Promise.all([daysData(today, today), advances()]);
+        return Promise.all([daysData(today, today), advances(), readEdits(), DB.getKV('combo', null)]);
       });
     }).then(function (r) {
       live = liveData(today, r[0], r[1]);
       liveHash = hash(JSON.stringify(live));
-      catalog = { products: App.products, settings: ownerSettings(App.settings), backup: backupSettings(App.settings) };
+      catalog = catalogOf(App.products, withCombo(App.settings, r[3]), r[2]);
       catHash = hash(JSON.stringify(catalog));
       var dash = dashboard();
       var needLive = !!at || liveHash !== st.liveHash || st.liveDate !== today;
@@ -467,7 +575,7 @@
       var first = { code: Licence.state.code, deviceId: Licence.state.deviceId };
       if (dash && st.ownerRev >= 0) first.ownerRev = st.ownerRev;
       if (needLive) first.live = liveFile(live, at);
-      if (needCat) first.catalog = Object.assign({ ownerRev: Math.max(0, st.ownerRev) }, catalog);
+      if (needCat) first.catalog = catalogFile(catalog, st);
       return post(first).then(function (res) {
         if (needLive) { st.liveHash = liveHash; st.liveDate = today; }
         if (needCat) st.catalogHash = catHash;
@@ -549,6 +657,8 @@
       before = Object.assign({}, st.dirty);
       touched = st.touched;
       st.lastTryAt = Date.now();
+      return advanceOnly ? 0 : pull(db, lic, st);
+    }).then(function () {
       Object.keys(st.dirty).forEach(function (d) { sentDirty[d] = 1; });
       if (st.liveDate && st.liveDate !== today) sentDirty[st.liveDate] = 1;
       var m = {};
@@ -556,13 +666,12 @@
       return (st.initDone ? Promise.resolve([]) : allMonths(today, db)).then(function (all) {
         all.forEach(function (x) { m[x] = 1; });
         months = Object.keys(m).sort();
-        return Promise.all([daysData(today, today, db), db.getAll('products'), db.getKV('settings', null), advances(db)]);
+        return Promise.all([daysData(today, today, db), db.getAll('products'), db.getKV('settings', null), advances(db), readEdits(db), db.getKV('combo', null)]);
       });
     }).then(function (r) {
-      var all = Object.assign({}, App.DEFAULT_SETTINGS, r[2] || {});
       live = liveData(today, r[0], r[3]);
       liveHash = hash(JSON.stringify(live));
-      catalog = { products: r[1] || [], settings: ownerSettings(all), backup: backupSettings(all) };
+      catalog = catalogOf(r[1] || [], withCombo(r[2], r[5]), r[4]);
       catHash = hash(JSON.stringify(catalog));
       var needLive = !!at || liveHash !== st.liveHash || st.liveDate !== today;
       // items only when that shop has some (a shop tab never opened on this device has none)
@@ -572,7 +681,7 @@
       if (lic.sync && st.ownerRev >= 0) base.ownerRev = st.ownerRev;
       var first = Object.assign({}, base);
       if (needLive) first.live = liveFile(live, at);
-      if (needCat) first.catalog = Object.assign({ ownerRev: Math.max(0, st.ownerRev) }, catalog);
+      if (needCat) first.catalog = catalogFile(catalog, st);
       return (needLive || needCat ? post(first) : Promise.resolve()).then(function (res) {
         if (needLive) { st.liveHash = liveHash; st.liveDate = today; }
         if (needCat) st.catalogHash = catHash;
@@ -661,8 +770,10 @@
     });
     var cat = index && index.catalog;
     var products = cat && Array.isArray(cat.products) ? cat.products.map(BackupCheck.product).filter(Boolean) : [];
-    var settings = cat ? BackupCheck.settings(cat.settings || {}, App.DEFAULT_SETTINGS) : {};
+    var settings = cat ? cleanSettings(cat.settings) : {}, combo = null;
     BACKUP_SKIP.forEach(function (k) { delete settings[k]; });
+    if ('comboHeader' in settings) combo = { off: !!settings.comboOff, header: settings.comboHeader };
+    delete settings.comboHeader; delete settings.comboOff;
     var added = { bills: 0, expenses: 0, items: products.length };
     return chain.then(function () {
       return products.length ? Lost.keep() : null;
@@ -687,7 +798,8 @@
         putE.length ? DB.putMany('expenses', putE) : null,
         products.length ? DB.clear('products').then(function () { return DB.putMany('products', products); }) : null
       ]).then(function () {
-        return Object.keys(settings).length ? App.saveSettings(settings) : null;
+        return Promise.all([Object.keys(settings).length ? App.saveSettings(settings, true) : null, combo ? DB.setKV('combo', combo) : null,
+          cat && cat.edits ? DB.setKV(EDITS, BackupCheck.edits(cat.edits)) : null]);
       }).then(function () { return nextNumbers(all); }).then(function () {
         // advance orders: the newer copy of each
         var got = BackupCheck.advances(index && index.advance);
@@ -705,6 +817,8 @@
       // owner item changes up to now are already in the restored items
       if (dashboard() && index.ownerRev != null) { st.ownerRev = Number(index.ownerRev) || 0; Licence.state.ownerRev = st.ownerRev; }
       st.catalogHash = '';
+      st.joined = true;
+      st.itemMark = '';
       return Promise.all([save(), DB.setKV('licence', Licence.state)]);
     }).then(function () { return added; });
   };
@@ -909,6 +1023,7 @@
         '<button class="btn" data-sync-restore>' + Icons.svg('download') + 'Restore from cloud</button></div>' +
       '<p class="muted small">Bills, expenses, items and settings of this shop are copied to the cloud every hour from 9:00 am to 11:00 pm, while this app is open and online. If it is closed at that time, they are copied when it is opened next. To copy them at once, press Send now.</p>' +
       '<p class="muted small">Advance orders are copied within about a minute.</p>' +
+      '<p class="muted small">Items and settings are kept the same on all devices of this shop. The last change counts. The PIN, printer, paper size and theme belong to each device.</p>' +
       '<p class="muted small">If this device breaks or is replaced, enter the same licence code on the new device and restore everything from the cloud. The PIN is not copied.</p>' +
       (dash ? '<p class="muted small">Item and rate changes made by the owner arrive here about every ' + every + ' minutes.</p>' : '');
     var b = box.querySelector('[data-sync-now]');
@@ -927,7 +1042,7 @@
   // ---------------------------------------------------------------- timer
   S.start = function () {
     load().then(function () {
-      var askedAt = 0, otherOpened = false;
+      var askedAt = 0, otherOpened = false, otherAt = 0;
       afterOpening(S.state);
       function mine() {
         if (!on()) return Promise.resolve();
@@ -936,7 +1051,7 @@
         // owner's item changes: every 15 to 120 minutes (set by the vendor); only a question, nothing is saved
         if (!dashboard() || Date.now() - askedAt < (Licence.state.syncMinutes || 60) * 60e3) return Promise.resolve();
         askedAt = Date.now();
-        return askOwner();
+        return pullHome().then(askOwner);
       }
       // combined billing: the other shop's bills go out at the same times
       function other() {
@@ -944,7 +1059,13 @@
         if (!c) return Promise.resolve();
         return c.db.getKV(KEY, null).then(function (s) {
           var st = Object.assign(blank(), s || {}), w = wanted(otherOpened ? st : afterOpening(st), Date.now());
-          if (!w) { if (!st.lastError) otherOpened = true; return null; }
+          if (!w) {
+            if (!st.lastError) otherOpened = true;
+            // items changed in that shop on another device: asked every 5 minutes
+            if (Date.now() - otherAt < 300e3) return null;
+            otherAt = Date.now();
+            return pullOther(c.db, c.lic);
+          }
           return S.runOther(c.db, c.lic, w === 'advance').then(function (r) { if (r && !r.error && !r.skipped) otherOpened = true; });
         });
       }
@@ -955,6 +1076,8 @@
         if (!ticking) ticking = mine().then(other).catch(function (e) { console.error(e); }).then(function () { ticking = null; });
         return ticking;
       };
+      // what another device changed while this one was closed
+      setTimeout(function () { pullHome().then(function () { var c = window.Combo && Combo.partner; otherAt = Date.now(); return c && pullOther(c.db, c.lic); }); }, 2500);
       setTimeout(S.tick, 20000);
       setInterval(S.tick, 60000);
       startLooking();

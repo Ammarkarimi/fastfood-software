@@ -47,6 +47,7 @@
       image: image(p.image)
     };
     if (up.unit) out.unit = up.unit;
+    if (num(p.stockAt) > 0) out.stockAt = num(p.stockAt);
     return out;
   }
 
@@ -140,6 +141,97 @@
     function since(e) { return Number(closed(e) ? e.deliveredAt || e.cancelledAt || e.updatedAt : e.reopenedAt) || 0; }
     return (since(a) - since(b) || closed(a) - closed(b) || (a.updatedAt || 0) - (b.updatedAt || 0)) > 0;
   }
+  // settings that belong to the device, not to the shop: never taken from another device
+  var DEVICE_SETTINGS = ['pin', 'pinHash', 'printerName', 'directPrint', 'lastBackupAt', 'theme', 'paperWidth'];
+  function nameKey(n) { return String(n || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+
+  /** When settings were changed and items deleted: { set: { key: time }, gone: { item id or 'n:' + name: time } }. */
+  function edits(e) {
+    var out = { set: {}, gone: {} };
+    ['set', 'gone'].forEach(function (part) {
+      var from = obj(e) && obj(e[part]) ? e[part] : {};
+      Object.keys(from).slice(-4000).forEach(function (k) { if (num(from[k]) > 0) out[part][k] = num(from[k]); });
+    });
+    return out;
+  }
+
+  /**
+   * Keeps the items and settings of a shop the same on all its devices: for each item and each setting
+   * the last change counts, and a deleted item stays deleted unless it was changed after that.
+   *   mine   { products, settings, edits } of this device
+   *   lists  [{ products, settings, edits }] of the other devices, the one sent last first
+   *   o      { now, join, keep }  join: the first time for this device. keep: it is the billing device, so
+   *          the first time its own rates and settings count, whatever the times say
+   * Returns { put, del, products, settings, edits, covered }: items to save and to delete, the whole list,
+   * the settings that change, and covered: the list sent last holds everything, so nothing needs to be sent.
+   */
+  function inStep(mine, lists, o) {
+    var now = o.now, ed = edits(mine.edits), have = {}, put = {}, del = [], set = {};
+    var time = function (t) { return Math.min(num(t), now); }; // the clock of another device may be wrong
+    var stock = function (p) { return time(p.stockAt); };
+    // a sample or menu loaded while setting up a further device (updatedAt 1) is not the shop's list
+    var fresh = o.join && lists.some(function (l) { return l.products.length; }) && mine.products.some(function (p) { return p.updatedAt === 1; });
+    var first = o.join && o.keep && !fresh;
+    mine.products.forEach(function (p) { have[p.id] = p; });
+    if (fresh) mine.products.forEach(function (p) { if (p.updatedAt === 1) { delete have[p.id]; del.push(p.id); } });
+    lists.forEach(function (l) {
+      Object.keys(l.edits.gone).forEach(function (k) { ed.gone[k] = Math.max(ed.gone[k] || 0, time(l.edits.gone[k])); });
+    });
+    var goneAt = function (p) { return Math.max(ed.gone[p.id] || 0, ed.gone['n:' + nameKey(p.name)] || 0); };
+    Object.keys(have).forEach(function (id) {
+      var p = have[id];
+      if (goneAt(p) <= num(p.updatedAt)) return;
+      if (first) put[id] = have[id] = Object.assign({}, p, { updatedAt: now });
+      else { delete have[id]; del.push(id); }
+    });
+    function same(a, b) { return ['name', 'category', 'code', 'type', 'per', 'unit', 'price', 'active', 'image'].every(function (k) { return a[k] === b[k]; }); }
+    function take(m, p) {
+      var t = time(p.updatedAt), next = m;
+      if (t > num(m.updatedAt)) {
+        if (first) { if (same(m, p)) return; next = Object.assign({}, m, { updatedAt: now }); }
+        else next = Object.assign({}, p, { id: m.id, updatedAt: t }, stock(p) < stock(m) ? { stock: m.stock, stockAt: m.stockAt } : null);
+      } else if (!first && stock(p) > stock(m)) next = Object.assign({}, m, { stock: p.stock, stockAt: stock(p) });
+      if (next !== m) put[m.id] = have[m.id] = next;
+    }
+    // first the same items, then the same names (an item typed in on both devices), then new ones
+    lists.forEach(function (l) { l.products.forEach(function (p) { if (have[p.id]) take(have[p.id], p); }); });
+    lists.forEach(function (l) {
+      var names = {}; // before this list is added: two items of one list may have the same name
+      Object.keys(have).forEach(function (id) { names[nameKey(have[id].name)] = id; });
+      l.products.forEach(function (p) {
+        if (have[p.id]) return take(have[p.id], p);
+        if (time(p.updatedAt) < goneAt(p)) return;
+        var id = names[nameKey(p.name)];
+        if (id) return take(have[id], p);
+        put[p.id] = have[p.id] = Object.assign({}, p, { updatedAt: time(p.updatedAt) });
+      });
+    });
+
+    var keys = Object.keys(mine.settings).filter(function (k) { return DEVICE_SETTINGS.indexOf(k) < 0; });
+    if (first) keys.forEach(function (k) { ed.set[k] = now; });
+    lists.forEach(function (l) {
+      keys.forEach(function (k) {
+        var t = time(l.edits.set[k]);
+        if (!(k in l.settings) || !(t > (ed.set[k] || 0))) return;
+        ed.set[k] = t;
+        set[k] = l.settings[k];
+      });
+    });
+    Object.keys(set).forEach(function (k) { if (set[k] === mine.settings[k]) delete set[k]; });
+
+    var products = Object.keys(have).map(function (id) { return have[id]; }), last = lists[0];
+    var theirs = {};
+    ((last && last.products) || []).forEach(function (p) { theirs[p.id] = theirs['n:' + nameKey(p.name)] = p; });
+    var covered = !!last && products.every(function (p) {
+      var t = theirs[p.id] || theirs['n:' + nameKey(p.name)];
+      return t && time(t.updatedAt) >= num(p.updatedAt) && stock(t) >= stock(p);
+    }) && ['set', 'gone'].every(function (part) {
+      return Object.keys(ed[part]).every(function (k) { return time(last.edits[part][k]) >= ed[part][k]; });
+    });
+    del = del.filter(function (id) { return !have[id]; });
+    return { put: Object.keys(put).filter(function (id) { return have[id]; }).map(function (id) { return put[id]; }), del: del, products: products, settings: set, edits: ed, covered: covered };
+  }
+
   function advances(v) { return Array.isArray(v) ? v.map(advance).filter(Boolean) : []; }
 
   function cart(c) {
@@ -210,5 +302,5 @@
     return { products: products, orders: orders, expenses: expenses, kv: kv, skipped: skipped, licenceCode: lic ? str(lic.value.code, 20) : '' };
   }
 
-  return { clean: clean, advances: advances, advanceNewer: advanceNewer, order: order, product: product, expense: expense, settings: settings };
+  return { clean: clean, advances: advances, advanceNewer: advanceNewer, order: order, product: product, expense: expense, settings: settings, edits: edits, inStep: inStep, nameKey: nameKey, DEVICE_SETTINGS: DEVICE_SETTINGS };
 });

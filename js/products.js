@@ -317,6 +317,7 @@
             lowStock: Pricing.round2(App.num(form.elements.lowStock.value) * (measured ? 1000 : 1))
           });
           if (!prod.unit) delete prod.unit;
+          if (!p || p.stock !== prod.stock) prod.stockAt = Date.now();
           saving = true;
           App.saveProduct(prod).then(function () {
             App.toast((isNew ? 'Added ' : 'Saved ') + prod.name + ', ' + App.priceTag(prod) + (dup ? '. Another item has the same name.' : ''), dup ? 'warn' : 'ok');
@@ -350,6 +351,7 @@
       var n = App.num(v);
       if (!n) return;
       p.stock = Pricing.round2((Number(p.stock) || 0) + n * (measured ? 1000 : 1));
+      p.stockAt = Date.now();
       App.saveProduct(p).then(function () {
         App.toast(p.name + ' stock: ' + Pricing.formatQty(p.type, p.stock, p.unit), 'ok');
         drawList();

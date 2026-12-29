@@ -85,6 +85,7 @@ function readPush(body, now) {
     if (!isObj(c)) throw new SyncError(400, 'Bad items.');
     out.catalog = { products: cleanList(c.products, MAX_PRODUCTS, 'items', okProduct), settings: cleanSettings(c.settings), ownerRev: Number(c.ownerRev) || 0 };
     if (c.backup != null) out.catalog.backup = cleanBackupSettings(c.backup);
+    if (c.edits != null) out.catalog.edits = cleanEdits(c.edits, now);
   }
   return out;
 }
@@ -121,6 +122,28 @@ function cleanBackupSettings(s) {
     else if ((typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean') out[k] = v;
   }
   return out;
+}
+
+/** When settings were changed and items deleted on that device, and when a bill was last made there. */
+function cleanEdits(e, now) {
+  const out = { set: {}, gone: {} };
+  if (!isObj(e)) return out;
+  for (const part of ['set', 'gone']) {
+    if (!isObj(e[part])) continue;
+    for (const k of Object.keys(e[part]).slice(-4000)) {
+      const t = e[part][k];
+      if (k && k.length <= 90 && k !== '__proto__' && Number.isFinite(t) && t > 0) out[part][k] = Math.min(t, now);
+    }
+  }
+  if (Number.isFinite(e.made) && e.made > 0) out.made = Math.min(e.made, now);
+  return out;
+}
+
+/** Changes when another device of the shop has sent its items or settings. Holds no device id. */
+function catalogMark(shop, deviceId) {
+  const devs = (shop.sync && shop.sync.devices) || {};
+  const l = Object.keys(devs).filter((d) => d !== deviceId && devs[d].catalogAt).sort().map((d) => d + '|' + devs[d].catalogAt);
+  return l.length ? require('crypto').createHash('sha256').update(l.join('\n')).digest('hex').slice(0, 16) : '';
 }
 
 /**
@@ -345,7 +368,7 @@ function readSession(data, token, now) {
 }
 
 module.exports = {
-  SyncError, authShop, readPush, cleanSettings, cleanBackupSettings, BACKUP_SKIP, noteDevice, shopDevices, catalogDevice,
+  SyncError, authShop, readPush, cleanSettings, cleanBackupSettings, BACKUP_SKIP, noteDevice, shopDevices, catalogDevice, catalogMark, cleanEdits,
   cleanChange, addChanges, changesSince, ownerCatalog, applyChange,
   mergeParts, mergeAdvance, openAdvance, answered, todaySummary, monthsBetween, signSession, readSession, MONTH_RE
 };

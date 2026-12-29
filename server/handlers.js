@@ -488,7 +488,7 @@ async function sync(req, res) {
     if (body.look) {
       const ask = auth.on ? await getFiles().read(askFile(auth.shop)) : null;
       const at = (ask && Number(ask.data.at)) || 0, main = ask && ask.data.main;
-      return send(res, 200, { ok: true, ask: now - at < ASK_MS ? at : 0, main: main ? { me: main.dev === auth.deviceId, at: main.at } : null }, CORS);
+      return send(res, 200, { ok: true, ask: now - at < ASK_MS ? at : 0, main: main ? { me: main.dev === auth.deviceId, at: main.at } : null, items: sc.catalogMark(auth.shop, auth.deviceId) }, CORS);
     }
     // "This is the billing device" turned on or off on a device
     if (typeof body.main === 'boolean') {
@@ -543,6 +543,7 @@ async function sync(req, res) {
  * Restore from the cloud copy, for a new or replaced device of the shop:
  *   { restore: 'index' }             months that hold bills or expenses, and the latest items and settings
  *   { restore: 'items' }             the item lists of all devices of the shop ("Bring back items", lost.js)
+ *   { restore: 'newer', mark }       items and settings the other devices sent, unless mark says they are known
  *   { restore: 'month', month }      one month of bills and expenses, from all devices of the shop
  */
 async function restore(req, res, auth, body) {
@@ -555,6 +556,16 @@ async function restore(req, res, auth, body) {
   if (body.restore === 'items') {
     const lists = await Promise.all(sc.shopDevices(shop).map((d) => files.read(base + 'catalog/' + d + '.json').then((r) => (r && r.data && r.data.products) || [])));
     return sendBig(req, res, { ok: true, lists: lists.filter((l) => l.length) }, CORS);
+  }
+  if (body.restore === 'newer') {
+    const mark = sc.catalogMark(shop, auth.deviceId);
+    if (mark === String(body.mark || '')) return send(res, 200, { ok: true, same: true }, CORS);
+    const devs = (shop.sync && shop.sync.devices) || {};
+    const ids = Object.keys(devs).filter((d) => d !== auth.deviceId && devs[d].catalogAt).sort((a, b) => String(devs[b].catalogAt).localeCompare(String(devs[a].catalogAt)));
+    const sent = await Promise.all(ids.map((d) => files.read(base + 'catalog/' + d + '.json').then((r) => r && r.data)));
+    // a device with an older version of the app does not say when it changed what: left out
+    const lists = sent.filter((c) => c && c.edits).map((c) => ({ products: c.products, settings: Object.assign({}, c.settings || {}, c.backup || {}), edits: c.edits, ownerRev: c.ownerRev || 0 }));
+    return sendBig(req, res, { ok: true, mark, lists }, CORS);
   }
   if (body.restore !== 'index') return send(res, 400, { ok: false, error: 'Bad request.' }, CORS);
   const devs = sc.shopDevices(shop);
@@ -571,7 +582,7 @@ async function restore(req, res, auth, body) {
   if (cat && cat.data) {
     const feed = auth.on ? await files.read(base + 'owner.json') : null;
     const oc = sc.ownerCatalog(cat.data, feed && feed.data);
-    catalog = { products: oc.products, settings: Object.assign({}, cat.data.settings || {}, cat.data.backup || {}), pushedAt: oc.pushedAt };
+    catalog = { products: oc.products, settings: Object.assign({}, cat.data.settings || {}, cat.data.backup || {}), pushedAt: oc.pushedAt, edits: cat.data.edits };
   }
   return sendBig(req, res, {
     ok: true, shopName: shop.shopName,

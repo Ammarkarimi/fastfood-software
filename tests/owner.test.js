@@ -253,7 +253,7 @@ test("the owner's Refresh: the shop's computer is asked, and the answer is recog
   assert.deepEqual((await as(pc, { look: true })).body.main, { me: false, at: on.at });
   const ask2 = (await own({ action: 'ask' })).body;
   const done2 = async () => (await own({ action: 'asked', at: ask2.at, shops: [code] })).body.answered;
-  assert.deepEqual((await as(laptop, { look: true })).body, { ok: true, ask: ask2.at, main: { me: true, at: on.at } }, 'a Refresh keeps the choice');
+  assert.deepEqual((await as(laptop, { look: true })).body, { ok: true, ask: ask2.at, main: { me: true, at: on.at }, items: '' }, 'a Refresh keeps the choice');
   assert.deepEqual(await done2(), []);
   await live(laptop, [order('a3', 70)], { made: Date.now(), asked: ask2.at });
   assert.deepEqual(await done2(), [code]);
