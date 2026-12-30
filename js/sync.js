@@ -212,9 +212,12 @@
   }
 
   // ---------------------------------------------------------------- the owner's Refresh
-  // The device that makes the bills asks every LOOK_MS whether the owner pressed Refresh on the
-  // owner dashboard. If so, the bills of every shop on this device are sent at once.
+  // The device that makes the bills asks whether the owner pressed Refresh on the owner dashboard. If so,
+  // the bills of every shop on this device are sent at once. It keeps a silent connection open (the live
+  // channel, cloudflare/live) and asks when it hears "look" there, and every CALM_MS in case one was missed.
+  // While there is no connection it asks every LOOK_MS.
   var MADE = 'ffp-made', MAIN = 'ffp-main', LOOK_MS = 15e3, LOOK_DAYS = 7, asked = 0, looking = false, told = 0;
+  var CALM_MS = 5 * 60e3, PING_MS = 45e3, DEAD_MS = 100e3, line = null, again = false, knocked = false, lookedAt = 0, fails = 0, retryAt = 0;
   function ls(key, value) {
     try {
       if (value === undefined) return JSON.parse(localStorage.getItem(key));
@@ -270,16 +273,60 @@
       return r;
     });
   }
+  function looks() {
+    return !S.stopped && navigator.onLine && on() && dashboard() && (isMain() || Date.now() - madeAt() <= LOOK_DAYS * 864e5);
+  }
   function look() {
-    if (looking || S.stopped || !navigator.onLine || !on() || !dashboard()) return;
-    if (!isMain() && Date.now() - madeAt() > LOOK_DAYS * 864e5) return;
+    if (looking) { again = true; return; }
+    if (!looks()) return;
     looking = true;
+    again = false;
+    lookedAt = Date.now();
     lookNow().then(function (r) {
+      if (r.live) connect(r.live);
+      // knocked, but nothing new yet: the server may know it a few seconds later
+      if (knocked && !(r.ask > asked) && !(r.items && r.items !== S.state.itemMark)) setTimeout(look, 7000);
+      knocked = false;
       return (r.ask > asked ? sendAll(r.ask).then(function () { asked = r.ask; }) : Promise.resolve()).then(function () {
         // another device sent items or settings
         if (r.items && r.items !== S.state.itemMark) return pullHome();
       });
-    }).catch(function () { /* asked again in a few seconds */ }).then(function () { looking = false; });
+    }).catch(function () { lookedAt = 0; /* asked again in a few seconds */ }).then(function () {
+      looking = false;
+      if (again) look();
+    });
+  }
+  function hangUp() {
+    var l = line;
+    line = null;
+    if (l) try { l.ws.close(); } catch (e) { /* closed */ }
+  }
+  function connect(url) {
+    if (line || !window.WebSocket || Date.now() < retryAt) return;
+    var l = { ws: null, open: 0, heard: Date.now(), pinged: Date.now() };
+    try { l.ws = new WebSocket(url); } catch (e) { retryAt = Date.now() + CALM_MS; return; }
+    line = l;
+    l.ws.onopen = function () { l.open = l.heard = Date.now(); if (line === l) look(); }; // asked for while connecting?
+    l.ws.onmessage = function (e) { l.heard = Date.now(); if (line === l && e.data === 'look') { knocked = true; look(); } };
+    l.ws.onclose = function () {
+      if (line !== l) return;
+      line = null;
+      // tried again after 15 seconds, then less and less often
+      fails = l.open && Date.now() - l.open > 60e3 ? 0 : fails + 1;
+      retryAt = Date.now() + Math.min(CALM_MS, LOOK_MS * Math.pow(2, fails));
+    };
+  }
+  /** Every LOOK_MS. */
+  function beat() {
+    var now = Date.now();
+    if (!looks()) return hangUp();
+    // no answer: the internet was away or the computer slept
+    if (line && now - line.heard > DEAD_MS) hangUp();
+    if (line && line.open) {
+      if (now - line.pinged >= PING_MS) { line.pinged = now; try { line.ws.send('ping'); } catch (e) { /* closing */ } }
+      if (now - lookedAt < CALM_MS) return;
+    }
+    look();
   }
 
   // ---------------------------------------------------------------- "This is the billing device"
@@ -367,7 +414,7 @@
   function mainHtml() {
     var yes = isMain(), m = mainNow();
     return '<label class="check"><input type="checkbox" data-main' + (yes ? ' checked' : '') + '> <span><b>This is the billing device</b><br><span class="muted small">' +
-      (yes ? 'When the owner presses Refresh, the bills of all shops on this device are sent at once. If billing moves to another device, turn this off first: the bills made here are then sent.' :
+      (yes ? 'If billing moves to another device, turn this off first: the bills made here are then sent.' :
         'If the shop\'s computer is off, for example when there is no light, turn this on on the phone or laptop you bill from. When the computer is back, turn it off on the phone or laptop first, then turn it on on the computer.') + '</span>' +
       (m && !m.me ? '<br><span class="small">' + App.esc('Billing is on another device since ' + App.fmtDateTime(m.at) + '.') + '</span>' : '') + '</span></label>';
   }
@@ -386,11 +433,11 @@
 
   /** The browser slows down the timers of a page that is behind other windows, but not those of a worker. */
   function startLooking() {
-    var plain = function () { setInterval(look, LOOK_MS); };
+    var plain = function () { setInterval(beat, LOOK_MS); };
     if (!/^https?:$/.test(location.protocol) || !window.Worker) return plain();
     try {
       var w = new Worker('js/beat-worker.js');
-      w.onmessage = look;
+      w.onmessage = beat;
       w.onerror = function () { w.terminate(); plain(); };
       w.postMessage(LOOK_MS);
     } catch (e) { plain(); }

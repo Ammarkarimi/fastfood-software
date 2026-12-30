@@ -453,15 +453,32 @@ async function remind(req, res) {
 // ---------------------------------------------------------------- owner dashboard: shop side
 const ASK_MS = 10 * 60e3; // an older Refresh of the owner is not answered any more
 const askFile = (shop) => 'sync/' + shop.code + '/ask.json';
-/** Changes the shop's ask.json: { at: the owner's last Refresh, main: { dev, at } the device chosen for billing }. */
+/** Changes the shop's ask.json: { at: the owner's last Refresh, main: { dev, at } the device chosen for billing, room }. */
 async function changeAsk(shop, fn) {
   for (let i = 0; ; i++) {
     try {
       const cur = await getFiles().read(askFile(shop), i > 0), d = (cur && cur.data) || {};
       fn(d);
-      return await getFiles().write(askFile(shop), d, cur ? cur.etag : undefined);
+      await getFiles().write(askFile(shop), d, cur ? cur.etag : undefined);
+      return d;
     } catch (e) { if (!(e instanceof Conflict) || i >= 5) throw e; }
   }
+}
+
+// The live channel (cloudflare/live): the billing computer keeps a connection to its room there open, and the
+// server knocks when there is something to ask for. Without it the computer asks every few seconds.
+const LIVE_URL = process.env.LIVE_URL || (process.env.VERCEL ? 'https://live.yumtrix.com' : '');
+/** Address of the shop's room. Its name is random and made once; whoever knows it can only knock or listen. */
+async function roomUrl(shop, ask) {
+  if (!LIVE_URL) return undefined;
+  const d = ask && ask.room ? ask : await changeAsk(shop, (x) => { if (!x.room) x.room = crypto.randomBytes(32).toString('base64url'); });
+  return LIVE_URL.replace(/^http/, 'ws') + '/' + d.room;
+}
+/** Never fails and never waits long: a computer that hears nothing asks by itself every few minutes. */
+async function knock(asks) {
+  if (!LIVE_URL) return;
+  await Promise.all(asks.filter((d) => d && d.room).map((d) =>
+    fetch(LIVE_URL + '/' + d.room, { method: 'POST', signal: AbortSignal.timeout(2500) }).then((r) => r.arrayBuffer()).catch(() => {})));
 }
 const SYNC_MAX_BODY = 4 * 1024 * 1024; // as sent (usually gzip); Vercel accepts up to 4.5 MB
 
@@ -484,18 +501,20 @@ async function sync(req, res) {
     // restore works for every shop that has a copy (one may be there from earlier)
     if (body.restore) return restore(req, res, auth, body);
     if (!auth.backup) return send(res, 200, { ok: true, sync: false, backup: false }, CORS);
-    // asked every few seconds by the shop's billing computer: did the owner press Refresh?
+    // asked by the shop's billing computer when the live channel knocks, or every few seconds without it:
+    // did the owner press Refresh?
     if (body.look) {
       const ask = auth.on ? await getFiles().read(askFile(auth.shop)) : null;
       const at = (ask && Number(ask.data.at)) || 0, main = ask && ask.data.main;
-      return send(res, 200, { ok: true, ask: now - at < ASK_MS ? at : 0, main: main ? { me: main.dev === auth.deviceId, at: main.at } : null, items: sc.catalogMark(auth.shop, auth.deviceId) }, CORS);
+      return send(res, 200, { ok: true, ask: now - at < ASK_MS ? at : 0, main: main ? { me: main.dev === auth.deviceId, at: main.at } : null, items: sc.catalogMark(auth.shop, auth.deviceId),
+        live: auth.on ? await roomUrl(auth.shop, ask && ask.data).catch((e) => { console.error(e); }) : undefined }, CORS);
     }
     // "This is the billing device" turned on or off on a device
     if (typeof body.main === 'boolean') {
-      if (auth.on) await changeAsk(auth.shop, (d) => {
+      if (auth.on) await knock([await changeAsk(auth.shop, (d) => {
         if (body.main) d.main = { dev: auth.deviceId, at: now };
         else if (d.main && d.main.dev === auth.deviceId) delete d.main;
-      });
+      })]);
       return send(res, 200, { ok: true, main: body.main ? { me: true, at: now } : null }, CORS);
     }
     // cloud copy; owner item changes only with the owner dashboard (auth.on)
@@ -520,6 +539,8 @@ async function sync(req, res) {
         return { changed: !!shop && sc.noteDevice(shop, dev, now, !!parts.catalog), result: null };
       });
       cache = null;
+      // the shop's other devices take over the new items and settings
+      if (auth.on && parts.catalog && LIVE_URL) await knock([((await files.read(askFile(auth.shop)).catch(() => null)) || {}).data]);
     }
     let changes = [];
     // a device that has never synced starts from now: it sends its own item list instead of replaying old changes
@@ -691,7 +712,7 @@ async function owner(req, res) {
       // Refresh: the shops' computers see it within seconds and send their bills (sync, look) ...
       case 'ask': {
         const list = shops.filter((s) => core.statusOf(s, today) === 'active' && sc.shopDevices(s).length);
-        await Promise.all(list.map((s) => changeAsk(s, (d) => { d.at = now; })));
+        await knock(await Promise.all(list.map((s) => changeAsk(s, (d) => { d.at = now; }))));
         return send(res, 200, { ok: true, at: now, shops: list.map((s) => s.code) });
       }
       // ... and the page asks which of them have answered
