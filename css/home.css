@@ -216,7 +216,7 @@ footer nav a:hover { text-decoration: underline; text-underline-offset: 5px; }
   .slip { height: 150px; }
 
   .screen { padding: 10px 0 64px; }
-  .mon { border-width: 8px; border-radius: 12px; }
+  .mon { border-width: 7px; border-radius: 12px; margin: 0 -10px; }
   .screen-t { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 30px; }
 
   .asks .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 64px; min-height: 0; }
