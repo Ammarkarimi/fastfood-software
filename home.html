@@ -6,340 +6,121 @@
   <title>Yumtrix - Billing software for fast food and farsan shops</title>
   <meta name="description" content="Yumtrix is quick billing software for fast food, farsan, sweet and snack shops. Sell by kg, by 100 g or per piece, print KOT and bills, see daily reports. Works offline on Windows, Android tablets and iPad.">
   <link rel="canonical" href="https://yumtrix.com/">
-  <meta name="theme-color" content="#0c0a09">
+  <meta name="theme-color" content="#ffeedd">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preload" href="css/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/home.css">
   <script src="js/home.js"></script>
 </head>
 <body>
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><symbol id="khaman" viewBox="0 0 120 100">
-  <defs><linearGradient id="kh-top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fef08a"/><stop offset="1" stop-color="#facc15"/></linearGradient></defs>
-  <g stroke-linejoin="round" stroke-width="7">
-    <path d="M8 30 L60 52 L60 88 L8 66 Z" fill="#eab308" stroke="#eab308"/>
-    <path d="M60 52 L112 30 L112 66 L60 88 Z" fill="#ca8a04" stroke="#ca8a04"/>
-    <path d="M60 8 L112 30 L60 52 L8 30 Z" fill="url(#kh-top)" stroke="#fde047"/>
-  </g>
-  <g fill="#a16207" opacity=".45"><ellipse cx="27.6" cy="50.6" rx="1.6" ry="0.7"/><ellipse cx="20.3" cy="55.8" rx="1.4" ry="0.9"/><ellipse cx="41.3" cy="63.6" rx="0.9" ry="0.6"/><ellipse cx="17" cy="43.1" rx="1.5" ry="0.9"/><ellipse cx="36.5" cy="54.6" rx="1.4" ry="0.9"/><ellipse cx="29.4" cy="51.1" rx="1.6" ry="1.1"/><ellipse cx="16.4" cy="44" rx="1.4" ry="1"/><ellipse cx="35.3" cy="70.9" rx="1.5" ry="0.8"/><ellipse cx="15.6" cy="65.7" rx="0.9" ry="0.9"/><ellipse cx="32.2" cy="66" rx="1" ry="0.9"/><ellipse cx="16.9" cy="38.1" rx="1.5" ry="1.1"/><ellipse cx="17.8" cy="54.5" rx="1.7" ry="0.8"/><ellipse cx="31.8" cy="64" rx="1.4" ry="1"/><ellipse cx="48.7" cy="64" rx="1.6" ry="1.3"/><ellipse cx="19.2" cy="52.1" rx="1.5" ry="0.6"/><ellipse cx="23.4" cy="60.7" rx="1.4" ry="1.3"/><ellipse cx="40.4" cy="71.4" rx="1.1" ry="0.9"/><ellipse cx="53.8" cy="72.5" rx="0.8" ry="0.9"/><ellipse cx="38.2" cy="50.9" rx="0.9" ry="0.6"/><ellipse cx="30.7" cy="65.7" rx="0.9" ry="0.8"/><ellipse cx="55" cy="64.6" rx="1.7" ry="0.7"/><ellipse cx="16" cy="50" rx="1.3" ry="1.2"/><ellipse cx="50.1" cy="75.4" rx="1.7" ry="0.8"/><ellipse cx="26.2" cy="53.2" rx="1.2" ry="1.2"/><ellipse cx="20.1" cy="67" rx="1" ry="0.7"/><ellipse cx="18.9" cy="44.7" rx="1" ry="0.9"/></g><g fill="#854d0e" opacity=".5"><ellipse cx="89.9" cy="42.3" rx="1" ry="0.7"/><ellipse cx="75.6" cy="59.2" rx="0.8" ry="1.2"/><ellipse cx="64.2" cy="71.5" rx="0.9" ry="0.8"/><ellipse cx="82.4" cy="55.8" rx="1.2" ry="0.7"/><ellipse cx="80.2" cy="71.8" rx="1.8" ry="0.9"/><ellipse cx="88.9" cy="57.2" rx="0.9" ry="0.7"/><ellipse cx="105.9" cy="45.8" rx="1.1" ry="1.2"/><ellipse cx="94.4" cy="45.2" rx="0.8" ry="1.3"/><ellipse cx="86.7" cy="59.5" rx="0.9" ry="1"/><ellipse cx="91.2" cy="42.6" rx="1.3" ry="1.3"/><ellipse cx="93.8" cy="66.6" rx="1.5" ry="0.8"/><ellipse cx="66.4" cy="63.2" rx="1" ry="1.1"/><ellipse cx="103.6" cy="52.5" rx="1.6" ry="0.8"/><ellipse cx="98.3" cy="45.4" rx="1.6" ry="1.3"/><ellipse cx="102.5" cy="62.6" rx="1.6" ry="1.2"/><ellipse cx="99.1" cy="60.6" rx="1" ry="1"/><ellipse cx="81.3" cy="56.6" rx="0.8" ry="0.6"/><ellipse cx="81.6" cy="54.2" rx="1.1" ry="1.1"/><ellipse cx="68.6" cy="79.9" rx="1.2" ry="1.3"/><ellipse cx="91.9" cy="71.1" rx="1.8" ry="0.9"/><ellipse cx="66.7" cy="58.6" rx="1" ry="0.7"/><ellipse cx="67" cy="58" rx="1.4" ry="1.2"/><ellipse cx="73.2" cy="74.5" rx="1.3" ry="1.1"/><ellipse cx="71.1" cy="74.1" rx="0.9" ry="1.1"/><ellipse cx="79" cy="74.2" rx="1.6" ry="1.1"/><ellipse cx="66.3" cy="66.5" rx="1" ry="1.2"/></g>
-  <g fill="#1c1917"><circle cx="45.9" cy="41.2" r="1.7"/><circle cx="47.4" cy="32.7" r="1.8"/><circle cx="62.2" cy="45.7" r="1.4"/><circle cx="54.4" cy="43.6" r="1.7"/><circle cx="39.2" cy="24" r="1.5"/><circle cx="38.2" cy="33.9" r="1.5"/><circle cx="39.8" cy="28.2" r="1.8"/><circle cx="47.7" cy="29.6" r="1.7"/><circle cx="67" cy="44.7" r="1.7"/><circle cx="53.3" cy="45.2" r="1.8"/><circle cx="60.1" cy="32.1" r="1.9"/><circle cx="62" cy="14.6" r="1.6"/><circle cx="55" cy="20.2" r="1.7"/><circle cx="32.5" cy="30.1" r="1.7"/><circle cx="78.9" cy="32.9" r="1.7"/><circle cx="45.4" cy="31.6" r="1.8"/></g><g fill="#fffbeb"><rect x="56" y="32.1" width="3.1" height="1.6" rx=".8" transform="rotate(-11 56 32.1)"/><rect x="58.2" y="46" width="4.9" height="1.6" rx=".8" transform="rotate(-27 58.2 46)"/><rect x="28.2" y="29" width="3.2" height="1.6" rx=".8" transform="rotate(-6 28.2 29)"/><rect x="73.5" y="18.9" width="3.1" height="1.6" rx=".8" transform="rotate(-17 73.5 18.9)"/><rect x="51.5" y="30.6" width="3.5" height="1.6" rx=".8" transform="rotate(-24 51.5 30.6)"/><rect x="31.6" y="28.7" width="4.6" height="1.6" rx=".8" transform="rotate(-7 31.6 28.7)"/><rect x="61.3" y="25.5" width="3.8" height="1.6" rx=".8" transform="rotate(28 61.3 25.5)"/><rect x="34.4" y="24.8" width="4.8" height="1.6" rx=".8" transform="rotate(33 34.4 24.8)"/><rect x="64.5" y="29" width="4" height="1.6" rx=".8" transform="rotate(1 64.5 29)"/><rect x="70.4" y="31.4" width="3.2" height="1.6" rx=".8" transform="rotate(-33 70.4 31.4)"/></g>
-  <path d="M44 22 q6 -6 12 0 q-6 6 -12 0z" fill="#4d7c0f"/><path d="M70 36 q5 -7 11 -1 q-6 5 -11 1z" fill="#65a30d"/>
-  <circle cx="58" cy="30" r="4" fill="none" stroke="#4d7c0f" stroke-width="2.2"/><circle cx="58" cy="30" r="1.4" fill="#d9f99d"/>
-</symbol></svg>
-  <a class="skip" href="#main">Skip to content</a>
-  <header class="top" id="top">
-    <div class="wrap top-row">
-      <a class="logo" href="./?home" aria-label="Yumtrix home"><img src="icons/icon.svg" width="30" height="30" alt=""><span>Yumtrix</span></a>
-      <button class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="site-nav">Menu</button>
-      <nav class="site-nav" id="site-nav" aria-label="Main">
-        <a href="#weigh">Weighing</a>
-        <a href="#features">Features</a>
-                <a href="#faq">Questions</a>
-        <a href="#contact">Contact</a>
-        <a class="btn btn-ghost" href="owner">Owner login</a>
-        <a class="btn btn-light" href="app">Shop login</a>
-      </nav>
-    </div>
-  </header>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top wrap">
+  <a class="logo" href="./?home" aria-label="Yumtrix home"><img src="icons/icon.svg" width="40" height="40" alt="">Yumtrix</a>
+  <button class="menu" id="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <nav id="site-nav" aria-label="Main"><a href="#asks">Weighing</a><a href="#features">Features</a><a href="#shops">For owners</a><a href="#faq">Questions</a><a class="only-phone" href="#contact">Contact</a><a href="owner">Owner login</a><a class="btn" href="app">Shop login</a></nav>
+</header>
 
-  <main id="main">
-    <section class="hero" id="hero">
-      <canvas class="specks" id="specks" aria-hidden="true"></canvas>
-      <div class="khamans" aria-hidden="true">
-        <span class="kh k1"><svg viewBox="0 0 120 100"><use href="#khaman"/></svg></span>
-        <span class="kh k2"><svg viewBox="0 0 120 100"><use href="#khaman"/></svg></span>
-        <span class="kh k3"><svg viewBox="0 0 120 100"><use href="#khaman"/></svg></span>
-        <span class="kh k4"><svg viewBox="0 0 120 100"><use href="#khaman"/></svg></span>
-        <span class="kh k5"><svg viewBox="0 0 120 100"><use href="#khaman"/></svg></span>
-      </div>
-      <div class="hero-in wrap">
-        <p class="pill rise"><i></i>Works offline &middot; English &middot; &#2361;&#2367;&#2306;&#2342;&#2368; &middot; &#2711;&#2753;&#2716;&#2736;&#2750;&#2724;&#2752;</p>
-        <h1 class="split">Bill faster at the <em>counter.</em></h1>
-        <p class="lead rise d2">Billing for khaman, farsan, sweet and fast food shops. Sell by the kilo, by 100 g or by the piece, print the KOT and the bill in one tap, and see the day's takings from your phone.</p>
-        <div class="cta rise d3">
-          <a class="btn btn-light btn-lg" href="#contact">Book a free demo <span class="arr">&rarr;</span></a>
-          <a class="btn btn-ghost btn-lg" href="app">Shop login</a>
-        </div>
-      </div>
-      <div class="demo wrap rise d3" id="demo">
-        <div class="demo-frame">
-          <div class="demo-bar" aria-hidden="true"><i></i><i></i><i></i><span>yumtrix.com/app</span></div>
-          <div class="demo-fit"><div class="dm" id="dm" role="img" aria-label="Yumtrix billing screen: a new item is added, items are tapped into the bill, paid by UPI and printed"></div></div>
-        </div>
-        <div class="dm-paper" id="dm-paper" aria-hidden="true"></div>
-      </div>
-    </section>
+<main id="main">
+<section class="hero wrap">
+  <div class="hero-t">
+    <h1><span>Weigh it. Bill it.</span> <span>Next customer.</span></h1>
+    <p class="lead">Billing software for khaman, farsan and fast food shops. Sell by the kilo, by 100&nbsp;g or by the piece, and print the KOT and the bill in one tap.</p>
+    <a class="btn big" href="#contact">Book a free demo</a>
+    <div class="try"><p id="try-h">Try it. Pick an item, turn the needle.</p><div class="chips" id="items" role="group" aria-labelledby="try-h"></div><button class="add" id="add" type="button">Add to bill</button></div>
+  </div>
+  <div class="scale"><div class="scale-in"><img class="food" id="food" alt=""><svg viewBox="0 0 560 700" id="svg" tabindex="0" role="slider" aria-label="Weight on the scale in grams" aria-valuemin="10" aria-valuemax="990"></svg></div>
+    <div class="slip" aria-live="polite"><div class="slip-p" id="slip"><div class="slip-tot"><span>Total</span><b id="slip-t">₹0.00</b></div><div id="slip-l"></div></div></div></div>
+</section>
 
-    <div class="band" aria-hidden="true"><div class="band-track">
-      <span>Khaman</span><span>Fafda</span><span>Jalebi</span><span>Gathiya</span><span>Dhokla</span><span>Samosa</span><span>Kachori</span><span>Pav bhaji</span><span>Sandwich</span><span>Dosa</span><span>Namkeen</span><span>Mithai</span><span>Chai</span>
-      <span>Khaman</span><span>Fafda</span><span>Jalebi</span><span>Gathiya</span><span>Dhokla</span><span>Samosa</span><span>Kachori</span><span>Pav bhaji</span><span>Sandwich</span><span>Dosa</span><span>Namkeen</span><span>Mithai</span><span>Chai</span>
-    </div></div>
+<section class="screen">
+  <div class="wrap"><div class="mon"><picture><source media="(max-width:820px)" srcset="img/site/billing-phone.jpg" width="762" height="800"><img src="img/site/billing.jpg" width="1280" height="800" alt="The Yumtrix billing screen: item photos with rates on the left, the bill with quantities, total and the Pay button on the right"></picture></div>
+  <div class="screen-t"><h2>This is the whole counter</h2><p>Photos and rates on the left, the bill on the right, one green button to finish. Tap the photos, press Pay, and the bill is out.</p></div></div>
+</section>
 
-    <section class="sec say sheet lt">
-      <p class="wrap lit" id="lit">Most billing software was made for restaurants with tables and waiters. Your counter sells khaman by the kilo, gathiya by 100 grams and samosa by the piece, with a queue waiting. Yumtrix was made for that counter.</p>
-    </section>
+<section class="asks" id="asks"><div class="wrap">
+  <svg class="wheel" viewBox="0 0 900 900" id="wheel" aria-hidden="true"></svg>
+  <div class="asks-t"><h2>However the customer asks</h2>
+    <div class="ask" role="group" aria-label="Ways to sell">
+      <button type="button" data-g="250" aria-pressed="true"><b>250 g</b><span>Type the grams, the amount comes from your rate per kilo.</span><em>₹100.00</em></button>
+      <button type="button" data-g="125" aria-pressed="false"><b>₹50 worth</b><span>Type the rupees, the weight is worked out for you.</span><em>125 g</em></button>
+      <button type="button" data-g="0" aria-pressed="false"><b>3 pieces</b><span>Tap dabeli three times. No popup and no typing.</span><em>₹90.00</em></button>
+      <button type="button" data-g="350" aria-pressed="false"><b>All of it</b><span>Farsan by weight and fast food by the piece on one bill.</span><em>₹230.00</em></button>
+    </div><p class="note">Example rates: gathiya ₹400 a kilo, dabeli ₹30.</p></div>
+</div></section>
 
-    <section class="build sheet dk" id="build" data-build>
-      <div class="build-pin">
-        <div class="wrap build-grid">
-          <div class="build-text">
-            <p class="tag">From the counter</p>
-            <h2>Made in a minute. Billed in a tap.</h2>
-            <ol class="build-steps">
-              <li>Pav</li><li>Meethi chutney</li><li>Dabeli masala</li><li>Masala singh</li><li>Anar dana</li><li>Top pav</li><li>Sev</li>
-            </ol>
-          </div>
-          <div class="build-art">
-            <svg class="dab" viewBox="0 0 360 300" role="img" aria-label="A dabeli being put together: pav, chutney, masala, peanuts, pomegranate, top pav and sev">
-  <defs>
-    <linearGradient id="bun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8a04a"/><stop offset=".55" stop-color="#c2701f"/><stop offset="1" stop-color="#8a4512"/></linearGradient>
-    <radialGradient id="bun-top" cx=".38" cy=".25" r=".8"><stop offset="0" stop-color="#f3b866"/><stop offset=".5" stop-color="#cf7a24"/><stop offset="1" stop-color="#8a4512"/></radialGradient>
-    <linearGradient id="mas" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8622a"/><stop offset="1" stop-color="#9a2f0e"/></linearGradient>
-    <radialGradient id="pn" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#d97706" stop-opacity=".9"/><stop offset="1" stop-color="#7c2d12" stop-opacity="0"/></radialGradient>
-    <radialGradient id="an" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fb7185"/><stop offset="1" stop-color="#9f1239" stop-opacity="0"/></radialGradient>
-  </defs>
-  <ellipse class="dab-shadow" cx="180" cy="272" rx="130" ry="12" fill="#000" opacity=".45"/>
-  <g class="L" data-l="0"><path d="M60 210 C60 247 112 264 180 264 C248 264 300 247 300 210 Z" fill="url(#bun)"/><ellipse cx="180" cy="210" rx="120" ry="20" fill="#f5d596"/><g fill="#d9a55a" opacity=".7"><circle cx="239.9" cy="202.4" r="2.1"/><circle cx="133.8" cy="198.4" r="1.1"/><circle cx="132.1" cy="212.6" r="1.3"/><circle cx="132.9" cy="200.9" r="1"/><circle cx="278.9" cy="208" r="2.1"/><circle cx="204.3" cy="199" r="1.9"/><circle cx="267.6" cy="221.3" r="1.3"/><circle cx="116.2" cy="220.4" r="1.8"/><circle cx="186.2" cy="202.9" r="1.5"/><circle cx="214.4" cy="204.5" r="2"/><circle cx="278.9" cy="198.9" r="1"/><circle cx="181.1" cy="221.5" r="1.6"/><circle cx="129.1" cy="208.7" r="1.8"/><circle cx="210" cy="213.8" r="1.7"/><circle cx="257.7" cy="221.3" r="1.4"/><circle cx="123" cy="203.5" r="1.2"/><circle cx="256.4" cy="215.5" r="1.2"/><circle cx="277.9" cy="221.6" r="2"/><circle cx="82.9" cy="213" r="2.1"/><circle cx="166.1" cy="199.3" r="1.8"/><circle cx="156.2" cy="210.1" r="2.2"/><circle cx="199.8" cy="214.6" r="1.1"/><circle cx="117.1" cy="204.5" r="1"/><circle cx="152.8" cy="205.9" r="2.2"/><circle cx="144.7" cy="198.8" r="2.1"/><circle cx="123.6" cy="202.4" r="1.4"/><circle cx="96.8" cy="204.7" r="1.8"/><circle cx="129.6" cy="216.6" r="1.1"/><circle cx="243.4" cy="201.5" r="1.7"/><circle cx="158.8" cy="205.2" r="1.8"/><circle cx="96.9" cy="221" r="2"/><circle cx="111.1" cy="219.4" r="1.9"/><circle cx="199.3" cy="216.3" r="1.9"/><circle cx="178.8" cy="204.8" r="1.7"/><circle cx="109" cy="217.8" r="1.9"/><circle cx="182.6" cy="208.3" r="1.8"/><circle cx="181.1" cy="219.8" r="1.9"/><circle cx="193.7" cy="217.5" r="1"/><circle cx="217.3" cy="217.2" r="1.9"/><circle cx="271.2" cy="213.4" r="1.1"/></g></g>
-  <g class="L" data-l="1"><path d="M66 205 q14 9 30 4 t30 4 t30 -2 t30 4 t30 -3 t30 3 t32 -6 C278 192 82 192 66 205z" fill="#6b1d0e"/><ellipse cx="180" cy="202" rx="112" ry="10" fill="#7f2412"/><ellipse cx="150" cy="199" rx="40" ry="3" fill="#b45309" opacity=".4"/></g>
-  <g class="L" data-l="2"><path d="M66 204 C64 176 112 160 180 160 C248 160 296 176 294 204 C262 214 98 214 66 204 Z" fill="url(#mas)"/><g fill="#f97316" opacity=".55"><circle cx="83.8" cy="192.2" r="3.9"/><circle cx="154.1" cy="187.2" r="1.6"/><circle cx="79" cy="189.3" r="2.1"/><circle cx="130.4" cy="187.3" r="1.7"/><circle cx="270.8" cy="199.2" r="1.7"/><circle cx="185.5" cy="195.1" r="2.7"/><circle cx="244.9" cy="197.8" r="2.1"/><circle cx="233.9" cy="181.2" r="3.1"/><circle cx="171.7" cy="197.8" r="1.7"/><circle cx="266.2" cy="182.8" r="1.6"/><circle cx="207.9" cy="180.4" r="3"/><circle cx="144.7" cy="192.6" r="3.2"/><circle cx="205.4" cy="178.6" r="2.7"/><circle cx="177" cy="201.3" r="1.7"/><circle cx="120.7" cy="188.2" r="3.3"/><circle cx="135" cy="187.6" r="3.4"/><circle cx="283.6" cy="189.8" r="2.3"/><circle cx="93" cy="187.8" r="2.2"/><circle cx="91.1" cy="188.7" r="4"/><circle cx="283.7" cy="185.4" r="3.8"/><circle cx="270.4" cy="177" r="1.7"/><circle cx="232" cy="182.1" r="2.4"/><circle cx="201.7" cy="192.1" r="2.2"/><circle cx="98.7" cy="184.9" r="2.7"/><circle cx="259" cy="185.6" r="1.9"/><circle cx="274.5" cy="193.4" r="2.5"/><circle cx="227.7" cy="186.2" r="2.4"/><circle cx="100.4" cy="183.9" r="2.3"/><circle cx="146" cy="185.8" r="3.8"/><circle cx="116.1" cy="175.3" r="3.3"/><circle cx="128.2" cy="176.8" r="2.5"/><circle cx="257.7" cy="177.1" r="3.8"/><circle cx="233.7" cy="198.1" r="2.2"/><circle cx="85.8" cy="192.9" r="3.1"/><circle cx="106.3" cy="201.2" r="2.6"/><circle cx="141.3" cy="195.9" r="3.5"/><circle cx="164.8" cy="175.8" r="3.4"/><circle cx="159" cy="198.6" r="2.9"/><circle cx="117.7" cy="177.2" r="3.8"/><circle cx="161.3" cy="191.6" r="1.8"/><circle cx="257.6" cy="188.1" r="3.8"/><circle cx="190.5" cy="179.6" r="2.5"/><circle cx="134.2" cy="181.9" r="3.3"/><circle cx="212.1" cy="186" r="2.1"/><circle cx="176.5" cy="193.1" r="1.8"/></g><path d="M96 178 C130 166 220 164 262 176" stroke="#fdba74" stroke-width="3" fill="none" opacity=".35" stroke-linecap="round"/></g>
-  <g class="L" data-l="3"><g transform="translate(208.1 187.2) rotate(48)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g><g transform="translate(180.1 199) rotate(-33)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g><g transform="translate(189.9 193.2) rotate(-49)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g><g transform="translate(147.2 198.1) rotate(-26)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g><g transform="translate(165.8 194.8) rotate(54)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g><g transform="translate(129.8 188.8) rotate(-29)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g><g transform="translate(191 191.1) rotate(-11)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g><g transform="translate(154.2 198.9) rotate(-9)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g><g transform="translate(121.6 186.3) rotate(22)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g><g transform="translate(252.6 192.1) rotate(-3)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g><g transform="translate(228.2 189.4) rotate(-5)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g><g transform="translate(65 185.4) rotate(-21)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g><g transform="translate(68 190) rotate(48)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g><g transform="translate(293.9 187.2) rotate(44)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g><g transform="translate(295 190.6) rotate(51)"><ellipse rx="7.5" ry="5" fill="#9a3412"/><ellipse rx="7.5" ry="5" fill="url(#pn)"/><circle cx="-2" cy="-1.5" r="1" fill="#fed7aa" opacity=".7"/></g></g>
-  <g class="L" data-l="4"><g transform="translate(273.6 187.4)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(165 199.5)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(240.8 203.4)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(178 186.4)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(266 202.6)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(185.6 193.9)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(169.8 199.9)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(124.8 187.9)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(274.4 187.1)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(245.1 198.3)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(249.3 202)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(97 199.8)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(80.3 187.4)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(193.9 185.7)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(223 203.3)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(205.3 195)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(65.2 189.4)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(70.9 180.6)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(74.6 202.5)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(295.6 184.8)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(292.7 178)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g><g transform="translate(286.5 203.9)"><circle r="4.6" fill="#be123c"/><circle r="4.6" fill="url(#an)"/><circle cx="-1.5" cy="-1.6" r="1.3" fill="#fff" opacity=".8"/></g></g>
-  <g class="L" data-l="5"><g transform="translate(0 -9)"><path d="M56 166 C56 98 116 74 180 74 C244 74 304 98 304 166 C272 180 88 180 56 166 Z" fill="url(#bun-top)"/><path d="M56 166 C88 180 272 180 304 166 C300 174 276 184 180 184 C84 184 60 174 56 166Z" fill="#f2cf8e"/><g fill="#7c3a0e" opacity=".14"><ellipse cx="129" cy="101.6" rx="8.6" ry="4.3"/><ellipse cx="178.2" cy="149.5" rx="6.4" ry="2.3"/><ellipse cx="147.1" cy="97.5" rx="8.6" ry="4.7"/><ellipse cx="226.6" cy="116.5" rx="6.9" ry="3.1"/><ellipse cx="142.6" cy="116.8" rx="6.3" ry="2.5"/><ellipse cx="271.7" cy="128.6" rx="8.7" ry="2.4"/><ellipse cx="197.9" cy="132" rx="6.6" ry="2.1"/><ellipse cx="195.5" cy="122.3" rx="8.2" ry="3.4"/><ellipse cx="190.2" cy="110.8" rx="5.8" ry="4.1"/><ellipse cx="133.9" cy="105.4" rx="5" ry="3.9"/><ellipse cx="217.3" cy="121.4" rx="4.6" ry="4.3"/><ellipse cx="242" cy="127.8" rx="7.3" ry="4.9"/><ellipse cx="222.4" cy="127" rx="5.1" ry="2.7"/><ellipse cx="266.6" cy="107" rx="8.7" ry="5"/></g><ellipse cx="132" cy="104" rx="46" ry="16" fill="#fff" opacity=".22" transform="rotate(-14 132 104)"/><ellipse cx="118" cy="100" rx="14" ry="5" fill="#fff" opacity=".35" transform="rotate(-18 118 100)"/></g></g>
-  <g class="L" data-l="6"><g fill="none" stroke="#facc15" stroke-width="2.6" stroke-linecap="round"><path d="M78.9 199.9 q-2 -3 -5.9 1.6 q-2 -0 -5 -0.6 q-2 5.1 -3.7 -3.7"/><path d="M78.6 184 q-2 -2.5 -5.5 -3.5 q-2 3.2 -3.6 -0.3 q-2 -4.7 -4.9 0.9 q-2 4.9 -3.2 0.8 q-2 -5.7 -4.8 -0.7"/><path d="M72.6 175 q-2 2.8 -6 3.5 q-2 5.2 -5.2 -3.7 q-2 -1.5 -4 -2.6 q-2 -1.8 -5.9 -3"/><path d="M68.6 175.9 q-2 3.6 -3.3 1.6 q-2 -0.6 -4 1.9 q-2 -3 -4.9 -0.8 q-2 3.6 -3.2 -2.4"/><path d="M83 191 q-2 1.4 -3.8 1.7 q-2 -6 -5.3 3.3 q-2 -5.7 -3.7 -0.2 q-2 -1.4 -3.8 -0.6"/><path d="M76.1 203.3 q-2 -2.4 -5.1 -2.8 q-2 -0.5 -5.4 0.8 q-2 -4.1 -4.2 1.2"/><path d="M76.3 188.7 q-2 5.9 -3.8 -3.3 q-2 2.5 -4.3 -2.1 q-2 2.1 -5.2 2.8"/><path d="M73.4 172.6 q-2 -1.5 -5.2 -2.4 q-2 -4.2 -5.7 0.6 q-2 5.9 -4.5 -2.1 q-2 5.9 -3.3 -0.2"/><path d="M70.9 199.9 q-2 -4.6 -3.6 3.8 q-2 -1.5 -5.6 -0.4 q-2 5.3 -3.3 0.8 q-2 -1.6 -3.4 -2.4"/><path d="M79.9 190.8 q-2 3.8 -4.2 -1 q-2 -5.6 -4.5 -0.1 q-2 2 -3.5 0.3 q-2 -2.7 -6 1.3 q-2 2.9 -5.7 -0.7"/><path d="M83.7 197.1 q-2 -1.1 -5.8 -0.5 q-2 -4.9 -4.7 -1.1 q-2 -5.4 -3.4 2.5 q-2 5.1 -5.2 -2.6"/><path d="M78.4 174.1 q-2 -0.1 -5.4 3.7 q-2 5.3 -5.9 -0.1 q-2 -1.3 -5.7 1"/><path d="M70.8 174.1 q-2 -3.6 -4.4 0.5 q-2 -4.1 -4.1 -2.8 q-2 -3.7 -5.7 2.7"/><path d="M286.8 193.4 q2 0.6 4.9 -1.6 q2 -0.9 5 -0.4 q2 1.4 4.5 -2.1 q2 -0.5 3.5 -0.2"/><path d="M277.7 172.9 q2 0.1 5 -3.7 q2 -2.2 5.2 -3.4 q2 1.8 5.4 -3.8 q2 2.3 3.3 -2.9"/><path d="M290.2 178.9 q2 -3.3 5.5 0.9 q2 1.4 5.7 -0.3 q2 -0.2 4.8 0.9"/><path d="M279.8 182.1 q2 5.2 5 3.2 q2 -4.6 4.6 1.1 q2 0.7 4.7 3.1"/><path d="M277.7 205.7 q2 -1.5 4.1 -1 q2 -5 3.7 0.9 q2 0.2 3.9 3.7 q2 4.7 5.2 2 q2 1.5 4.3 -1.1"/><path d="M276.8 186.6 q2 -6 4.1 -3.1 q2 1 4.8 -2.4 q2 -4.4 5.8 -2.1 q2 1.7 5.6 2.3 q2 -5.9 4.9 0.5"/><path d="M281.6 192.5 q2 -0.1 3.5 -4 q2 -3.8 3.5 3.3 q2 1.9 3.6 -0.7 q2 1.8 4.2 0.9"/><path d="M284.1 170.4 q2 3.4 5.1 -3.9 q2 -0.4 5.2 -0.4 q2 -3.2 3.1 -1.3 q2 4.1 5.1 -1.9 q2 3.5 4.6 -1.9"/><path d="M286.3 204.7 q2 -4 5.7 2.7 q2 5 3.6 -0.9 q2 4.2 5.8 3.9"/><path d="M289.5 188.4 q2 4.3 4.3 1.8 q2 -3.5 4.9 -3.4 q2 -5.7 3.3 3.4 q2 -5.7 3.1 1.5"/><path d="M286.1 194.5 q2 3.1 3.6 3.6 q2 4.6 5.3 1.7 q2 -3.6 3.1 3.6 q2 -5 5.3 1.1 q2 3.5 4.9 -1.6"/><path d="M281.4 177.9 q2 2.6 4.1 -1.4 q2 4.2 4.9 -3.8 q2 3.3 4 1.6 q2 4.3 3.3 2.6"/><path d="M278.7 168 q2 -5.4 4 -3.2 q2 5.6 4.8 3.7 q2 -4.1 5.4 3.5"/></g><g fill="none" stroke="#eab308" stroke-width="2" stroke-linecap="round" opacity=".8"><path d="M77.7 193 q-2 3.5 -5.2 -0.5 q-2 -4.7 -3.6 -0.9 q-2 3.5 -5.1 0"/><path d="M71.1 185.6 q-2 -5.9 -3.7 2.8 q-2 1.8 -5.5 1.3 q-2 1.7 -4.8 -2.2"/><path d="M77.5 172.7 q-2 -4.8 -4.3 2.3 q-2 -3 -4.3 -0.4 q-2 2.1 -5.8 -2.5 q-2 -1.3 -4.5 3.8"/><path d="M79.5 188.6 q-2 -3.6 -4 2.8 q-2 -0.3 -3 2.3 q-2 2.9 -4.4 3.9"/><path d="M77.4 187.5 q-2 1.7 -3.8 -0.9 q-2 5 -4.9 1.4 q-2 -2.4 -4.2 3.6"/><path d="M66.4 205.8 q-2 5.2 -3.2 2.4 q-2 2.6 -5.4 -2.8 q-2 3.5 -4.2 4 q-2 3.4 -4.4 2.3"/><path d="M283.2 194.8 q2 -3.8 3 1.8 q2 -2.4 4.4 -0.6 q2 -1.7 5.8 2.8 q2 4.9 5.4 -2.9 q2 -5.8 3 3.6"/><path d="M289.2 177.5 q2 -3.8 4.4 2.3 q2 0.4 4.8 1.5 q2 4.8 4.6 1.1"/><path d="M284.2 186.8 q2 -0.7 5.6 0.4 q2 -4.3 4.5 -3.5 q2 -0.1 4.5 0.3"/><path d="M292.1 168.3 q2 2 5.5 -1 q2 -5.1 4.9 1.1 q2 2.2 5.8 -1.4 q2 -0.2 5.7 -3.7"/><path d="M290.1 191.8 q2 -1.9 5.3 0.4 q2 -1.9 3.8 -3.6 q2 -0.1 4 3.9 q2 -3.6 4.5 -3.1"/><path d="M282.7 195.1 q2 3.4 3.1 1.8 q2 -5.4 3.9 -4 q2 1.3 5 2.3"/></g><path d="M300 150 q10 -8 18 0 q-9 7 -18 0z M44 158 q-9 -8 -17 1 q9 6 17 -1z M262 214 q8 -6 14 1 q-8 5 -14 -1z" fill="#4d7c0f"/></g>
-</svg>
-          </div>
-          <div class="build-bill" aria-hidden="true">
-            <b>Bill 129</b><span class="when">Takeaway</span>
-            <div class="bl"><span>Dabeli</span><span>1 x 30.00</span></div>
-            <div class="bl tot"><span>Total</span><span>30.00</span></div>
-            <p class="ok"><i></i>Saved. KOT printed.</p>
-          </div>
-        </div>
-      </div>
-    </section>
+<section class="tap" id="print"><div class="wrap">
+  <div class="tap-t"><h2>One tap. Three papers.</h2><p>One KOT for the kitchen, one for the counter, and the bill. All carry the same number and the printer cuts between them, so nobody asks whose plate it is.</p><button class="btn" id="again" type="button">Print again</button></div>
+  <div class="papers" id="papers">
+    <div class="bar" aria-hidden="true"></div>
+    <article class="pp"><h3>KOT</h3><strong>129</strong><p><span>Dabeli</span><span>2</span></p><p><span>Khaman</span><span>250 g</span></p><img src="img/site/print-dabeli.png" width="156" loading="lazy" alt="Dabeli, printed in dots like on a bill printer"></article>
+    <article class="pp"><h3>KOT</h3><strong>129</strong><p><span>Dabeli</span><span>2</span></p><p><span>Khaman</span><span>250 g</span></p><img src="img/site/print-khaman.png" width="156" loading="lazy" alt="Khaman, printed in dots"></article>
+    <article class="pp pp-b"><h3>Jalaram Khaman</h3><p><span>Bill 129</span><span>Takeaway</span></p><hr><p><span>Dabeli x 2</span><span>60.00</span></p><p><span>Khaman 250 g</span><span>60.00</span></p><hr><p class="t"><span>Total</span><span>120.00</span></p><img src="img/site/print-samosa.png" width="156" loading="lazy" alt=""><p class="c">Thank you. Visit again.</p></article>
+  </div>
+</div></section>
 
-    <div class="sheet lt over">
-    <section class="sec" id="weigh">
-      <div class="wrap weigh">
-        <div data-reveal>
-          <p class="tag">01 / Weighing</p>
-          <h2>Type the grams, or the rupees.</h2>
-          <p class="sub">The customer asks for 250 g, or for 50 rupees worth. Either way the quantity and amount are worked out for you. Try it.</p>
-        </div>
-        <div class="calc" data-reveal id="calc">
-          <div class="calc-items" role="radiogroup" aria-label="Item">
-            <button type="button" data-rate="240" aria-pressed="true">Khaman <small>240 / kg</small></button>
-            <button type="button" data-rate="400" aria-pressed="false">Fafda <small>400 / kg</small></button>
-            <button type="button" data-rate="560" aria-pressed="false">Jalebi <small>560 / kg</small></button>
-          </div>
-          <label class="calc-row"><span>Weight</span><input type="range" id="calc-g" min="50" max="1000" step="50" value="250"><output id="calc-gv">250 g</output></label>
-          <div class="calc-or">or</div>
-          <label class="calc-row"><span>Amount</span><input type="number" id="calc-amt" min="0" max="5000" inputmode="numeric" placeholder="50"><output id="calc-av">&nbsp;</output></label>
-          <div class="calc-total"><span>On the bill</span><b id="calc-total">60.00</b></div>
-        </div>
-      </div>
-    </section>
+<section class="feat" id="features"><div class="wrap">
+  <h2>It does the heavy work too</h2>
+  <div class="shelf">
+    <div class="wt" style="--w:210px"><i data-w="Tally"></i><h3>A file for your accountant</h3><p>One click makes a TallyPrime or Tally.ERP 9 file, with cash, UPI, CGST and SGST in place.</p></div>
+    <div class="wt" style="--w:180px"><i data-w="GST"></i><h3>Reports that hold up</h3><p>GST, item-wise, bill-wise and daily sales. The full report keeps every edit and cancellation.</p></div>
+    <div class="wt" style="--w:150px"><i data-w="No net"></i><h3>Internet gone, billing on</h3><p>Billing and printing never wait. Bills go to the cloud when the connection is back.</p></div>
+    <div class="wt" style="--w:122px"><i data-w="UPI"></i><h3>Amount inside the QR</h3><p>The customer scans and the amount is already filled in.</p></div>
+  </div>
+  <div class="shelf">
+    <div class="wt" style="--w:122px"><i data-w="PIN"></i><h3>Staff bill, you control</h3><p>Reports, rates and bill changes ask for your PIN.</p></div>
+    <div class="wt" style="--w:150px"><i data-w="કખગ"></i><h3>Three languages</h3><p>English, Hindi or Gujarati, on the screen and on the bill.</p></div>
+    <div class="wt" style="--w:180px"><i data-w="Cloud"></i><h3>Change device, keep everything</h3><p>Bills, items, rates and settings come back with your licence code.</p></div>
+    <div class="wt" style="--w:210px"><i data-w="Advance"></i><h3>Orders for later</h3><p>Take a booking with an advance. It reminds you 24 hours, 12 hours and 1 hour before.</p></div>
+  </div>
+</div></section>
 
-    <section class="sec" id="features">
-      <div class="wrap">
-        <div class="head" data-reveal><p class="tag">02 / Features</p><h2>Everything a busy counter needs.</h2><p class="sub">No training videos, no accountant visits for small things. Each part does one job well.</p></div>
-        <div class="bento">
+<section class="own" id="shops"><div class="wrap">
+  <div class="phone"><div class="ph-h"><b>Today</b><button id="ref" type="button">Refresh</button></div>
+    <div class="ph-t"><small>Both shops</small><b id="all">₹0</b></div>
+    <div class="ph-s"><svg viewBox="0 0 120 120" class="mini" data-v="18420" data-m="25000"></svg><div><small>Jalaram Khaman</small><b>₹18,420</b><span>96 bills</span></div></div>
+    <div class="ph-s"><svg viewBox="0 0 120 120" class="mini" data-v="12305" data-m="25000"></svg><div><small>Shree Gathiya</small><b>₹12,305</b><span>71 bills</span></div></div>
+    <div class="ph-o"><b>To deliver today</b><span>12 kg khaman, 6:30 pm</span></div><p>Sample figures</p></div>
+  <div class="own-t"><h2>You are at home. The shop is on your phone.</h2>
+    <p>Press Refresh and the shop's computer sends its newest bills. See one shop or all of them together, change a rate, and get a message on your phone before an advance order is due.</p>
+    <p>Two shops at one counter? The customer gets one bill, and each shop keeps its own reports and GST.</p></div>
+</div></section>
 
-          <article class="bx bx-tally dk c7" data-reveal>
-            <div class="bx-t"><span class="k">Tally support</span><h3>Your accountant gets a Tally file, not a pile of bills.</h3><p>One click in the GST report makes a TallyPrime or Tally.ERP 9 file: sales vouchers day-wise or bill-wise, with cash, UPI, CGST, SGST and round off on the right ledgers.</p></div>
-            <div class="viz tally" aria-hidden="true">
-              <div class="t-bills"><span>Bill 118<b>180.00</b></span><span>Bill 119<b>60.00</b></span><span>Bill 120<b>240.00</b></span><span>Bill 121<b>90.00</b></span></div>
-              <div class="t-arrow"></div>
-              <div class="t-book">
-                <div class="t-head"><span>Sales voucher</span><span>22-12-2026</span></div>
-                <div class="t-row"><span>Cash</span><span>Dr 4,860.00</span></div>
-                <div class="t-row"><span>UPI Collection</span><span>Dr 2,140.00</span></div>
-                <div class="t-row"><span>Sales 5%</span><span>Cr 6,666.67</span></div>
-                <div class="t-row"><span>Output CGST</span><span>Cr 166.67</span></div>
-                <div class="t-row"><span>Output SGST</span><span>Cr 166.66</span></div>
-                <div class="t-foot"><span>XML</span><span>Imported</span></div>
-              </div>
-            </div>
-          </article>
+<section class="start" id="how"><div class="wrap">
+  <h2>Billing the same day</h2>
+  <ol><li><h3>Show us your shop</h3><p>Send the form or call. We show you a demo on your phone or computer.</p></li><li><h3>Send your rate list</h3><p>We add your items with photos and give you a licence code.</p></li><li><h3>Enter the code and bill</h3><p>Connect the printer and serve the first customer.</p></li></ol>
+  <div class="dev"><p><b>Windows computer</b>Prints straight to the bill printer</p><p><b>Android tablet or phone</b>Open in Chrome, add to the home screen</p><p><b>iPad</b>Open in Safari, prints with AirPrint</p></div>
+</div></section>
 
-          <article class="bx bx-dash dk c5" data-reveal>
-            <div class="bx-t"><span class="k">Owner dashboard</span><h3>Every shop on one screen.</h3><p>Today's sales of all your shops on your phone, updated as bills are made. Change rates from home.</p></div>
-            <div class="viz dash" aria-hidden="true">
-              <div class="d-top"><span>Today</span><span class="live"><i></i>Live</span></div>
-              <div class="d-total">Rs <b data-tick="40595">40,595</b></div>
-              <div class="d-shop"><span>Main bazaar</span><b data-tick="18420">18,420</b><em style="--w:.86"></em></div>
-              <div class="d-shop"><span>Station road</span><b data-tick="9870">9,870</b><em style="--w:.46"></em></div>
-              <div class="d-shop"><span>Farsan house</span><b data-tick="12305">12,305</b><em style="--w:.58"></em></div>
-            </div>
-          </article>
+<section class="faq" id="faq"><div class="wrap">
+  <h2>Shop owners ask</h2><div>
+  <details open><summary>Does it work without internet?</summary><p>Yes. Billing, printing and reports work offline. Internet is needed to activate the licence and for a short check at least once a week.</p></details>
+  <details><summary>Does it connect to my weighing scale?</summary><p>No. You read the weight and type it, or tap a ready weight such as 250 g. It works beside any scale you already have.</p></details>
+  <details><summary>Where are my bills saved?</summary><p>On the shop's computer or tablet, so billing is fast, with a copy in the cloud. If a device breaks, enter the same licence code on the new one and restore everything.</p></details>
+  <details><summary>Which printer do I need?</summary><p>Any 58 mm or 80 mm thermal receipt printer that works with Windows. Android tablets need the printer maker's print app. iPads print to AirPrint printers.</p></details>
+  <details><summary>Can I change items and rates myself?</summary><p>Yes, any time. With an owner PIN, only you can.</p></details>
+  <details><summary>I have two shops. Can I bill both?</summary><p>Yes. Two shops at one counter can be billed together on one screen. Each shop has its own licence and data.</p></details>
+  <details><summary>How do I pay?</summary><p>A monthly or yearly licence for each shop. Ask us for the price for your shop and devices.</p></details></div>
+</div></section>
 
-          <article class="bx c4" data-reveal>
-            <div class="bx-t"><span class="k">Easy billing</span><h3>Tap, tap, total.</h3><p>Big item tiles with photos. Weight, amount or pieces. Keyboard shortcuts for speed.</p></div>
-            <div class="viz tiles" aria-hidden="true">
-              <span>Khaman</span><span>Fafda</span><span>Dabeli</span><span>Samosa</span><span>Chai</span><span>Jalebi</span>
-              <div class="tiles-sum">Total <b id="tap-total">0.00</b></div>
-            </div>
-          </article>
-
-          <article class="bx c4" data-reveal>
-            <div class="bx-t"><span class="k">KOT and bill</span><h3>One tap prints all three.</h3><p>A KOT for the kitchen, one for the counter, then the bill, straight to the printer.</p></div>
-            <div class="viz printer" aria-hidden="true">
-              <div class="slot"></div>
-              <div class="paper p1"><b>KOT</b><i></i><i></i></div>
-              <div class="paper p2"><b>KOT</b><i></i><i></i></div>
-              <div class="paper p3"><b>BILL</b><i></i><i></i><i></i></div>
-            </div>
-          </article>
-
-          <article class="bx dk c4" data-reveal>
-            <div class="bx-t"><span class="k">Works offline</span><h3>Internet gone? Keep billing.</h3><p>Billing, printing and reports never wait for the internet. Bills go to the cloud when it is back.</p></div>
-            <div class="viz offline" aria-hidden="true">
-              <div class="o-net"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="19" r="1.4" fill="currentColor"/><path class="o-cut" d="M3 3l18 18" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"/></svg><span class="o-off">Offline</span><span class="o-on">Back online</span></div>
-              <div class="o-list"><span>Bill 130 saved</span><span>Bill 131 saved</span><span>Bill 132 saved</span><span class="o-sync">3 bills sent to the cloud</span></div>
-            </div>
-          </article>
-
-          <article class="bx c6" data-reveal>
-            <div class="bx-t"><span class="k">Two shops, one counter</span><h3>Fast food and farsan on one bill.</h3><p>Two shops at one counter bill together. Each shop still gets its own orders, stock and GST report.</p></div>
-            <div class="viz combo" aria-hidden="true">
-              <div class="cb-shop a"><small>Fast food</small>Dabeli x 2</div>
-              <div class="cb-shop b"><small>Farsan</small>Khaman 250 g</div>
-              <div class="cb-bill"><b>Bill 52</b><span>Dabeli x 2<em>60.00</em></span><span>Khaman 250 g<em>60.00</em></span><span class="tot">Total<em>120.00</em></span></div>
-            </div>
-          </article>
-
-          <article class="bx c6" data-reveal>
-            <div class="bx-t"><span class="k">GST and reports</span><h3>Reports that hold up.</h3><p>Summary, GST, item-wise, bill-wise and daily sales. The full report keeps every edit and cancellation.</p></div>
-            <div class="viz bars" aria-hidden="true">
-              <div class="b-chart"><i style="--h:.42"></i><i style="--h:.58"></i><i style="--h:.5"></i><i style="--h:.74"></i><i style="--h:.66"></i><i style="--h:.92"></i><i style="--h:.8"></i></div>
-              <div class="b-chips"><span>CGST 2.5%</span><span>SGST 2.5%</span><span>Edited x1</span></div>
-            </div>
-          </article>
-
-          <article class="bx c3" data-reveal>
-            <div class="bx-t"><span class="k">3 languages</span><h3>Screens and bills in your language.</h3><p>English, Gujarati or Hindi, chosen per device.</p></div>
-            <div class="viz langs" aria-hidden="true"><span>Khaman</span><span>&#2710;&#2734;&#2723;</span><span>&#2326;&#2350;&#2339;</span></div>
-          </article>
-
-          <article class="bx c3" data-reveal>
-            <div class="bx-t"><span class="k">UPI QR</span><h3>The amount is in the QR.</h3><p>The customer scans, the amount is already filled.</p></div>
-            <div class="viz upi" aria-hidden="true"><div class="qr" id="fake-qr"></div><b>Rs 204.00</b></div>
-          </article>
-
-          <article class="bx c3" data-reveal>
-            <div class="bx-t"><span class="k">Owner PIN</span><h3>Staff bill. You control the rest.</h3><p>Reports, rates and bill changes ask for your PIN.</p></div>
-            <div class="viz pin" aria-hidden="true"><div class="pin-dots"><i></i><i></i><i></i><i></i></div><span>Reports unlocked</span></div>
-          </article>
-
-          <article class="bx c3" data-reveal>
-            <div class="bx-t"><span class="k">Cloud copy</span><h3>Tablet broke? Bills are safe.</h3><p>Enter the same code on a new device and it all comes back.</p></div>
-            <div class="viz cloud" aria-hidden="true">
-              <svg viewBox="0 0 200 80"><rect x="10" y="26" width="44" height="32" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M24 64h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-              <path class="c-line" d="M58 42 H138" stroke="currentColor" stroke-width="2" stroke-dasharray="3 6" opacity=".5"/>
-              <circle class="c-dot" r="3.5" cy="42" cx="60"/><circle class="c-dot d2" r="3.5" cy="42" cx="60"/>
-              <path d="M150 56h32a14 14 0 0 0 0-28 20 20 0 0 0-38 4 12 12 0 0 0 6 24z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-            </div>
-          </article>
-
-        </div>
-      </div>
-    </section>
-
-    <section class="sec">
-      <div class="wrap nums">
-        <div data-reveal><b>3</b><span>languages on screen and on the bill</span></div>
-        <div data-reveal><b>1</b><span>tap to save and print KOT and bill</span></div>
-        <div data-reveal><b>2</b><span>shops billed together</span></div>
-        <div data-reveal><b>0</b><span>internet needed to bill</span></div>
-      </div>
-    </section>
-
-    </div>
-
-    <div class="sheet lt white">
-    <section class="sec" id="how">
-      <div class="wrap">
-        <div class="head" data-reveal><p class="tag">03 / Getting started</p><h2>Billing the same day</h2></div>
-        <ol class="steps" data-scroll>
-          <li data-reveal><span>1</span><h3>Tell us about your shop</h3><p>Send the form or call. We show you a demo on your phone or computer.</p></li>
-          <li data-reveal><span>2</span><h3>We set up your menu</h3><p>Send your rate list. We add your items with photos and give you a licence code.</p></li>
-          <li data-reveal><span>3</span><h3>Start billing</h3><p>Enter the code on your computer, tablet or iPad, connect the printer, and bill.</p></li>
-        </ol>
-        <div class="devices">
-          <div data-reveal><h3>Windows computer</h3><p>Desktop app, prints straight to the receipt printer, fully offline.</p></div>
-          <div data-reveal><h3>Android tablet or phone</h3><p>Open in Chrome and add to the home screen.</p></div>
-          <div data-reveal><h3>iPad</h3><p>Open in Safari and add to the home screen. Prints to AirPrint printers.</p></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="sec" id="faq">
-      <div class="wrap faq">
-        <div class="head" data-reveal><p class="tag">04 / Questions</p><h2>Asked by shop owners</h2></div>
-        <div>
-        <details data-reveal><summary>Does it work without internet?</summary><p>Yes. Billing, printing and reports work offline. Internet is needed to activate the licence and for a short check at least once a week. The cloud copy and the owner dashboard update when the shop is online.</p></details>
-        <details data-reveal><summary>Where are my bills saved?</summary><p>On the shop's computer or tablet, so billing is fast. A copy of bills, items and settings is also kept in the cloud. If a device breaks or is replaced, enter the same licence code on the new one and restore everything.</p></details>
-        <details data-reveal><summary>Which printer do I need?</summary><p>Any 58 mm or 80 mm thermal receipt printer that works with Windows. Android tablets need the printer maker's print app; iPads print to AirPrint printers.</p></details>
-        <details data-reveal><summary>Can I change items and rates myself?</summary><p>Yes. Add items, change rates, photos and categories any time. With an owner PIN, only you can.</p></details>
-        <details data-reveal><summary>I have two shops. Can I bill both?</summary><p>Yes. Each shop has its own licence and data. Two shops at one counter can be billed together on one screen, and the owner dashboard shows all your shops.</p></details>
-        <details data-reveal><summary>How do I pay?</summary><p>A monthly or yearly licence per shop. Ask us for the price for your shop and devices.</p></details>
-        </div>
-      </div>
-    </section>
-
-    </div>
-
-    <section class="sec contact sheet lt" id="contact">
-      <div class="wrap contact-grid dk">
-        <div class="contact-info" data-reveal>
-          <p class="tag">05 / Contact</p>
-          <h2>Book a free demo</h2>
-          <p>Tell us about your shop and we will call you back, usually the same day.</p>
-          <div class="contact-card" data-if-phone hidden>
-            <span class="muted">Call or WhatsApp</span>
-            <b data-contact-name>Yumtrix</b>
-            <span class="phone" data-contact-phone></span>
-            <div class="cta">
-              <a class="btn btn-light" data-call hidden>Call</a>
-              <a class="btn btn-ghost" data-wa target="_blank" rel="noopener" hidden>WhatsApp</a>
-            </div>
-          </div>
-          <p class="muted" data-if-no-phone>Send the form and we will get back to you.</p>
-          <ul class="ticks"><li>Free demo and menu set-up</li><li>Help on call and WhatsApp</li><li>Your data stays yours</li></ul>
-        </div>
-        <form class="contact-form" id="contact-form" data-reveal novalidate>
-          <div class="f-row">
-            <label>Your name<input name="name" autocomplete="name" required maxlength="80"></label>
-            <label>Mobile number<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="10-digit number"></label>
-          </div>
-          <div class="f-row">
-            <label>Shop name<input name="shop" maxlength="80" autocomplete="organization"></label>
-            <label>City<input name="city" maxlength="60" autocomplete="address-level2"></label>
-          </div>
-          <label>Billing on
-            <select name="devices">
-              <option value="">Not sure yet</option>
-              <option>Windows computer</option>
-              <option>Android tablet or phone</option>
-              <option>iPad</option>
-              <option>More than one device</option>
-            </select>
-          </label>
-          <label>Message<textarea name="message" rows="4" maxlength="1000" placeholder="What do you sell? How many shops?"></textarea></label>
-          <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
-          <div id="cf-check"></div>
-          <button class="btn btn-light btn-lg" type="submit">Send <span class="arr">&rarr;</span></button>
-          <p class="form-msg" id="form-msg" role="status" aria-live="polite"></p>
-        </form>
-      </div>
-    </section>
-  </main>
-
-  <footer class="foot sheet dk">
-    <div class="wrap foot-row">
-      <nav aria-label="Footer"><a href="#features">Features</a><a href="#faq">Questions</a><a href="#contact">Contact</a><a href="app">Shop login</a><a href="owner">Owner login</a></nav>
-      <p class="muted">&copy; <span id="year"></span> Yumtrix. Billing software for food shops.</p>
-    </div>
-    <p class="big-word" aria-hidden="true">Yumtrix</p>
-  </footer>
-</body>
-</html>
+<section class="contact" id="contact"><div class="wrap">
+  <div><h2>Book a free demo</h2><p>Tell us what you sell. We call back, usually the same day.</p>
+    <div class="call" data-if-phone hidden><span>Call or WhatsApp</span><b data-contact-name>Yumtrix</b><a class="num" data-call data-contact-phone hidden></a>
+      <p><a class="btn" data-call hidden>Call</a> <a class="btn line" data-wa target="_blank" rel="noopener" hidden>WhatsApp</a></p></div>
+    <p data-if-no-phone>Send the form and we will get back to you.</p></div>
+  <form class="contact-form" id="contact-form" novalidate>
+    <label>Your name<input name="name" autocomplete="name" required maxlength="80"></label>
+    <label>Mobile number<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="10-digit number"></label>
+    <label>Shop name<input name="shop" autocomplete="organization" maxlength="80"></label>
+    <label>City<input name="city" autocomplete="address-level2" maxlength="60"></label>
+    <label class="w">Billing on<select name="devices"><option value="">Not sure yet</option><option>Windows computer</option><option>Android tablet or phone</option><option>iPad</option><option>More than one device</option></select></label>
+    <label class="w">What do you sell? How many shops?<textarea name="message" rows="3" maxlength="1000"></textarea></label>
+    <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+    <div class="w" id="cf-check"></div>
+    <button class="btn" type="submit">Send</button>
+    <p class="form-msg" id="form-msg" role="status" aria-live="polite"></p>
+  </form>
+</div></section>
+</main>
+<footer><svg class="rule" id="rule" aria-hidden="true" preserveAspectRatio="xMinYMin slice"></svg><div class="wrap"><b>Yumtrix</b><nav aria-label="Footer"><a href="#features">Features</a><a href="#faq">Questions</a><a href="#contact">Contact</a><a href="app">Shop login</a><a href="owner">Owner login</a></nav><p>&copy; <span id="year"></span> Yumtrix. Billing software for food shops.</p></div></footer>
+</body></html>
